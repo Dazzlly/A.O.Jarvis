@@ -19,6 +19,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.cloud.CrashlyticsLogger
 import com.example.data.JarvisSettings
 import com.example.engine.InferenceStreamEvent
 import com.example.state.AssistantPhase
@@ -677,6 +678,10 @@ class JarvisBackgroundService : Service() {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Error handling background voice transcript", e)
+                CrashlyticsLogger.recordNonFatal(
+                    tag = "JarvisBackgroundService",
+                    throwable = e
+                )
                 coordinator.conversationStateManager.updatePhase(
                     AssistantPhase.Error(e.localizedMessage ?: "Erro de processamento")
                 )

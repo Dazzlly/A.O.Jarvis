@@ -390,7 +390,7 @@ private fun FirebaseDiagnosticsPanel(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Projeto: ${diagnostics.projectId ?: "Não inicializado"} · Web Client ID: ${if (diagnostics.hasWebClientId) "OK" else "Ausente"} · App Check: ${diagnostics.appCheckMode}",
+                text = "Projeto: ${diagnostics.projectId ?: "Não inicializado"} · OAuth Client: ${if (diagnostics.hasWebClientId) "OK" else "Ausente"} · App Check: ${diagnostics.appCheckMode} · Crashlytics: ${if (diagnostics.isCrashlyticsActive) "Ativo" else "Inativo"}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -402,10 +402,19 @@ private fun FirebaseDiagnosticsPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        val shaStatus = when (diagnostics.sha1MatchesGoogleServices) {
+                            true -> "SHA-1 do APK confere com google-services.json ✓"
+                            false -> "SHA-1 do APK difere do google-services.json (cadastre abaixo no Firebase Console):"
+                            null -> "SHA-1 da assinatura deste APK (cadastre no Firebase Console):"
+                        }
                         Text(
-                            text = "SHA-1 da assinatura deste APK (cadastre no Firebase Console):",
+                            text = shaStatus,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
+                            color = if (diagnostics.sha1MatchesGoogleServices == false) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.secondary
+                            }
                         )
                         Text(
                             text = diagnostics.apkSigningSha1,

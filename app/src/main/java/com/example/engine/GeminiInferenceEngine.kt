@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
 import com.example.BuildConfig
+import com.example.cloud.CrashlyticsLogger
 import com.example.cloud.FirebaseRuntimeConfig
 import com.example.data.JarvisSettings
 import com.example.data.MemoryEntity
@@ -120,6 +121,11 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         } catch (e: Exception) {
             val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
             Log.e(TAG, "Gemini connectivity probe failed", e)
+            CrashlyticsLogger.recordNonFatal(
+                tag = "GeminiAPI.Probe",
+                throwable = e,
+                metadata = mapOf("model" to modelName)
+            )
             GeminiApiProbeResult(
                 isSuccess = false,
                 modelName = modelName,
@@ -276,6 +282,11 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         } catch (e: Exception) {
             val elapsedMs = System.currentTimeMillis() - startMs
             Log.e(TAG, "Gemini streaming failed", e)
+            CrashlyticsLogger.recordNonFatal(
+                tag = "GeminiAPI.Stream",
+                throwable = e,
+                metadata = mapOf("model" to modelName)
+            )
             emit(
                 InferenceStreamEvent.Error(
                     message = formatGeminiApiError(e, modelName),

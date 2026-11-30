@@ -109,6 +109,11 @@ class GeminiLiveManager(private val appContext: android.content.Context? = null)
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Gemini Live session error", e)
+                com.example.cloud.CrashlyticsLogger.recordNonFatal(
+                    tag = "GeminiLive.Session",
+                    throwable = e,
+                    metadata = mapOf("voice" to voiceName)
+                )
                 val msg = e.localizedMessage
                     ?: "Não foi possível iniciar a conversa ao vivo com Gemini Live."
                 _state.value = LiveVoiceState.Error(msg)

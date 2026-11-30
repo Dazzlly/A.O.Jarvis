@@ -25,6 +25,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.ai.configureAppCheck
 import com.example.assistant.EXTRA_TRIGGERED_AS_ASSISTANT
+import com.example.cloud.CrashlyticsLogger
 import com.example.cloud.FirebaseRuntimeConfig
 import com.example.cloud.JarvisCloudRepository
 import com.example.cloud.authStateFlow
@@ -53,10 +54,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // STEP 1: Initialize Firebase (build-time google-services.json or runtime-imported config) & App Check
+        // STEP 1: Initialize Firebase (build-time google-services.json or runtime-imported config), App Check & Crashlytics
         runCatching { FirebaseRuntimeConfig.ensureFirebaseInitialized(this) }
         runCatching { configureAppCheck(this, intent) }
             .onFailure { Log.w(MAIN_TAG, "AppCheck init skipped: ${it.message}") }
+        runCatching { CrashlyticsLogger.initialize(this) }
+            .onFailure { Log.w(MAIN_TAG, "Crashlytics init skipped: ${it.message}") }
 
         // STEP 2: Check if launched via Android Default Digital Assistant gesture / ACTION_ASSIST
         handleAssistantLaunchIntent(intent)
@@ -108,6 +111,10 @@ private fun AppAuthRoot(assistantLaunchSignal: Int) {
     val previewSettings = loadedSettings ?: JarvisSettings(themeMode = AppThemeMode.TRON)
 
     val user = currentUser
+    androidx.compose.runtime.LaunchedEffect(user?.uid) {
+        CrashlyticsLogger.setUserIdentifier(user?.uid)
+    }
+
     when {
         user != null -> {
             val uid = user.uid
@@ -126,6 +133,7 @@ private fun AppAuthRoot(assistantLaunchSignal: Int) {
                                 JarvisCloudRepository(firestore, auth!!)
                             }.onFailure { err ->
                                 Log.w(MAIN_TAG, "Firestore unavailable, running with local persistence: ${err.message}")
+                                CrashlyticsLogger.recordNonFatal("MainActivity.Firestore", err)
                             }.getOrNull()
                             OpenJarvisViewModel(
                                 application = app,

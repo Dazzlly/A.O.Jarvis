@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import groovy.json.JsonSlurper
 
 plugins {
   alias(libs.plugins.android.application)
@@ -8,6 +9,78 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+if (file("google-services.json").exists()) {
+  apply(plugin = "com.google.firebase.crashlytics")
+}
+
+data class GoogleServicesOAuthInfo(
+  val webClientId: String = "",
+  val androidClientId: String = "",
+  val registeredSha1: String = ""
+)
+
+fun extractGoogleServicesOAuthInfo(googleServicesFile: File, targetPackage: String): GoogleServicesOAuthInfo {
+  if (!googleServicesFile.exists()) return GoogleServicesOAuthInfo()
+  return runCatching {
+    @Suppress("UNCHECKED_CAST")
+    val root = JsonSlurper().parse(googleServicesFile) as? Map<String, Any?> ?: return GoogleServicesOAuthInfo()
+    @Suppress("UNCHECKED_CAST")
+    val clients = root["client"] as? List<Map<String, Any?>> ?: return GoogleServicesOAuthInfo()
+
+    val matchingClient = clients.firstOrNull { client ->
+      @Suppress("UNCHECKED_CAST")
+      val clientInfo = client["client_info"] as? Map<String, Any?>
+      @Suppress("UNCHECKED_CAST")
+      val androidInfo = clientInfo?.get("android_client_info") as? Map<String, Any?>
+      androidInfo?.get("package_name")?.toString()?.trim() == targetPackage
+    } ?: return GoogleServicesOAuthInfo()
+
+    @Suppress("UNCHECKED_CAST")
+    val oauthClients = matchingClient["oauth_client"] as? List<Map<String, Any?>> ?: emptyList()
+
+    var webClientId = oauthClients.firstOrNull { (it["client_type"] as? Number)?.toInt() == 3 }
+      ?.get("client_id")?.toString()?.trim().orEmpty()
+
+    if (webClientId.isEmpty()) {
+      @Suppress("UNCHECKED_CAST")
+      val services = matchingClient["services"] as? Map<String, Any?>
+      @Suppress("UNCHECKED_CAST")
+      val appInvite = services?.get("appinvite_service") as? Map<String, Any?>
+      @Suppress("UNCHECKED_CAST")
+      val otherOauth = appInvite?.get("other_platform_oauth_client") as? List<Map<String, Any?>> ?: emptyList()
+      webClientId = otherOauth.firstOrNull { (it["client_type"] as? Number)?.toInt() == 3 }
+        ?.get("client_id")?.toString()?.trim().orEmpty()
+    }
+
+    val androidOAuth = oauthClients.firstOrNull { entry ->
+      if ((entry["client_type"] as? Number)?.toInt() != 1) return@firstOrNull false
+      @Suppress("UNCHECKED_CAST")
+      val aInfo = entry["android_info"] as? Map<String, Any?>
+      aInfo?.get("package_name")?.toString()?.trim() == targetPackage
+    }
+    val androidClientId = androidOAuth?.get("client_id")?.toString()?.trim().orEmpty()
+    @Suppress("UNCHECKED_CAST")
+    val rawCertHash = (androidOAuth?.get("android_info") as? Map<String, Any?>)
+      ?.get("certificate_hash")?.toString()?.trim().orEmpty()
+    val formattedSha1 = if (rawCertHash.length == 40) {
+      rawCertHash.uppercase().chunked(2).joinToString(":")
+    } else {
+      rawCertHash.uppercase()
+    }
+
+    GoogleServicesOAuthInfo(
+      webClientId = webClientId,
+      androidClientId = androidClientId,
+      registeredSha1 = formattedSha1
+    )
+  }.getOrDefault(GoogleServicesOAuthInfo())
+}
+
+val packageOAuthInfo = extractGoogleServicesOAuthInfo(
+  googleServicesFile = file("google-services.json"),
+  targetPackage = "com.aistudio.openjarvis.vkmqrx"
+)
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -16,8 +89,12 @@ android {
     applicationId = "com.aistudio.openjarvis.vkmqrx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 8
-    versionName = "1.3.4"
+    versionCode = 9
+    versionName = "1.3.5"
+
+    buildConfigField("String", "GOOGLE_OAUTH_WEB_CLIENT_ID", "\"${packageOAuthInfo.webClientId}\"")
+    buildConfigField("String", "GOOGLE_OAUTH_ANDROID_CLIENT_ID", "\"${packageOAuthInfo.androidClientId}\"")
+    buildConfigField("String", "FIREBASE_REGISTERED_SHA1", "\"${packageOAuthInfo.registeredSha1}\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -108,6 +185,7 @@ dependencies {
   // implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
   implementation(libs.firebase.ai)
+  implementation(libs.firebase.crashlytics)
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.auth)
   implementation(libs.androidx.credentials)

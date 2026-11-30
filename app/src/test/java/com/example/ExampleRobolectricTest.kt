@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
+import com.example.cloud.CrashlyticsLogger
 import com.example.cloud.FirebaseRuntimeConfig
 import com.example.cloud.formatSignInError
 import com.example.voice.AudioRecordWakeWordDetector
@@ -107,7 +108,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `firebase runtime config parses standard google services json and formats sign-in diagnostics`() {
+    fun `firebase runtime config parses package-scoped oauth client_id and crashlytics is safe`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val sampleJson = """
             {
@@ -119,12 +120,39 @@ class ExampleRobolectricTest {
               "client": [
                 {
                   "client_info": {
+                    "mobilesdk_app_id": "1:1234567890:android:legacy000000",
+                    "android_client_info": {
+                      "package_name": "com.aistudio.openjarvis.vk"
+                    }
+                  },
+                  "oauth_client": [
+                    {
+                      "client_id": "1234567890-legacyweb.apps.googleusercontent.com",
+                      "client_type": 3
+                    }
+                  ],
+                  "api_key": [
+                    {
+                      "current_key": "legacy-key"
+                    }
+                  ]
+                },
+                {
+                  "client_info": {
                     "mobilesdk_app_id": "1:1234567890:android:abcdef123456",
                     "android_client_info": {
                       "package_name": "com.aistudio.openjarvis.vkmqrx"
                     }
                   },
                   "oauth_client": [
+                    {
+                      "client_id": "1234567890-androidclient.apps.googleusercontent.com",
+                      "client_type": 1,
+                      "android_info": {
+                        "package_name": "com.aistudio.openjarvis.vkmqrx",
+                        "certificate_hash": "4130769ff53434072d62a032c1250b087a803b2a"
+                      }
+                    },
                     {
                       "client_id": "1234567890-webclient.apps.googleusercontent.com",
                       "client_type": 3
@@ -148,7 +176,13 @@ class ExampleRobolectricTest {
         val parsed = result.getOrThrow()
         assertEquals("demo-project-id", parsed.projectId)
         assertEquals("1:1234567890:android:abcdef123456", parsed.applicationId)
-        assertEquals("1234567890-webclient.apps.googleusercontent.com", parsed.defaultWebClientId)
+        assertEquals("1234567890-webclient.apps.googleusercontent.com", parsed.oauthWebClientId)
+        assertEquals("1234567890-androidclient.apps.googleusercontent.com", parsed.oauthAndroidClientId)
+        assertEquals("41:30:76:9F:F5:34:34:07:2D:62:A0:32:C1:25:0B:08:7A:80:3B:2A", parsed.registeredSha1)
+
+        // CrashlyticsLogger must never throw even in unit test environments
+        CrashlyticsLogger.logBreadcrumb("unit_test_breadcrumb")
+        CrashlyticsLogger.recordNonFatal("UnitTest", IllegalStateException("expected test error"))
 
         val formatted = formatSignInError(context, NoCredentialException("28436: Cannot find a matching credential"))
         assertTrue(formatted.contains("OAuth") || formatted.contains("SHA-1"))

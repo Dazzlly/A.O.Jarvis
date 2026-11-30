@@ -74,8 +74,8 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-private fun resolveDefaultWebClientId(context: Context): String? {
-    return FirebaseRuntimeConfig.resolveDefaultWebClientId(context)
+private fun resolveOAuthWebClientId(context: Context): String? {
+    return FirebaseRuntimeConfig.resolveOAuthWebClientId(context)
 }
 
 /**
@@ -98,7 +98,7 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
-    val clientId = resolveDefaultWebClientId(context)
+    val clientId = resolveOAuthWebClientId(context)
     if (clientId == null) {
         onUnauthenticated()
         return
@@ -163,10 +163,10 @@ fun onGoogleSignInClicked(
         onAuthError("Google Credential Manager indisponível neste dispositivo. Verifique se o Google Play Services está atualizado.")
         return
     }
-    val clientId = resolveDefaultWebClientId(context)
+    val clientId = resolveOAuthWebClientId(context)
     if (clientId == null) {
         onAuthError(
-            "default_web_client_id ausente no google-services.json. No Firebase Console, ative Authentication > Provedor Google e baixe o google-services.json atualizado."
+            "client_id OAuth Web ausente para o pacote ${context.packageName}. Verifique se o google-services.json inclui um OAuth Web Client (client_type 3) e ative o provedor Google no Firebase Console."
         )
         return
     }
@@ -220,6 +220,11 @@ fun onGoogleSignInClicked(
                 withContext(Dispatchers.Main) { onAuthCancelled() }
             } else {
                 Log.e(AUTH_TAG, "Google Sign-In aborted by Credential Manager/Play Services: ${e.message}", e)
+                CrashlyticsLogger.recordNonFatal(
+                    tag = "GoogleAuth.CredentialManager",
+                    throwable = e,
+                    metadata = mapOf("package" to context.packageName)
+                )
                 val formatted = formatSignInError(context, e)
                 withContext(Dispatchers.Main) { onAuthError(formatted) }
             }
@@ -227,6 +232,11 @@ fun onGoogleSignInClicked(
             throw e
         } catch (e: Throwable) {
             Log.e(AUTH_TAG, "Google Sign-In failed: ${e.javaClass.simpleName}: ${e.message}", e)
+            CrashlyticsLogger.recordNonFatal(
+                tag = "GoogleAuth.SignIn",
+                throwable = e,
+                metadata = mapOf("package" to context.packageName)
+            )
             val formatted = formatSignInError(context, e)
             withContext(Dispatchers.Main) { onAuthError(formatted) }
         }
