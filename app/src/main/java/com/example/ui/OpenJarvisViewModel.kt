@@ -49,6 +49,7 @@ import com.example.data.TraceEntity
 import com.example.data.VoiceCommandEntity
 import com.example.data.VoiceCommandLogEntity
 import com.example.engine.EngineType
+import com.example.engine.GeminiApiProbeResult
 import com.example.engine.InferenceStreamEvent
 import com.example.engine.LiveVoiceState
 import com.example.engine.NetworkEngineState
@@ -374,6 +375,12 @@ class OpenJarvisViewModel(
     private val _isProbingOllama = MutableStateFlow(false)
     val isProbingOllama: StateFlow<Boolean> = _isProbingOllama.asStateFlow()
 
+    private val _geminiProbeResult = MutableStateFlow<GeminiApiProbeResult?>(null)
+    val geminiProbeResult: StateFlow<GeminiApiProbeResult?> = _geminiProbeResult.asStateFlow()
+
+    private val _isProbingGemini = MutableStateFlow(false)
+    val isProbingGemini: StateFlow<Boolean> = _isProbingGemini.asStateFlow()
+
     private var promptJob: Job? = null
     private var foregroundWakeResumeJob: Job? = null
     private var isAppInForeground: Boolean = true
@@ -522,9 +529,10 @@ class OpenJarvisViewModel(
             "Olá! Aqui é o A.O.Jarvis. Esta é uma prévia da minha voz configurada."
         }
         val current = settings.value
+        pauseForegroundWakeWord("Testando voz TTS…")
         conversationStateManager.updatePhase(AssistantPhase.Speaking(textToSpeak.take(60)))
         coordinator.updateVoiceState {
-            it.copy(isSpeaking = true, statusText = "Testando voz TTS…")
+            it.copy(isListening = false, isSpeaking = true, statusText = "Testando voz TTS…")
         }
         speechController.previewVoice(
             text = textToSpeak,
@@ -536,6 +544,7 @@ class OpenJarvisViewModel(
             coordinator.updateVoiceState {
                 it.copy(isSpeaking = false, statusText = "Pronto para escutar")
             }
+            scheduleForegroundWakeWordResume(delayMs = 550L)
         }
     }
 
@@ -718,6 +727,7 @@ class OpenJarvisViewModel(
         var capturedConfidence = -1f
         speechController.startListening(
             preferOffline = currentSettings.preferOfflineStt,
+            interruptSpeaking = false,
             onReady = {
                 coordinator.updateVoiceState {
                     it.copy(isListening = true, statusText = "Hey Jarvis ativado — pode falar!")
@@ -1002,6 +1012,15 @@ class OpenJarvisViewModel(
             val targetUrl = urlOverride ?: settings.value.ollamaBaseUrl
             networkEngineManager.probeOllama(targetUrl)
             _isProbingOllama.value = false
+        }
+    }
+
+    fun probeGeminiApi(modelOverride: String? = null) {
+        viewModelScope.launch {
+            _isProbingGemini.value = true
+            val targetModel = modelOverride ?: settings.value.geminiModel
+            _geminiProbeResult.value = coordinator.geminiEngine.probeConnectivity(targetModel)
+            _isProbingGemini.value = false
         }
     }
 

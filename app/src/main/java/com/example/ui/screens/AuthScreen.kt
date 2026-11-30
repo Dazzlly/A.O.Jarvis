@@ -160,18 +160,38 @@ fun AuthScreen(
                     )
 
                     if (errorMessage != null) {
+                        val apkSha1 = remember(context) {
+                            com.example.cloud.FirebaseRuntimeConfig.getAppSigningSha1(context)
+                        }
                         Spacer(modifier = Modifier.height(16.dp))
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = errorMessage.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(12.dp)
-                            )
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = errorMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                if (!apkSha1.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    OutlinedButton(
+                                        onClick = {
+                                            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                            cm.setPrimaryClip(android.content.ClipData.newPlainText("SHA-1 A.O.Jarvis", apkSha1))
+                                            android.widget.Toast.makeText(context, "SHA-1 copiado!", android.widget.Toast.LENGTH_SHORT).show()
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(40.dp)
+                                            .testTag("auth_copy_sha1_button")
+                                    ) {
+                                        Text("Copiar SHA-1 deste APK")
+                                    }
+                                }
+                            }
                         }
                     }
 

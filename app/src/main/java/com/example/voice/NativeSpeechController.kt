@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
 private const val TAG = "NativeSpeechController"
@@ -56,9 +55,13 @@ private data class PendingSpeech(
 
 /**
  * Controlador unificado de Speech-to-Text (SpeechRecognizer nativo) e Text-to-Speech (TTS).
- * Inclui token de sessão STT contra callbacks obsoletos, fallback automático de transcrição parcial,
- * fallback de STT offline->online, AudioFocus de mídia para audibilidade confiável em aparelhos Samsung
- * e watchdog de conclusão de TTS para nunca travar o ciclo de escuta.
+ *
+ * Garantias de ciclo de vida de áudio:
+ * - Mantém AudioFocus contínuo durante TODOS os blocos (chunks) de uma resposta completa do assistente.
+ * - Rastreia cada bloco enfileirado por geração (`speechGenerationCounter`) e `pendingChunkIds`,
+ *   ignorando callbacks obsoletos ou nulos de motores OEM.
+ * - Somente após a síntese e reprodução do último bloco (ou parada explícita / watchdog) libera o
+ *   AudioFocus, reseta integralmente o estado do SpeechRecognizer e dispara `onComplete`.
  */
 class NativeSpeechController(private val context: Context) {
 
@@ -69,18 +72,49 @@ class NativeSpeechController(private val context: Context) {
     }.getOrNull()
 
     private val listeningSessionCounter = AtomicLong(0L)
+    private val speechGenerationCounter = AtomicLong(0L)
+
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var activeLocale: Locale = Locale.forLanguageTag("pt-BR")
 
     private var pendingSpeech: PendingSpeech? = null
-    private var finalUtteranceId: String? = null
+    private var activeSpeechGeneration: Long = 0L
+    private var activeFinalUtteranceId: String? = null
+    private val pendingChunkIds = linkedSetOf<String>()
     private var onTtsComplete: (() -> Unit)? = null
     private var ttsWatchdogRunnable: Runnable? = null
+
     private var audioFocusRequest: AudioFocusRequest? = null
     private var ttsConfig: TtsEngineConfig = TtsEngineConfig()
     private var systemVoiceMap: Map<String, Voice> = emptyMap()
+
+    private val ttsAudioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                Log.i(TAG, "Permanent audio focus loss during TTS; stopping playback cleanly.")
+                mainHandler.post {
+                    if (_isSpeaking.value) {
+                        val gen = activeSpeechGeneration
+                        runCatching { tts?.stop() }
+                        finishSpeakingCallback(expectedGeneration = gen)
+                    } else {
+                        abandonTtsAudioFocus()
+                    }
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                Log.d(TAG, "Transient audio focus loss during TTS.")
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                Log.d(TAG, "Audio focus duck requested during TTS; keeping session active.")
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                Log.d(TAG, "Audio focus regained.")
+            }
+        }
+    }
 
     private val _ttsStatus = MutableStateFlow<TtsStatus>(TtsStatus.Initializing)
     val ttsStatus: StateFlow<TtsStatus> = _ttsStatus.asStateFlow()
@@ -93,6 +127,12 @@ class NativeSpeechController(private val context: Context) {
 
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
+
+    private val _isTtsAudioFocusHeld = MutableStateFlow(false)
+    val isTtsAudioFocusHeld: StateFlow<Boolean> = _isTtsAudioFocusHeld.asStateFlow()
+
+    private val _isRecognizerActive = MutableStateFlow(false)
+    val isRecognizerActive: StateFlow<Boolean> = _isRecognizerActive.asStateFlow()
 
     private val _waveformSamples = MutableStateFlow(List(WAVEFORM_BAR_COUNT) { 0.08f })
     val waveformSamples: StateFlow<List<Float>> = _waveformSamples.asStateFlow()
@@ -132,9 +172,9 @@ class NativeSpeechController(private val context: Context) {
 
     fun reinitializeTts() {
         mainHandler.post {
-            clearTtsWatchdog()
-            abandonTtsAudioFocus()
-            runCatching { tts?.stop() }
+            val pending = pendingSpeech
+            stopSpeakingInternal(invokeCallback = false)
+            pendingSpeech = pending
             runCatching { tts?.shutdown() }
             tts = null
             ttsReady = false
@@ -156,7 +196,7 @@ class NativeSpeechController(private val context: Context) {
         ttsConfig = nextConfig
         mainHandler.post {
             val engine = tts
-            if (ttsReady && engine != null) {
+            if (ttsReady && engine != null && !_isSpeaking.value) {
                 configureTtsAudioAndLocale(engine, "pt-BR")
                 _ttsStatus.value = TtsStatus.Ready(buildReadyStatusLabel(engine))
             }
@@ -168,7 +208,9 @@ class NativeSpeechController(private val context: Context) {
             val engine = tts
             if (ttsReady && engine != null) {
                 loadAvailableVoices(engine)
-                configureTtsAudioAndLocale(engine, "pt-BR")
+                if (!_isSpeaking.value) {
+                    configureTtsAudioAndLocale(engine, "pt-BR")
+                }
                 _ttsStatus.value = TtsStatus.Ready(buildReadyStatusLabel(engine))
             } else {
                 reinitializeTts()
@@ -218,27 +260,30 @@ class NativeSpeechController(private val context: Context) {
                         runCatching { configureTtsAudioAndLocale(engine, "pt-BR") }
                         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                             override fun onStart(utteranceId: String?) {
-                                _isSpeaking.value = true
+                                mainHandler.post {
+                                    if (utteranceId != null && pendingChunkIds.contains(utteranceId)) {
+                                        _isSpeaking.value = true
+                                    }
+                                }
                             }
 
                             override fun onDone(utteranceId: String?) {
-                                if (utteranceId == null || utteranceId == finalUtteranceId) {
-                                    finishSpeakingCallback()
-                                }
+                                handleUtteranceTerminalEvent(utteranceId, isError = false, detail = "done")
                             }
 
                             @Deprecated("Deprecated in Android API")
                             override fun onError(utteranceId: String?) {
-                                if (utteranceId == null || utteranceId == finalUtteranceId) {
-                                    finishSpeakingCallback()
-                                }
+                                handleUtteranceTerminalEvent(utteranceId, isError = true, detail = "error")
                             }
 
                             override fun onError(utteranceId: String?, errorCode: Int) {
-                                Log.w(TAG, "TTS utterance error code=$errorCode")
-                                if (utteranceId == null || utteranceId == finalUtteranceId) {
-                                    finishSpeakingCallback()
-                                }
+                                Log.w(TAG, "TTS utterance error utteranceId=$utteranceId code=$errorCode")
+                                handleUtteranceTerminalEvent(utteranceId, isError = true, detail = "error:$errorCode")
+                            }
+
+                            override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                                Log.d(TAG, "TTS utterance stopped utteranceId=$utteranceId interrupted=$interrupted")
+                                handleUtteranceTerminalEvent(utteranceId, isError = interrupted, detail = "stop:$interrupted")
                             }
                         })
                         ttsReady = true
@@ -258,6 +303,8 @@ class NativeSpeechController(private val context: Context) {
                         Log.w(TAG, "TextToSpeech init failed with status=$status")
                         val queued = pendingSpeech
                         pendingSpeech = null
+                        abandonTtsAudioFocus()
+                        resetSpeechRecognizerStateInternal()
                         _isSpeaking.value = false
                         queued?.onComplete?.invoke()
                     }
@@ -265,10 +312,44 @@ class NativeSpeechController(private val context: Context) {
             }
         }.onFailure { err ->
             ttsReady = false
+            abandonTtsAudioFocus()
+            resetSpeechRecognizerStateInternal()
             _isSpeaking.value = false
             _ttsStatus.value = TtsStatus.Error("Motor TTS indisponível: ${err.localizedMessage ?: err.javaClass.simpleName}")
             Log.w(TAG, "Failed to construct TextToSpeech", err)
         }.getOrNull()
+    }
+
+    /**
+     * Processa eventos terminais (`onDone`, `onError`, `onStop`) de cada bloco de síntese na Main thread.
+     * Ignora estritamente IDs nulos ou de gerações antigas (já substituídas) para impedir liberação
+     * prematura de AudioFocus ou reset antecipado do SpeechRecognizer durante respostas em múltiplos blocos.
+     */
+    private fun handleUtteranceTerminalEvent(
+        utteranceId: String?,
+        isError: Boolean,
+        detail: String
+    ) {
+        if (utteranceId.isNullOrBlank()) return
+        mainHandler.post {
+            val expectedGen = activeSpeechGeneration
+            if (expectedGen == 0L || !pendingChunkIds.remove(utteranceId)) {
+                // Stale callback from a previous or interrupted generation — ignore safely.
+                return@post
+            }
+
+            val isFinalChunk = utteranceId == activeFinalUtteranceId
+            val allChunksCompleted = pendingChunkIds.isEmpty()
+
+            if (isFinalChunk || allChunksCompleted) {
+                Log.d(TAG, "TTS response complete (gen=$expectedGen, detail=$detail, error=$isError)")
+                finishSpeakingCallback(expectedGeneration = expectedGen)
+            } else {
+                // Intermediate chunk finished: KEEP audio focus held & keep SpeechRecognizer paused
+                // until the final chunk finishes playing!
+                Log.d(TAG, "TTS intermediate chunk finished ($utteranceId); ${pendingChunkIds.size} chunk(s) remaining.")
+            }
+        }
     }
 
     private fun loadAvailableVoices(engine: TextToSpeech) {
@@ -412,8 +493,15 @@ class NativeSpeechController(private val context: Context) {
 
     private fun requestTtsAudioFocus() {
         val am = audioManager ?: return
+        if (_isTtsAudioFocusHeld.value && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || audioFocusRequest != null)) {
+            return
+        }
+        // Release any stale token before requesting a fresh one to avoid focus leaks
+        if (audioFocusRequest != null) {
+            abandonTtsAudioFocus()
+        }
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val attrs = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -421,31 +509,44 @@ class NativeSpeechController(private val context: Context) {
                 val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                     .setAudioAttributes(attrs)
                     .setWillPauseWhenDucked(false)
+                    .setOnAudioFocusChangeListener(ttsAudioFocusListener, mainHandler)
                     .build()
                 audioFocusRequest = req
                 am.requestAudioFocus(req)
             } else {
                 @Suppress("DEPRECATION")
                 am.requestAudioFocus(
-                    null,
+                    ttsAudioFocusListener,
                     AudioManager.STREAM_MUSIC,
                     AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
                 )
             }
+            _isTtsAudioFocusHeld.value = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED ||
+                result == AudioManager.AUDIOFOCUS_REQUEST_DELAYED
+        }.onFailure { err ->
+            Log.w(TAG, "requestTtsAudioFocus failed: ${err.message}")
+            _isTtsAudioFocusHeld.value = false
         }
     }
 
     private fun abandonTtsAudioFocus() {
-        val am = audioManager ?: return
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
-                audioFocusRequest = null
-            } else {
-                @Suppress("DEPRECATION")
-                am.abandonAudioFocus(null)
+        val am = audioManager
+        if (am != null) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+                    audioFocusRequest = null
+                } else {
+                    @Suppress("DEPRECATION")
+                    am.abandonAudioFocus(ttsAudioFocusListener)
+                }
+            }.onFailure { err ->
+                Log.w(TAG, "abandonTtsAudioFocus failed: ${err.message}")
             }
+        } else {
+            audioFocusRequest = null
         }
+        _isTtsAudioFocusHeld.value = false
     }
 
     private fun clearTtsWatchdog() {
@@ -453,21 +554,39 @@ class NativeSpeechController(private val context: Context) {
         ttsWatchdogRunnable = null
     }
 
-    private fun finishSpeakingCallback() {
-        mainHandler.post {
-            clearTtsWatchdog()
-            abandonTtsAudioFocus()
-            _isSpeaking.value = false
-            finalUtteranceId = null
-            val cb = onTtsComplete
-            onTtsComplete = null
-            cb?.invoke()
+    /**
+     * Executa estritamente após o último bloco da resposta do assistente ser sintetizado e reproduzido:
+     * 1) Cancela o watchdog e limpa o rastreamento da geração atual.
+     * 2) Libera o AudioFocus de TTS.
+     * 3) Reseta completamente o estado do SpeechRecognizer (instância, sessão, waveform e confiança).
+     * 4) Notifica o callback `onComplete` para que o app/serviço retome o ciclo de escuta.
+     */
+    private fun finishSpeakingCallback(expectedGeneration: Long) {
+        if (expectedGeneration == 0L || expectedGeneration != activeSpeechGeneration) {
+            return
         }
+        clearTtsWatchdog()
+        activeSpeechGeneration = 0L
+        activeFinalUtteranceId = null
+        pendingChunkIds.clear()
+
+        // 1. Release audio focus ONLY after the full assistant response finished playing
+        abandonTtsAudioFocus()
+
+        // 2. Reset SpeechRecognizer state cleanly before handing control back to voice loops
+        resetSpeechRecognizerStateInternal()
+
+        _isSpeaking.value = false
+
+        val cb = onTtsComplete
+        onTtsComplete = null
+        cb?.invoke()
     }
 
     fun startListening(
         preferOffline: Boolean = false,
         localeTag: String = "pt-BR",
+        interruptSpeaking: Boolean = true,
         onReady: () -> Unit = {},
         onPartial: (String) -> Unit = {},
         onFinal: (String) -> Unit,
@@ -475,12 +594,17 @@ class NativeSpeechController(private val context: Context) {
         onConfidence: (Float) -> Unit = {},
         onError: (Int, String) -> Unit = { _, _ -> }
     ) {
+        if (!interruptSpeaking && _isSpeaking.value) {
+            Log.d(TAG, "Ignoring startListening request while TTS playback is active (interruptSpeaking=false)")
+            return
+        }
         val sessionId = listeningSessionCounter.incrementAndGet()
         startListeningInternal(
             sessionId = sessionId,
             preferOffline = preferOffline,
             allowOnlineFallback = preferOffline,
             localeTag = localeTag,
+            interruptSpeaking = interruptSpeaking,
             onReady = onReady,
             onPartial = onPartial,
             onFinal = onFinal,
@@ -495,6 +619,7 @@ class NativeSpeechController(private val context: Context) {
         preferOffline: Boolean,
         allowOnlineFallback: Boolean,
         localeTag: String,
+        interruptSpeaking: Boolean,
         onReady: () -> Unit,
         onPartial: (String) -> Unit,
         onFinal: (String) -> Unit,
@@ -505,6 +630,11 @@ class NativeSpeechController(private val context: Context) {
         mainHandler.post {
             if (sessionId != listeningSessionCounter.get()) return@post
 
+            if (!interruptSpeaking && _isSpeaking.value) {
+                Log.d(TAG, "Deferred startListeningInternal skipped because TTS is still speaking.")
+                return@post
+            }
+
             if (!isSpeechRecognitionAvailable) {
                 onError(
                     SpeechRecognizer.ERROR_SERVER,
@@ -513,7 +643,9 @@ class NativeSpeechController(private val context: Context) {
                 return@post
             }
 
-            stopSpeakingInternal()
+            if (interruptSpeaking && (_isSpeaking.value || _isTtsAudioFocusHeld.value)) {
+                stopSpeakingInternal(invokeCallback = false)
+            }
             destroyRecognizerInternal()
             resetWaveform()
             _lastConfidence.value = -1f
@@ -522,6 +654,7 @@ class NativeSpeechController(private val context: Context) {
                 SpeechRecognizer.createSpeechRecognizer(appContext)
             }.getOrElse { err ->
                 Log.e(TAG, "Failed to create SpeechRecognizer", err)
+                _isRecognizerActive.value = false
                 onError(
                     SpeechRecognizer.ERROR_CLIENT,
                     err.localizedMessage ?: "Não foi possível criar o reconhecedor de voz."
@@ -529,6 +662,7 @@ class NativeSpeechController(private val context: Context) {
                 return@post
             }
             speechRecognizer = recognizer
+            _isRecognizerActive.value = true
 
             var lastPartialTranscript = ""
             var delivered = false
@@ -570,6 +704,7 @@ class NativeSpeechController(private val context: Context) {
                             error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
                     ) {
                         delivered = true
+                        _isRecognizerActive.value = false
                         Log.i(TAG, "Recovered partial transcript on STT error $error: \"$lastPartialTranscript\"")
                         onConfidence(-1f)
                         onFinal(lastPartialTranscript)
@@ -588,6 +723,7 @@ class NativeSpeechController(private val context: Context) {
                             preferOffline = false,
                             allowOnlineFallback = false,
                             localeTag = localeTag,
+                            interruptSpeaking = interruptSpeaking,
                             onReady = onReady,
                             onPartial = onPartial,
                             onFinal = onFinal,
@@ -599,12 +735,14 @@ class NativeSpeechController(private val context: Context) {
                     }
 
                     delivered = true
+                    _isRecognizerActive.value = false
                     onError(error, mapSpeechError(error))
                 }
 
                 override fun onResults(results: Bundle?) {
                     if (!isCurrentSession()) return
                     delivered = true
+                    _isRecognizerActive.value = false
                     resetWaveform()
                     onRms(0f)
                     val transcript = results
@@ -663,6 +801,7 @@ class NativeSpeechController(private val context: Context) {
                 recognizer.startListening(intent)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start SpeechRecognizer", e)
+                _isRecognizerActive.value = false
                 if (sessionId == listeningSessionCounter.get() && !delivered) {
                     delivered = true
                     onError(
@@ -677,8 +816,7 @@ class NativeSpeechController(private val context: Context) {
     fun stopListening() {
         listeningSessionCounter.incrementAndGet()
         mainHandler.post {
-            resetWaveform()
-            destroyRecognizerInternal()
+            resetSpeechRecognizerStateInternal()
         }
     }
 
@@ -719,12 +857,15 @@ class NativeSpeechController(private val context: Context) {
     ) {
         val engine = tts
         if (engine == null) {
+            abandonTtsAudioFocus()
+            resetSpeechRecognizerStateInternal()
             _isSpeaking.value = false
             onComplete?.invoke()
             return
         }
 
-        // Invalidate and destroy any active recognizer so microphone never captures TTS audio
+        // Pause & destroy any active recognizer so the microphone never captures TTS output
+        // (full recognizer state reset will run again strictly after the final chunk completes)
         listeningSessionCounter.incrementAndGet()
         destroyRecognizerInternal()
 
@@ -733,50 +874,62 @@ class NativeSpeechController(private val context: Context) {
         }
         val chunks = splitIntoSpeechChunks(cleanText)
         if (chunks.isEmpty()) {
+            abandonTtsAudioFocus()
+            resetSpeechRecognizerStateInternal()
             _isSpeaking.value = false
             onComplete?.invoke()
             return
         }
 
-        requestTtsAudioFocus()
-
-        val lastId = "jarvis_tts_${UUID.randomUUID()}"
-        finalUtteranceId = lastId
+        // Start a brand-new tracked generation so any stale callbacks from a prior utterance are ignored
+        clearTtsWatchdog()
+        val generation = speechGenerationCounter.incrementAndGet()
+        activeSpeechGeneration = generation
+        pendingChunkIds.clear()
+        activeFinalUtteranceId = null
         onTtsComplete = onComplete
         _isSpeaking.value = true
+
+        // Acquire ONE continuous AudioFocus session for the entire multi-chunk assistant response
+        requestTtsAudioFocus()
 
         val params = Bundle().apply {
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
             putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
         }
 
-        var enqueuedAny = false
+        var lastEnqueuedId: String? = null
         chunks.forEachIndexed { idx, chunk ->
             val queueMode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-            val utteranceId = if (idx == chunks.lastIndex) lastId else "jarvis_chunk_${idx}_${UUID.randomUUID()}"
+            val utteranceId = "jarvis_tts_${generation}_$idx"
+            // Register chunk ID BEFORE invoking engine.speak so synchronous callbacks never miss it
+            pendingChunkIds.add(utteranceId)
             val result = runCatching {
                 engine.speak(chunk, queueMode, params, utteranceId)
             }.getOrDefault(TextToSpeech.ERROR)
             if (result == TextToSpeech.SUCCESS) {
-                enqueuedAny = true
+                lastEnqueuedId = utteranceId
             } else {
+                pendingChunkIds.remove(utteranceId)
                 Log.w(TAG, "TTS speak failed on chunk $idx with code=$result")
             }
         }
 
-        if (!enqueuedAny) {
-            finishSpeakingCallback()
+        if (lastEnqueuedId == null) {
+            finishSpeakingCallback(expectedGeneration = generation)
             return
         }
 
-        // Watchdog ensures TTS completion callback ALWAYS fires even if an OEM engine misses onDone
-        clearTtsWatchdog()
+        activeFinalUtteranceId = lastEnqueuedId
+
+        // Watchdog ensures AudioFocus & SpeechRecognizer state are always released even if an OEM engine drops onDone
         val rateDivisor = ttsConfig.speechRate.coerceIn(0.5f, 2.0f)
-        val timeoutMs = ((cleanText.length * 115f / rateDivisor).toLong()).coerceIn(7_000L, 45_000L)
+        val timeoutMs = ((cleanText.length * 140f / rateDivisor).toLong()).coerceIn(8_000L, 90_000L)
         val watchdog = Runnable {
-            if (finalUtteranceId == lastId) {
-                Log.w(TAG, "TTS watchdog triggered after ${timeoutMs}ms; releasing speaking state")
-                finishSpeakingCallback()
+            if (activeSpeechGeneration == generation) {
+                Log.w(TAG, "TTS watchdog triggered after ${timeoutMs}ms (gen=$generation); releasing audio focus & recognizer state")
+                runCatching { tts?.stop() }
+                finishSpeakingCallback(expectedGeneration = generation)
             }
         }
         ttsWatchdogRunnable = watchdog
@@ -784,35 +937,81 @@ class NativeSpeechController(private val context: Context) {
     }
 
     fun stopSpeaking() {
-        mainHandler.post { stopSpeakingInternal() }
+        mainHandler.post { stopSpeakingInternal(invokeCallback = false) }
     }
 
     fun destroy() {
         listeningSessionCounter.incrementAndGet()
         mainHandler.post {
-            destroyRecognizerInternal()
-            stopSpeakingInternal()
+            stopSpeakingInternal(invokeCallback = false)
+            resetSpeechRecognizerStateInternal()
             runCatching { tts?.shutdown() }
             tts = null
             ttsReady = false
         }
     }
 
-    private fun stopSpeakingInternal() {
+    private fun stopSpeakingInternal(invokeCallback: Boolean) {
         clearTtsWatchdog()
-        abandonTtsAudioFocus()
+        speechGenerationCounter.incrementAndGet()
+        activeSpeechGeneration = 0L
         pendingSpeech = null
-        finalUtteranceId = null
+        activeFinalUtteranceId = null
+        pendingChunkIds.clear()
+        val cb = onTtsComplete
         onTtsComplete = null
-        _isSpeaking.value = false
         runCatching { tts?.stop() }
+        abandonTtsAudioFocus()
+        resetSpeechRecognizerStateInternal()
+        _isSpeaking.value = false
+        if (invokeCallback) {
+            cb?.invoke()
+        }
+    }
+
+    private fun resetSpeechRecognizerStateInternal() {
+        listeningSessionCounter.incrementAndGet()
+        destroyRecognizerInternal()
+        resetWaveform()
+        _lastConfidence.value = -1f
     }
 
     private fun destroyRecognizerInternal() {
         runCatching { speechRecognizer?.cancel() }
         runCatching { speechRecognizer?.destroy() }
         speechRecognizer = null
+        _isRecognizerActive.value = false
     }
+
+    /**
+     * Internal test helpers for Robolectric unit tests verifying multi-chunk TTS audio focus
+     * retention and SpeechRecognizer reset ordering without requiring a live system TTS service.
+     */
+    internal fun beginTrackedSpeechForTest(
+        chunkCount: Int,
+        onComplete: () -> Unit
+    ): List<String> {
+        require(chunkCount >= 1)
+        clearTtsWatchdog()
+        val generation = speechGenerationCounter.incrementAndGet()
+        activeSpeechGeneration = generation
+        pendingChunkIds.clear()
+        onTtsComplete = onComplete
+        _isSpeaking.value = true
+        _isRecognizerActive.value = true
+        requestTtsAudioFocus()
+        val ids = (0 until chunkCount).map { idx -> "jarvis_tts_${generation}_$idx" }
+        pendingChunkIds.addAll(ids)
+        activeFinalUtteranceId = ids.last()
+        return ids
+    }
+
+    internal fun simulateUtteranceDoneForTest(utteranceId: String?) {
+        handleUtteranceTerminalEvent(utteranceId, isError = false, detail = "test_done")
+    }
+
+    internal fun splitSpeechChunksForTest(text: String): List<String> =
+        splitIntoSpeechChunks(sanitizeForSpeech(text))
 
     private fun sanitizeForSpeech(raw: String): String {
         return raw

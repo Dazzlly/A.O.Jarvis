@@ -1,12 +1,16 @@
 package com.example.engine
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
+import com.example.BuildConfig
+import com.example.cloud.FirebaseRuntimeConfig
 import com.example.data.JarvisSettings
 import com.example.data.MemoryEntity
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.CancellationException
@@ -17,7 +21,24 @@ import kotlinx.coroutines.withTimeout
 
 private const val TAG = "GeminiInferenceEngine"
 
-class GeminiInferenceEngine {
+data class GeminiApiProbeResult(
+    val isSuccess: Boolean,
+    val modelName: String,
+    val latencyMs: Long,
+    val message: String,
+    val checkedAt: Long = System.currentTimeMillis()
+)
+
+class GeminiInferenceEngine(private val appContext: Context? = null) {
+
+    private fun ensureFirebaseReady(): String? {
+        val ctx = appContext ?: return null
+        return if (FirebaseRuntimeConfig.ensureFirebaseInitialized(ctx)) {
+            null
+        } else {
+            "Firebase não está inicializado neste APK. Abra Motores > Conta Firebase e importe seu google-services.json."
+        }
+    }
 
     private fun buildModel(
         settings: JarvisSettings,
@@ -38,13 +59,74 @@ class GeminiInferenceEngine {
         }
         val fullInstruction = baseInstruction + selfAwarenessContext + memoryBlock
 
-        Firebase.ai.generativeModel(
+        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = settings.geminiModel.ifBlank { "gemini-3.8-flash" },
             generationConfig = generationConfig {
                 temperature = settings.temperature
             },
             systemInstruction = content { text(fullInstruction) }
         )
+    }
+
+    /**
+     * Testa a conectividade real com o Gemini via Firebase AI Logic (incluindo App Check).
+     */
+    suspend fun probeConnectivity(modelNameOverride: String = "gemini-3.8-flash"): GeminiApiProbeResult {
+        val modelName = modelNameOverride.ifBlank { "gemini-3.8-flash" }
+        val startMs = System.currentTimeMillis()
+        val initError = ensureFirebaseReady()
+        if (initError != null) {
+            return GeminiApiProbeResult(
+                isSuccess = false,
+                modelName = modelName,
+                latencyMs = 0L,
+                message = initError
+            )
+        }
+
+        return try {
+            val model = Firebase.ai(backend = GenerativeBackend.googleAI())
+                .generativeModel(modelName = modelName)
+            val response = withTimeout(30_000L) {
+                model.generateContent("Responda apenas: OK")
+            }
+            val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+            val reply = response.text.orEmpty().trim()
+            if (reply.isNotBlank()) {
+                GeminiApiProbeResult(
+                    isSuccess = true,
+                    modelName = modelName,
+                    latencyMs = elapsed,
+                    message = "Gemini API conectada ($modelName · ${elapsed}ms): \"$reply\""
+                )
+            } else {
+                GeminiApiProbeResult(
+                    isSuccess = false,
+                    modelName = modelName,
+                    latencyMs = elapsed,
+                    message = "A API Gemini respondeu vazia para $modelName."
+                )
+            }
+        } catch (e: TimeoutCancellationException) {
+            val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+            GeminiApiProbeResult(
+                isSuccess = false,
+                modelName = modelName,
+                latencyMs = elapsed,
+                message = "Tempo limite excedido (30s) ao testar a API Gemini."
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+            Log.e(TAG, "Gemini connectivity probe failed", e)
+            GeminiApiProbeResult(
+                isSuccess = false,
+                modelName = modelName,
+                latencyMs = elapsed,
+                message = formatGeminiApiError(e, modelName)
+            )
+        }
     }
 
     /**
@@ -100,6 +182,19 @@ class GeminiInferenceEngine {
         val startMs = System.currentTimeMillis()
         val modelName = settings.geminiModel.ifBlank { "gemini-3.8-flash" }
         val accumulated = StringBuilder()
+
+        val initError = ensureFirebaseReady()
+        if (initError != null) {
+            emit(
+                InferenceStreamEvent.Error(
+                    message = initError,
+                    engineType = EngineType.GEMINI,
+                    modelName = modelName,
+                    latencyMs = 0L
+                )
+            )
+            return@flow
+        }
 
         try {
             val model = buildModel(settings, memories, selfAwarenessContext)
@@ -183,12 +278,42 @@ class GeminiInferenceEngine {
             Log.e(TAG, "Gemini streaming failed", e)
             emit(
                 InferenceStreamEvent.Error(
-                    message = e.localizedMessage ?: "Falha na chamada ao Gemini via Firebase AI Logic.",
+                    message = formatGeminiApiError(e, modelName),
                     engineType = EngineType.GEMINI,
                     modelName = modelName,
                     latencyMs = elapsedMs
                 )
             )
+        }
+    }
+
+    private fun formatGeminiApiError(error: Throwable, modelName: String): String {
+        val raw = error.localizedMessage ?: error.message ?: error.javaClass.simpleName
+        val lower = raw.lowercase()
+        val debugTokenHint = if (BuildConfig.DEBUG && appContext != null) {
+            val token = FirebaseRuntimeConfig.getAppCheckDebugToken(appContext)
+            if (!token.isNullOrBlank()) {
+                " Em APK Debug, cadastre o App Check Debug Token (copiável em Motores > Diagnóstico Firebase) no Firebase Console."
+            } else {
+                " Em APK Debug, verifique o Firebase App Check no Firebase Console."
+            }
+        } else {
+            ""
+        }
+
+        return when {
+            lower.contains("default firebaseapp is not initialized") ->
+                "Firebase não inicializado. Importe google-services.json na aba Motores."
+            lower.contains("app check") || lower.contains("403") || lower.contains("attestation") ->
+                "API Gemini bloqueada (HTTP 403 / App Check): $raw.$debugTokenHint"
+            lower.contains("api has not been used") || lower.contains("firebasevertexai") || lower.contains("generative language") ->
+                "Firebase AI Logic (Gemini Developer API) não está habilitado no projeto Firebase atual. Ative Firebase AI Logic no Firebase Console ($raw)."
+            lower.contains("404") || lower.contains("not found") ->
+                "Modelo \"$modelName\" não encontrado no backend Firebase AI Logic ($raw)."
+            lower.contains("429") || lower.contains("quota") || lower.contains("resource_exhausted") ->
+                "Limite de cota da API Gemini atingido no projeto Firebase ($raw)."
+            else ->
+                "Erro Gemini API ($modelName): $raw"
         }
     }
 }

@@ -144,6 +144,8 @@ fun OpenJarvisApp(
     val guidedTour by viewModel.guidedTour.collectAsStateWithLifecycle()
     val ollamaHealth by viewModel.ollamaHealth.collectAsStateWithLifecycle()
     val isProbingOllama by viewModel.isProbingOllama.collectAsStateWithLifecycle()
+    val geminiProbeResult by viewModel.geminiProbeResult.collectAsStateWithLifecycle()
+    val isProbingGemini by viewModel.isProbingGemini.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val fdroidRepoStatus by viewModel.fdroidRepoStatus.collectAsStateWithLifecycle()
     val screenShareState by viewModel.screenShareState.collectAsStateWithLifecycle()
@@ -254,9 +256,12 @@ fun OpenJarvisApp(
     }
 
     val firebaseConfigRevision by FirebaseRuntimeConfig.configRevision.collectAsStateWithLifecycle()
-    val isFirebaseAvailable = remember(context, firebaseConfigRevision) {
-        FirebaseRuntimeConfig.isFirebaseAvailable(context)
+    val firebaseDiagnostics = remember(context, firebaseConfigRevision, isProbingGemini) {
+        FirebaseRuntimeConfig.inspectDiagnostics(context)
     }
+    val isFirebaseAvailable = firebaseDiagnostics.isFirebaseInitialized
+    var isGoogleSigningIn by remember { mutableStateOf(false) }
+    var googleAuthErrorMessage by remember { mutableStateOf<String?>(null) }
 
     val googleServicesPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -931,22 +936,38 @@ fun OpenJarvisApp(
                                     onOpenDevicePanel = { viewModel.openDeviceSystemPanel(it) },
                                     cloudSyncSummary = cloudSyncSummary,
                                     isFirebaseAvailable = isFirebaseAvailable,
+                                    firebaseDiagnostics = firebaseDiagnostics,
+                                    isGoogleSigningIn = isGoogleSigningIn,
+                                    googleAuthErrorMessage = googleAuthErrorMessage,
+                                    geminiProbeResult = geminiProbeResult,
+                                    isProbingGemini = isProbingGemini,
+                                    onProbeGeminiApi = { viewModel.probeGeminiApi() },
                                     onSyncCloudNow = { viewModel.syncAllToCloud() },
                                     onSignInGoogle = {
+                                        googleAuthErrorMessage = null
+                                        isGoogleSigningIn = true
                                         onGoogleSignInClicked(
                                             context = context,
                                             credentialManager = credentialManager,
                                             onAuthSuccess = {
+                                                isGoogleSigningIn = false
+                                                googleAuthErrorMessage = null
                                                 viewModel.updateSkipAccountSignIn(false)
                                                 Toast.makeText(context, "Conta Google conectada!", Toast.LENGTH_SHORT).show()
                                             },
                                             onAuthError = { msg ->
+                                                isGoogleSigningIn = false
+                                                googleAuthErrorMessage = msg
                                                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                             },
-                                            scope = scope
+                                            scope = scope,
+                                            onAuthCancelled = {
+                                                isGoogleSigningIn = false
+                                            }
                                         )
                                     },
                                     onSignOutGoogle = {
+                                        googleAuthErrorMessage = null
                                         viewModel.updateSkipAccountSignIn(false)
                                         signOutWithCredentialClear(
                                             context = context,

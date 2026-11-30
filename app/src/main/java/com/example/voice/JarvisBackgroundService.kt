@@ -271,6 +271,7 @@ class JarvisBackgroundService : Service() {
         } else if (!isPaused && !coordinator.voiceState.value.isListening &&
             !coordinator.voiceState.value.isProcessingVoice &&
             !coordinator.voiceState.value.isSpeaking &&
+            !speechController.isSpeaking.value &&
             !coordinator.wakeWordDetector.state.value.isMonitoring
         ) {
             acquireWakeLock()
@@ -329,13 +330,18 @@ class JarvisBackgroundService : Service() {
         if (isPaused || !voiceEnabledInService) return
         restartJob = serviceScope.launch {
             delay(delayMs)
-            if (!isPaused && voiceEnabledInService) {
+            // Never open AudioRecord or SpeechRecognizer while TTS is still synthesizing/playing
+            if (!isPaused && voiceEnabledInService && !speechController.isSpeaking.value) {
                 beginListeningCycle()
             }
         }
     }
 
     private suspend fun beginListeningCycle() {
+        if (speechController.isSpeaking.value) {
+            Log.d(TAG, "Skipping beginListeningCycle while TTS playback is still active.")
+            return
+        }
         if (!hasMicrophonePermission()) {
             voiceEnabledInService = false
             coordinator.updateVoiceState {
@@ -428,6 +434,7 @@ class JarvisBackgroundService : Service() {
 
         speechController.startListening(
             preferOffline = settings.preferOfflineStt,
+            interruptSpeaking = false,
             onReady = {
                 coordinator.updateVoiceState {
                     it.copy(isListening = true, statusText = label)
@@ -646,18 +653,25 @@ class JarvisBackgroundService : Service() {
                     )
                     coordinator.updateVoiceState {
                         it.copy(
+                            isListening = false,
                             isSpeaking = true,
                             awaitingFollowUpCommand = awaitingDirectCommand,
                             statusText = "Respondendo por voz…"
                         )
                     }
                     updateNotification("Respondendo por voz…")
+                    // Waits strictly until ALL chunks of finalReply finish playing,
+                    // AudioFocus is released, and SpeechRecognizer state is cleanly reset.
                     speakAndAwait(finalReply)
+                    coordinator.conversationStateManager.updatePhase(
+                        AssistantPhase.Idle,
+                        followUpWindowActive = awaitingDirectCommand
+                    )
                     coordinator.updateVoiceState { it.copy(isSpeaking = false) }
                 }
 
                 if (!isPaused && voiceEnabledInService) {
-                    scheduleNextListen(delayMs = 350L)
+                    scheduleNextListen(delayMs = 450L)
                 }
             } catch (e: CancellationException) {
                 throw e

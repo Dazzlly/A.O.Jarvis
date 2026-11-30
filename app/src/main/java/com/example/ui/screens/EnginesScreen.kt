@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.assistant.DefaultAssistantStatus
 import com.example.cloud.CloudSyncSummary
+import com.example.cloud.FirebaseDiagnosticsSnapshot
 import com.example.core.AppUpdateState
 import com.example.core.AutonomyPermissionItem
 import com.example.core.BatteryOptimizationStatus
@@ -86,6 +87,7 @@ import com.example.core.IntegrationResult
 import com.example.data.AppThemeMode
 import com.example.data.JarvisSettings
 import com.example.data.RoutingMode
+import com.example.engine.GeminiApiProbeResult
 import com.example.engine.NetworkEngineState
 import com.example.engine.OllamaHealthStatus
 import com.example.ui.theme.LocalAppThemeMode
@@ -192,6 +194,12 @@ fun EnginesScreen(
     onOpenDevicePanel: (String) -> IntegrationResult,
     cloudSyncSummary: CloudSyncSummary,
     isFirebaseAvailable: Boolean = true,
+    firebaseDiagnostics: FirebaseDiagnosticsSnapshot? = null,
+    isGoogleSigningIn: Boolean = false,
+    googleAuthErrorMessage: String? = null,
+    geminiProbeResult: GeminiApiProbeResult? = null,
+    isProbingGemini: Boolean = false,
+    onProbeGeminiApi: () -> Unit = {},
     onSyncCloudNow: () -> Unit,
     onSignInGoogle: () -> Unit,
     onSignOutGoogle: () -> Unit,
@@ -253,6 +261,9 @@ fun EnginesScreen(
             CloudAccountCard(
                 cloudSyncSummary = cloudSyncSummary,
                 isFirebaseAvailable = isFirebaseAvailable,
+                firebaseDiagnostics = firebaseDiagnostics,
+                isSigningIn = isGoogleSigningIn,
+                authErrorMessage = googleAuthErrorMessage,
                 onSyncNow = onSyncCloudNow,
                 onSignInGoogle = onSignInGoogle,
                 onSignOut = onSignOutGoogle,
@@ -651,14 +662,89 @@ fun EnginesScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = {
-                        onUpdateSystemPrompt(systemPromptDraft)
-                        Toast.makeText(context, "Instrução atualizada", Toast.LENGTH_SHORT).show()
-                    },
-                    modifier = Modifier.align(Alignment.End)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Salvar instrução")
+                    Button(
+                        onClick = onProbeGeminiApi,
+                        enabled = !isProbingGemini,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("probe_gemini_api_button")
+                    ) {
+                        if (isProbingGemini) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Testando API…")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Testar API Gemini")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onUpdateSystemPrompt(systemPromptDraft)
+                            Toast.makeText(context, "Instrução atualizada", Toast.LENGTH_SHORT).show()
+                        }
+                    ) {
+                        Text("Salvar instrução")
+                    }
+                }
+
+                if (geminiProbeResult != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (geminiProbeResult.isSuccess) {
+                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("gemini_probe_result_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = if (geminiProbeResult.isSuccess) {
+                                    Icons.Rounded.CheckCircle
+                                } else {
+                                    Icons.Rounded.ErrorOutline
+                                },
+                                contentDescription = null,
+                                tint = if (geminiProbeResult.isSuccess) {
+                                    MaterialTheme.colorScheme.tertiary
+                                } else {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                },
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = geminiProbeResult.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (geminiProbeResult.isSuccess) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }

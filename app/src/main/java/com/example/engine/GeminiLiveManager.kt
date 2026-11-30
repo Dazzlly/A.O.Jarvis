@@ -37,7 +37,7 @@ sealed interface LiveVoiceState {
 }
 
 @OptIn(PublicPreviewAPI::class)
-class GeminiLiveManager {
+class GeminiLiveManager(private val appContext: android.content.Context? = null) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var liveSession: LiveSession? = null
@@ -53,6 +53,13 @@ class GeminiLiveManager {
         onSessionEnded: (durationMs: Long, error: String?) -> Unit = { _, _ -> }
     ) {
         if (_state.value is LiveVoiceState.Connecting || _state.value is LiveVoiceState.Active) {
+            return
+        }
+
+        if (appContext != null && !com.example.cloud.FirebaseRuntimeConfig.ensureFirebaseInitialized(appContext)) {
+            val msg = "Firebase não inicializado neste APK. Importe google-services.json na aba Motores."
+            _state.value = LiveVoiceState.Error(msg)
+            onSessionEnded(0L, msg)
             return
         }
 

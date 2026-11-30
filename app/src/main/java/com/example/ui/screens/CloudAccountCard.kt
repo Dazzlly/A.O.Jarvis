@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,14 +20,18 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -31,20 +39,27 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.cloud.CloudSyncSummary
+import com.example.cloud.FirebaseDiagnosticsSnapshot
 
 @Composable
 fun CloudAccountCard(
     cloudSyncSummary: CloudSyncSummary,
     isFirebaseAvailable: Boolean = true,
+    firebaseDiagnostics: FirebaseDiagnosticsSnapshot? = null,
+    isSigningIn: Boolean = false,
+    authErrorMessage: String? = null,
     onSyncNow: () -> Unit,
     onSignInGoogle: () -> Unit,
     onSignOut: () -> Unit,
     onImportGoogleServicesJson: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -108,6 +123,35 @@ fun CloudAccountCard(
                     )
                 }
 
+                if (!authErrorMessage.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("cloud_auth_error_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = authErrorMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
 
                 if (!isFirebaseAvailable) {
@@ -129,34 +173,68 @@ fun CloudAccountCard(
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = onSignInGoogle,
+                        enabled = !isSigningIn,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                             .testTag("connect_google_account_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Login,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Entrar com Google")
+                        if (isSigningIn) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Conectando…")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Login,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Entrar com Google")
+                        }
                     }
                 } else {
                     Button(
                         onClick = onSignInGoogle,
+                        enabled = !isSigningIn,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                             .testTag("connect_google_account_button")
                     ) {
+                        if (isSigningIn) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Conectando com Google…")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Login,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Entrar com Google")
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onImportGoogleServicesJson,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .testTag("import_google_services_button")
+                    ) {
                         Icon(
-                            imageVector = Icons.Rounded.Login,
+                            imageVector = Icons.Rounded.UploadFile,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Entrar com Google")
+                        Text("Atualizar google-services.json")
                     }
                 }
             } else {
@@ -263,6 +341,118 @@ fun CloudAccountCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Sair")
+                    }
+                }
+            }
+
+            if (firebaseDiagnostics != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                FirebaseDiagnosticsPanel(
+                    diagnostics = firebaseDiagnostics,
+                    onCopyText = { label, value ->
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText(label, value))
+                        Toast.makeText(context, "$label copiado!", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FirebaseDiagnosticsPanel(
+    diagnostics: FirebaseDiagnosticsSnapshot,
+    onCopyText: (label: String, value: String) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("firebase_diagnostics_panel")
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.VerifiedUser,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Diagnóstico Firebase & OAuth",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Projeto: ${diagnostics.projectId ?: "Não inicializado"} · Web Client ID: ${if (diagnostics.hasWebClientId) "OK" else "Ausente"} · App Check: ${diagnostics.appCheckMode}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (!diagnostics.apkSigningSha1.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "SHA-1 da assinatura deste APK (cadastre no Firebase Console):",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            text = diagnostics.apkSigningSha1,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    IconButton(
+                        onClick = { onCopyText("SHA-1 do APK", diagnostics.apkSigningSha1) },
+                        modifier = Modifier.testTag("copy_apk_sha1_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = "Copiar SHA-1 do APK",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            if (diagnostics.isDebugBuild && !diagnostics.appCheckDebugToken.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "App Check Debug Token (para APK Debug com App Check ativo):",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            text = diagnostics.appCheckDebugToken,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    IconButton(
+                        onClick = { onCopyText("App Check Debug Token", diagnostics.appCheckDebugToken) },
+                        modifier = Modifier.testTag("copy_appcheck_token_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = "Copiar Debug Token App Check",
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }

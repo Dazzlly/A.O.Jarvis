@@ -109,7 +109,7 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
         appUpdateManager = appUpdateManager
     )
 
-    val geminiEngine: GeminiInferenceEngine = GeminiInferenceEngine()
+    val geminiEngine: GeminiInferenceEngine = GeminiInferenceEngine(appContext)
     val ollamaEngine: OllamaInferenceEngine = OllamaInferenceEngine()
     val networkEngineManager: NetworkEngineManager = NetworkEngineManager(
         context = appContext,
@@ -152,7 +152,7 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
         orchestrator = orchestrator,
         voiceCommandHistoryRepository = voiceCommandHistoryRepository
     )
-    val geminiLiveManager: GeminiLiveManager = GeminiLiveManager()
+    val geminiLiveManager: GeminiLiveManager = GeminiLiveManager(appContext)
 
     fun updateVoiceState(transform: (VoiceRuntimeState) -> VoiceRuntimeState) {
         _voiceState.update(transform)
