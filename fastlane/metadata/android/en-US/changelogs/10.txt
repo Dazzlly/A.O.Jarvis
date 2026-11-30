@@ -1,0 +1,3 @@
+- Added OAuthClientIdLoader utility to dynamically load GOOGLE_OAUTH_WEB_CLIENT_ID / GOOGLE_OAUTH_ANDROID_CLIENT_ID from BuildConfig into Credential Manager requests with zero hardcoded IDs.
+- Added global WCAG contrast-aware dynamic theme provider that automatically switches text colors between white and black based on the active surface color across light, dark, and custom themes.
+- Upgraded internal LAN server to Desktop Bridge v2 with HMAC-SHA256 challenge-response pairing, persistent SSE event stream, mDNS (_aojarvis._tcp.) discovery, bidirectional sync endpoints, unilateral PC <-> Phone commands, and a zero-dependency Python 3 Desktop client SDK.

@@ -43,6 +43,7 @@ data class FirebaseDiagnosticsSnapshot(
     val isFirebaseInitialized: Boolean,
     val projectId: String?,
     val hasWebClientId: Boolean,
+    val oauthClientSource: String? = null,
     val apkSigningSha1: String?,
     val registeredSha1: String?,
     val sha1MatchesGoogleServices: Boolean?,
@@ -96,6 +97,14 @@ object FirebaseRuntimeConfig {
         return ensureFirebaseInitialized(context)
     }
 
+    fun resolveImportedOAuthWebClientId(context: Context): String? {
+        return readSavedConfig(context.applicationContext)?.oauthWebClientId?.takeIf { it.isNotBlank() }
+    }
+
+    fun resolveImportedOAuthAndroidClientId(context: Context): String? {
+        return readSavedConfig(context.applicationContext)?.oauthAndroidClientId?.takeIf { it.isNotBlank() }
+    }
+
     /**
      * Resolve o `client_id` OAuth 2.0 Web (client_type == 3) vinculado ao pacote
      * `com.aistudio.openjarvis.vkmqrx` no `google-services.json`.
@@ -103,19 +112,21 @@ object FirebaseRuntimeConfig {
      * extraído diretamente de `app/google-services.json` no Gradle via `BuildConfig`.
      */
     fun resolveOAuthWebClientId(context: Context): String? {
+        val resolved = OAuthClientIdLoader.resolveClientId(context)
+        if (resolved != null && resolved.isWebClient) {
+            return resolved.clientId
+        }
         val appContext = context.applicationContext
-
-        val importedClientId = readSavedConfig(appContext)?.oauthWebClientId?.takeIf { it.isNotBlank() }
+        val importedClientId = resolveImportedOAuthWebClientId(appContext)
         if (importedClientId != null) {
             return importedClientId
         }
-
         return BuildConfig.GOOGLE_OAUTH_WEB_CLIENT_ID.trim().takeIf { it.isNotBlank() }
     }
 
     fun resolveOAuthAndroidClientId(context: Context): String? {
         val appContext = context.applicationContext
-        val imported = readSavedConfig(appContext)?.oauthAndroidClientId?.takeIf { it.isNotBlank() }
+        val imported = resolveImportedOAuthAndroidClientId(appContext)
         if (imported != null) return imported
         return BuildConfig.GOOGLE_OAUTH_ANDROID_CLIENT_ID.trim().takeIf { it.isNotBlank() }
     }
@@ -195,10 +206,12 @@ object FirebaseRuntimeConfig {
         } else {
             null
         }
+        val resolvedClient = OAuthClientIdLoader.resolveClientId(appContext)
         return FirebaseDiagnosticsSnapshot(
             isFirebaseInitialized = initialized,
             projectId = getActiveProjectId(appContext),
-            hasWebClientId = !resolveOAuthWebClientId(appContext).isNullOrBlank(),
+            hasWebClientId = resolvedClient != null,
+            oauthClientSource = resolvedClient?.source?.displayLabel,
             apkSigningSha1 = apkSha1,
             registeredSha1 = registeredSha1,
             sha1MatchesGoogleServices = shaMatches,

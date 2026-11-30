@@ -880,6 +880,17 @@ fun OpenJarvisApp(
                                         viewModel.updateLanTriggerConfig(enabled, port)
                                     },
                                     onRegenerateLanToken = { viewModel.regenerateLanTriggerToken() },
+                                    onSendDesktopPing = {
+                                        val cmdId = viewModel.sendDesktopBridgeCommand(
+                                            action = "ping",
+                                            message = "Ping unilateral enviado pelo A.O.Jarvis Android"
+                                        )
+                                        Toast.makeText(
+                                            context,
+                                            "Comando enviado à fila do Desktop ($cmdId)",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
                                     onToggleBackgroundService = {
                                         val starting = !voiceState.isBackgroundRunning
                                         val needsMic = starting && settings.voiceListeningInBgEnabled

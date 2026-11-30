@@ -21,6 +21,8 @@ import com.example.MainActivity
 import com.example.R
 import com.example.cloud.CrashlyticsLogger
 import com.example.data.JarvisSettings
+import com.example.data.MemoryEntity
+import com.example.data.VoiceCommandEntity
 import com.example.engine.InferenceStreamEvent
 import com.example.state.AssistantPhase
 import com.example.state.CommandSource
@@ -34,6 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
 import java.util.Locale
@@ -54,6 +57,7 @@ class JarvisBackgroundService : Service() {
     private lateinit var coordinator: JarvisRuntimeCoordinator
     private lateinit var speechController: NativeSpeechController
     private lateinit var lanServer: LocalNetworkTriggerServer
+    private lateinit var mdnsAdvertiser: JarvisMdnsAdvertiser
 
     private var settingsObserverJob: Job? = null
     private var networkObserverJob: Job? = null
@@ -78,9 +82,13 @@ class JarvisBackgroundService : Service() {
         super.onCreate()
         coordinator = JarvisRuntimeCoordinator.getInstance(applicationContext)
         speechController = coordinator.speechController
+        mdnsAdvertiser = JarvisMdnsAdvertiser(applicationContext)
         lanServer = LocalNetworkTriggerServer(
             onStatusRequested = { buildLanStatusJson() },
-            onTriggerReceived = { req -> handleLanTrigger(req) }
+            onTriggerReceived = { req -> handleLanTrigger(req) },
+            onSyncPullRequested = { sinceMs -> buildDesktopSyncPullJson(sinceMs) },
+            onSyncPushReceived = { payload, senderDeviceId -> handleDesktopSyncPush(payload, senderDeviceId) },
+            securityManager = coordinator.desktopBridgeSecurityManager
         )
         createNotificationChannel()
         startStateMirrors()
@@ -222,7 +230,7 @@ class JarvisBackgroundService : Service() {
             includeMicrophone = canUseMic
         )
 
-        // Start or stop local Wi-Fi trigger listener
+        // Start or stop local Wi-Fi Desktop Bridge server + mDNS discovery
         if (settings.lanTriggerEnabled) {
             val localIp = coordinator.networkEngineManager.resolveLocalIpv4Address()
             lanServer.start(
@@ -230,7 +238,13 @@ class JarvisBackgroundService : Service() {
                 token = settings.lanTriggerToken,
                 localIp = localIp
             )
+            if (!mdnsAdvertiser.isRegistered) {
+                mdnsAdvertiser.start(settings.lanTriggerPort) { active, name ->
+                    lanServer.updateMdnsStatus(active, name)
+                }
+            }
         } else {
+            mdnsAdvertiser.stop()
             lanServer.stop()
         }
 
@@ -713,8 +727,181 @@ class JarvisBackgroundService : Service() {
             .put("voice_listening_paused", isPaused)
     }
 
+    private suspend fun buildDesktopSyncPullJson(sinceMs: Long): JSONObject {
+        val db = coordinator.database
+        val sessions = db.conversationSessionDao().observeSessions().first()
+            .filter { it.updatedAt >= sinceMs }
+            .take(20)
+        val activeSessionId = coordinator.conversationStateManager.activeSessionId.value
+        val recentMessages = db.chatMessageDao()
+            .getRecentMessagesForSession(activeSessionId, limit = 40)
+            .filter { it.timestamp >= sinceMs }
+            .sortedBy { it.timestamp }
+        val memories = db.memoryDao().getAllMemories()
+            .filter { it.createdAt >= sinceMs }
+            .take(100)
+        val commands = db.voiceCommandDao().observeCommands().first()
+            .filter { it.createdAt >= sinceMs }
+            .take(100)
+
+        val sessionsArr = JSONArray()
+        sessions.forEach { s ->
+            sessionsArr.put(
+                JSONObject()
+                    .put("id", s.id)
+                    .put("title", s.title)
+                    .put("created_at", s.createdAt)
+                    .put("updated_at", s.updatedAt)
+            )
+        }
+
+        val messagesArr = JSONArray()
+        recentMessages.forEach { m ->
+            messagesArr.put(
+                JSONObject()
+                    .put("id", m.id)
+                    .put("session_id", m.sessionId)
+                    .put("role", m.role)
+                    .put("content", m.content)
+                    .put("engine_type", m.engineType)
+                    .put("model_name", m.modelName)
+                    .put("timestamp", m.timestamp)
+            )
+        }
+
+        val memoriesArr = JSONArray()
+        memories.forEach { mem ->
+            memoriesArr.put(
+                JSONObject()
+                    .put("id", mem.id)
+                    .put("key", mem.key)
+                    .put("content", mem.content)
+                    .put("category", mem.category)
+                    .put("created_at", mem.createdAt)
+            )
+        }
+
+        val commandsArr = JSONArray()
+        commands.forEach { cmd ->
+            commandsArr.put(
+                JSONObject()
+                    .put("id", cmd.id)
+                    .put("trigger_phrase", cmd.triggerPhrase)
+                    .put("action_type", cmd.actionType)
+                    .put("action_payload", cmd.actionPayload)
+                    .put("enabled", cmd.enabled)
+                    .put("created_at", cmd.createdAt)
+            )
+        }
+
+        return JSONObject()
+            .put("active_session_id", activeSessionId)
+            .put("sessions", sessionsArr)
+            .put("messages", messagesArr)
+            .put("memories", memoriesArr)
+            .put("commands", commandsArr)
+    }
+
+    private suspend fun handleDesktopSyncPush(
+        payload: JSONObject,
+        senderDeviceId: String?
+    ): LanTriggerResponse {
+        val db = coordinator.database
+        var memoriesInserted = 0
+        var commandsInserted = 0
+
+        val memoriesArr = payload.optJSONArray("memories")
+        if (memoriesArr != null) {
+            val limit = memoriesArr.length().coerceAtMost(50)
+            for (i in 0 until limit) {
+                val obj = memoriesArr.optJSONObject(i) ?: continue
+                val key = obj.optString("key", "").trim().take(120)
+                val content = obj.optString("content", "").trim().take(2000)
+                if (key.isBlank() || content.isBlank()) continue
+                val category = obj.optString("category", "Desktop").trim().ifBlank { "Desktop" }.take(40)
+                db.memoryDao().insertMemory(
+                    MemoryEntity(
+                        key = key,
+                        content = content,
+                        category = category
+                    )
+                )
+                memoriesInserted += 1
+            }
+        }
+
+        val commandsArr = payload.optJSONArray("commands")
+        if (commandsArr != null) {
+            val allowedTypes = setOf("OFFLINE_RESPONSE", "AGENT_PROMPT")
+            val limit = commandsArr.length().coerceAtMost(30)
+            for (i in 0 until limit) {
+                val obj = commandsArr.optJSONObject(i) ?: continue
+                val trigger = obj.optString("trigger_phrase", "").trim().take(120)
+                val actionType = obj.optString("action_type", "AGENT_PROMPT").trim().uppercase()
+                val actionPayload = obj.optString("action_payload", "").trim().take(1000)
+                if (trigger.isBlank() || actionPayload.isBlank() || actionType !in allowedTypes) continue
+                db.voiceCommandDao().insertCommand(
+                    VoiceCommandEntity(
+                        triggerPhrase = trigger,
+                        actionType = actionType,
+                        actionPayload = actionPayload,
+                        enabled = obj.optBoolean("enabled", true)
+                    )
+                )
+                commandsInserted += 1
+            }
+        }
+
+        lanServer.publishRealtimeEvent(
+            type = "sync_updated",
+            payload = JSONObject()
+                .put("source_device_id", senderDeviceId ?: "lan_client")
+                .put("memories_inserted", memoriesInserted)
+                .put("commands_inserted", commandsInserted)
+                .put("timestamp_ms", System.currentTimeMillis())
+        )
+
+        return LanTriggerResponse(
+            statusCode = 200,
+            body = JSONObject()
+                .put("status", "synced")
+                .put("memories_inserted", memoriesInserted)
+                .put("commands_inserted", commandsInserted)
+        )
+    }
+
     private suspend fun handleLanTrigger(request: LanTriggerRequest): LanTriggerResponse {
         return when (request.action) {
+            "ping" -> {
+                LanTriggerResponse(
+                    statusCode = 200,
+                    body = JSONObject()
+                        .put("status", "pong")
+                        .put("server_time_ms", System.currentTimeMillis())
+                        .put("protocol_version", DESKTOP_BRIDGE_PROTOCOL_VERSION)
+                )
+            }
+
+            "speak" -> {
+                val textToSpeak = request.prompt
+                serviceScope.launch {
+                    coordinator.conversationStateManager.updatePhase(
+                        AssistantPhase.Speaking(textToSpeak.take(80))
+                    )
+                    coordinator.updateVoiceState {
+                        it.copy(isSpeaking = true, statusText = "Falando mensagem do Desktop…")
+                    }
+                    speakAndAwait(textToSpeak)
+                    coordinator.updateVoiceState { it.copy(isSpeaking = false) }
+                }
+                LanTriggerResponse(
+                    statusCode = 200,
+                    body = JSONObject()
+                        .put("status", "speaking")
+                        .put("text", textToSpeak)
+                )
+            }
+
             "pause" -> {
                 serviceScope.launch { pauseVoiceListening() }.join()
                 LanTriggerResponse(
@@ -888,6 +1075,7 @@ class JarvisBackgroundService : Service() {
         waveformMirrorJob?.cancel()
         restartJob?.cancel()
         dispatchJob?.cancel()
+        mdnsAdvertiser.stop()
         lanServer.stop()
         coordinator.wakeWordDetector.stopMonitoring("Serviço em segundo plano encerrado")
         speechController.stopListening()
@@ -1001,6 +1189,7 @@ class JarvisBackgroundService : Service() {
         waveformMirrorJob?.cancel()
         restartJob?.cancel()
         dispatchJob?.cancel()
+        mdnsAdvertiser.stop()
         lanServer.destroy()
         coordinator.wakeWordDetector.stopMonitoring("Serviço em segundo plano encerrado")
         speechController.stopListening()

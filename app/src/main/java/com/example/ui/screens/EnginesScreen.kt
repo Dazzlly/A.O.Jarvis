@@ -166,6 +166,7 @@ fun EnginesScreen(
     onUpdateBackgroundModePreferences: (Boolean, Boolean) -> Unit,
     onUpdateLanTriggerConfig: (Boolean, Int) -> Unit,
     onRegenerateLanToken: () -> Unit,
+    onSendDesktopPing: () -> Unit = {},
     onToggleBackgroundService: () -> Unit,
     updateState: AppUpdateState,
     fdroidRepoStatus: FdroidRepoCheckState,
@@ -1122,7 +1123,8 @@ fun EnginesScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     val displayIp = lanServerState.localIp ?: networkState.localIpAddress ?: "<ip-do-android>"
-                    val endpoint = "http://$displayIp:${settings.lanTriggerPort}/trigger"
+                    val baseUrl = "http://$displayIp:${settings.lanTriggerPort}"
+                    val endpoint = "$baseUrl/trigger"
 
                     // Server status badge + quick start/stop Foreground Service button
                     Surface(
@@ -1134,37 +1136,71 @@ fun EnginesScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (lanServerState.isRunning) {
-                                        "Servidor LAN Ativo · ${lanServerState.triggerCount} gatilho(s)"
-                                    } else {
-                                        "Pronto — inicie o modo Background para abrir a porta"
-                                    },
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = lanServerState.errorMessage ?: endpoint,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (lanServerState.isRunning) {
+                                            "Bridge v${lanServerState.protocolVersion} Ativo · ${lanServerState.pairedDesktopCount} Desktop(s) · ${lanServerState.sseSubscriberCount} SSE"
+                                        } else {
+                                            "Pronto — inicie o modo Background para abrir a porta"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = lanServerState.errorMessage ?: "$baseUrl  ·  ${lanServerState.triggerCount} comando(s)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (lanServerState.isRunning) {
+                                        val mdnsLabel = if (lanServerState.mdnsActive) {
+                                            "mDNS ativo (${lanServerState.mdnsServiceName ?: "_aojarvis._tcp."})"
+                                        } else {
+                                            "mDNS: _aojarvis._tcp."
+                                        }
+                                        val peersLabel = if (lanServerState.pairedDesktopNames.isNotEmpty()) {
+                                            " · PCs: ${lanServerState.pairedDesktopNames.joinToString(", ")}"
+                                        } else {
+                                            ""
+                                        }
+                                        Text(
+                                            text = "$mdnsLabel · Fila PC: ${lanServerState.pendingOutboxCount}$peersLabel",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = onToggleBackgroundService,
+                                    modifier = Modifier.testTag("lan_toggle_service_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isBackgroundRunning) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(if (isBackgroundRunning) "Parar" else "Iniciar")
+                                }
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Button(
-                                onClick = onToggleBackgroundService,
-                                modifier = Modifier.testTag("lan_toggle_service_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (isBackgroundRunning) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(if (isBackgroundRunning) "Parar" else "Iniciar")
+
+                            if (lanServerState.isRunning) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = onSendDesktopPing,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("send_desktop_ping_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Computer,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Enviar Ping Unilateral ao Desktop (SSE / Outbox)")
+                                }
                             }
                         }
                     }
@@ -1199,7 +1235,7 @@ fun EnginesScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Token de autenticação (X-Jarvis-Token)",
+                                    text = "Chave de Pareamento HMAC-SHA256 / X-Jarvis-Token",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.secondary
                                 )
@@ -1227,13 +1263,54 @@ fun EnginesScreen(
                             IconButton(
                                 onClick = {
                                     onRegenerateLanToken()
-                                    Toast.makeText(context, "Novo token LAN gerado", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Novo token LAN gerado (sessões antigas revogadas)", Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.testTag("regenerate_lan_token_button")
                             ) {
                                 Icon(
                                     Icons.Rounded.Refresh,
                                     contentDescription = stringResource(R.string.cd_regenerate_lan_token),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val pythonPreview = "python3 desktop_bridge/jarvis_desktop_client.py --host $displayIp --port ${settings.lanTriggerPort} --token <SEU_TOKEN> listen"
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Conectar Jarvis Desktop/Notebook (Python 3 · HMAC + SSE + Sync):",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = pythonPreview,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    val actualCmd = "python3 desktop_bridge/jarvis_desktop_client.py --host $displayIp --port ${settings.lanTriggerPort} --token $token listen"
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("A.O.Jarvis Desktop Bridge", actualCmd))
+                                    Toast.makeText(context, "Comando Desktop Bridge copiado", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.testTag("copy_desktop_bridge_cmd_button")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ContentCopy,
+                                    contentDescription = "Copiar comando do cliente Desktop Bridge",
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1254,7 +1331,7 @@ fun EnginesScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Exemplo de disparo via rede Wi-Fi (PC / Home Assistant):",
+                                    text = "Disparo rápido HTTP (curl / Home Assistant / scripts):",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.secondary
                                 )

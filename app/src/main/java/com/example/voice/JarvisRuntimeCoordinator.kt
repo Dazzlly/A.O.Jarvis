@@ -62,6 +62,8 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
     private val _lanServerState = MutableStateFlow(LanServerState())
     val lanServerState: StateFlow<LanServerState> = _lanServerState.asStateFlow()
 
+    val desktopBridgeSecurityManager: DesktopBridgeSecurityManager = DesktopBridgeSecurityManager()
+
     val database: JarvisDatabase = JarvisDatabase.getInstance(appContext)
     val offlineVoiceCommandRepository: OfflineVoiceCommandRepository =
         OfflineVoiceCommandRepository(database.offlineVoiceCommandDao())
@@ -160,6 +162,24 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
 
     fun updateLanServerState(state: LanServerState) {
         _lanServerState.value = state
+    }
+
+    fun enqueueCommandForDesktop(
+        action: String,
+        payload: org.json.JSONObject,
+        targetDeviceId: String? = null,
+        source: String = "android_app"
+    ): DesktopOutboxCommand {
+        val cmd = desktopBridgeSecurityManager.enqueueCommandForDesktop(
+            action = action,
+            payload = payload,
+            targetDeviceId = targetDeviceId,
+            source = source
+        )
+        _lanServerState.update {
+            it.copy(pendingOutboxCount = desktopBridgeSecurityManager.pendingOutboxCount())
+        }
+        return cmd
     }
 
     fun startBackgroundService(context: Context) {

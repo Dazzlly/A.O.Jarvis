@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
@@ -29,8 +30,137 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.example.data.AppThemeMode
 import com.example.data.DEFAULT_CUSTOM_ACCENT_COLOR
+import kotlin.math.max
+import kotlin.math.min
 
 val LocalAppThemeMode = staticCompositionLocalOf { AppThemeMode.TRON }
+
+/**
+ * Tokens dinâmicos de alto contraste calculados automaticamente a partir da superfície atual.
+ * Garante alternância automática entre texto branco (fundos escuros) e preto (fundos claros).
+ */
+data class DynamicThemeColors(
+    val isDarkSurface: Boolean,
+    val backgroundSurface: Color,
+    val cardSurface: Color,
+    val primaryText: Color,
+    val secondaryText: Color,
+    val cardPrimaryText: Color,
+    val cardSecondaryText: Color
+) {
+    fun textColorFor(surfaceColor: Color): Color = resolveContrastTextColor(surfaceColor)
+    fun secondaryTextColorFor(surfaceColor: Color): Color = resolveSecondaryContrastTextColor(surfaceColor)
+}
+
+val LocalDynamicThemeColors = staticCompositionLocalOf {
+    DynamicThemeColors(
+        isDarkSurface = true,
+        backgroundSurface = TronAbyss,
+        cardSurface = TronPanel,
+        primaryText = Color.White,
+        secondaryText = Color(0xFFC4D4E4),
+        cardPrimaryText = Color.White,
+        cardSecondaryText = Color(0xFFC4D4E4)
+    )
+}
+
+/**
+ * Calcula a razão de contraste WCAG 2.1 entre duas cores (1.0 a 21.0).
+ */
+fun contrastRatio(foreground: Color, background: Color): Float {
+    val effectiveBg = if (background.alpha < 1f) background.compositeOver(Color.Black) else background
+    val effectiveFg = if (foreground.alpha < 1f) foreground.compositeOver(effectiveBg) else foreground
+    val l1 = effectiveFg.luminance()
+    val l2 = effectiveBg.luminance()
+    val lighter = max(l1, l2)
+    val darker = min(l1, l2)
+    return (lighter + 0.05f) / (darker + 0.05f)
+}
+
+/**
+ * Retorna automaticamente branco ou preto (alto contraste) com base na cor da superfície de fundo.
+ */
+fun resolveContrastTextColor(
+    surfaceColor: Color,
+    lightText: Color = Color.White,
+    darkText: Color = Color(0xFF0A0F18)
+): Color {
+    val whiteContrast = contrastRatio(lightText, surfaceColor)
+    val blackContrast = contrastRatio(darkText, surfaceColor)
+    return if (whiteContrast >= blackContrast) lightText else darkText
+}
+
+/**
+ * Retorna cor secundária legível (cinza claro em superfícies escuras, ardósia escuro em claras)
+ * garantindo contraste mínimo WCAG AA (>= 4.5:1).
+ */
+fun resolveSecondaryContrastTextColor(surfaceColor: Color): Color {
+    val isDark = resolveContrastTextColor(surfaceColor) == Color.White
+    val candidate = if (isDark) Color(0xFFC4D4E4) else Color(0xFF334155)
+    return if (contrastRatio(candidate, surfaceColor) >= 4.5f) {
+        candidate
+    } else {
+        resolveContrastTextColor(surfaceColor)
+    }
+}
+
+/**
+ * Mantém a cor preferida apenas se ela atender ao contraste mínimo sobre `surfaceColor`;
+ * caso contrário, alterna automaticamente para branco ou preto de maior contraste.
+ */
+fun ensureReadableOnColor(
+    preferred: Color,
+    surfaceColor: Color,
+    minRatio: Float = 4.5f
+): Color {
+    return if (contrastRatio(preferred, surfaceColor) >= minRatio) {
+        preferred
+    } else {
+        resolveContrastTextColor(surfaceColor)
+    }
+}
+
+/**
+ * Aplica verificação global de contraste sobre todo o Material 3 `ColorScheme`,
+ * garantindo legibilidade automática em temas escuros, claros e cores personalizadas.
+ */
+fun enforceContrastColorScheme(base: ColorScheme): ColorScheme {
+    val onBg = ensureReadableOnColor(base.onBackground, base.background, minRatio = 7.0f)
+    val onSurf = ensureReadableOnColor(base.onSurface, base.surface, minRatio = 7.0f)
+    val onSurfVar = ensureReadableOnColor(
+        preferred = base.onSurfaceVariant,
+        surfaceColor = base.surface,
+        minRatio = 4.5f
+    )
+    return base.copy(
+        onBackground = onBg,
+        onSurface = onSurf,
+        onSurfaceVariant = onSurfVar,
+        onPrimary = ensureReadableOnColor(base.onPrimary, base.primary, minRatio = 4.5f),
+        onPrimaryContainer = ensureReadableOnColor(base.onPrimaryContainer, base.primaryContainer, minRatio = 4.5f),
+        onSecondary = ensureReadableOnColor(base.onSecondary, base.secondary, minRatio = 4.5f),
+        onSecondaryContainer = ensureReadableOnColor(base.onSecondaryContainer, base.secondaryContainer, minRatio = 4.5f),
+        onTertiary = ensureReadableOnColor(base.onTertiary, base.tertiary, minRatio = 4.5f),
+        onTertiaryContainer = ensureReadableOnColor(base.onTertiaryContainer, base.tertiaryContainer, minRatio = 4.5f),
+        onError = ensureReadableOnColor(base.onError, base.error, minRatio = 4.5f),
+        onErrorContainer = ensureReadableOnColor(base.onErrorContainer, base.errorContainer, minRatio = 4.5f)
+    )
+}
+
+/**
+ * Provider auxiliar para blocos com cor de fundo própria (banners, badges, cards coloridos)
+ * que ajusta `LocalContentColor` automaticamente para branco ou preto conforme o fundo.
+ */
+@Composable
+fun ProvideSurfaceContrastContentColor(
+    surfaceColor: Color,
+    content: @Composable () -> Unit
+) {
+    val contentColor = remember(surfaceColor) { resolveContrastTextColor(surfaceColor) }
+    CompositionLocalProvider(LocalContentColor provides contentColor) {
+        content()
+    }
+}
 
 private val TronLegacyColorScheme = darkColorScheme(
     primary = TronNeonCyan,
@@ -202,11 +332,26 @@ fun OpenJarvisTheme(
     val customColorScheme = remember(customAccentArgb) {
         buildCustomColorScheme(customAccentArgb)
     }
-    val colorScheme = when (themeMode) {
+    val rawColorScheme = when (themeMode) {
         AppThemeMode.TRON -> TronLegacyColorScheme
         AppThemeMode.OBSIDIAN -> ObsidianProColorScheme
         AppThemeMode.DAYLIGHT -> DaylightColorScheme
         AppThemeMode.CUSTOM -> customColorScheme
+    }
+    val colorScheme = remember(rawColorScheme) {
+        enforceContrastColorScheme(rawColorScheme)
+    }
+    val dynamicThemeColors = remember(colorScheme) {
+        val primaryOnBg = resolveContrastTextColor(colorScheme.background)
+        DynamicThemeColors(
+            isDarkSurface = primaryOnBg == Color.White,
+            backgroundSurface = colorScheme.background,
+            cardSurface = colorScheme.surface,
+            primaryText = colorScheme.onBackground,
+            secondaryText = resolveSecondaryContrastTextColor(colorScheme.background),
+            cardPrimaryText = colorScheme.onSurface,
+            cardSecondaryText = resolveSecondaryContrastTextColor(colorScheme.surface)
+        )
     }
     val shapes = when (themeMode) {
         AppThemeMode.TRON -> TronShapes
@@ -218,7 +363,7 @@ fun OpenJarvisTheme(
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             val insetsController = WindowCompat.getInsetsController(window, view)
-            val useLightSystemBars = !themeMode.isDark
+            val useLightSystemBars = !dynamicThemeColors.isDarkSurface
             insetsController.isAppearanceLightStatusBars = useLightSystemBars
             insetsController.isAppearanceLightNavigationBars = useLightSystemBars
         }
@@ -226,6 +371,7 @@ fun OpenJarvisTheme(
 
     CompositionLocalProvider(
         LocalAppThemeMode provides themeMode,
+        LocalDynamicThemeColors provides dynamicThemeColors,
         LocalContentColor provides colorScheme.onBackground
     ) {
         MaterialTheme(
@@ -233,7 +379,10 @@ fun OpenJarvisTheme(
             typography = OpenJarvisTypography,
             shapes = shapes
         ) {
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+            CompositionLocalProvider(
+                LocalDynamicThemeColors provides dynamicThemeColors,
+                LocalContentColor provides MaterialTheme.colorScheme.onBackground
+            ) {
                 content()
             }
         }

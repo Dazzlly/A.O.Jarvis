@@ -394,6 +394,14 @@ private fun FirebaseDiagnosticsPanel(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (!diagnostics.oauthClientSource.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Origem do client_id: ${diagnostics.oauthClientSource}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
 
             if (!diagnostics.apkSigningSha1.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))

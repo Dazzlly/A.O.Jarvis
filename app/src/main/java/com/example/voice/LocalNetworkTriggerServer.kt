@@ -8,12 +8,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -23,13 +25,16 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "LocalNetworkTriggerSrv"
-private const val SOCKET_TIMEOUT_MS = 5_000
-private const val MAX_HEADER_BYTES = 4_096
-private const val MAX_BODY_BYTES = 8_192
-private const val MAX_PROMPT_LENGTH = 1_000
+private const val SOCKET_TIMEOUT_MS = 10_000
+private const val MAX_HEADER_BYTES = 8_192
+private const val MAX_TRIGGER_BODY_BYTES = 16_384
+private const val MAX_SYNC_BODY_BYTES = 131_072 // 128 KB max sync batch
+private const val MAX_PROMPT_LENGTH = 2_000
+private const val MAX_SSE_SUBSCRIBERS = 4
+private const val SSE_HEARTBEAT_INTERVAL_MS = 15_000L
 
 data class LanServerState(
     val isRunning: Boolean = false,
@@ -38,17 +43,31 @@ data class LanServerState(
     val triggerCount: Int = 0,
     val lastTriggerPreview: String? = null,
     val lastTriggerAt: Long = 0L,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val protocolVersion: Int = DESKTOP_BRIDGE_PROTOCOL_VERSION,
+    val pairedDesktopCount: Int = 0,
+    val pairedDesktopNames: List<String> = emptyList(),
+    val sseSubscriberCount: Int = 0,
+    val pendingOutboxCount: Int = 0,
+    val mdnsActive: Boolean = false,
+    val mdnsServiceName: String? = null
 ) {
+    val baseUrl: String
+        get() = "http://${localIp ?: "<ip-do-android>"}:$port"
+
     val endpointUrl: String
-        get() = "http://${localIp ?: "<ip-do-android>"}:$port/trigger"
+        get() = "$baseUrl/trigger"
+
+    val eventsUrl: String
+        get() = "$baseUrl/v1/events"
 }
 
 data class LanTriggerRequest(
-    val action: String, // "prompt", "pause", "resume", "new_session"
+    val action: String, // "prompt", "speak", "pause", "resume", "new_session", "ping"
     val prompt: String = "",
     val speak: Boolean = true,
-    val routingOverride: RoutingMode? = null
+    val routingOverride: RoutingMode? = null,
+    val senderDeviceId: String? = null
 )
 
 data class LanTriggerResponse(
@@ -57,22 +76,34 @@ data class LanTriggerResponse(
 )
 
 /**
- * Servidor HTTP local leve para recebimento de gatilhos na rede Wi-Fi/LAN.
+ * Servidor interno de rede local (HTTP/1.1 + SSE + Pareamento HMAC-SHA256) do A.O.Jarvis.
  *
- * Controles de segurança implementados:
- * - Autenticação obrigatória por token aleatório (Authorization: Bearer ou X-Jarvis-Token)
- *   com comparação em tempo constante (MessageDigest.isEqual).
- * - Timeout rígido de socket (5s), limite de cabeçalhos (4 KB) e corpo (8 KB).
- * - Allowlist explícita de rotas (/health, /status, /trigger) sem CORS curinga.
- * - Validação estrita de campos JSON e tamanho máximo do prompt (1000 caracteres).
+ * Permite conexão estável, autenticada e unilateral/bidirecional entre um Jarvis de
+ * Desktop/Notebook (Python, Node.js, Go, Rust, etc.) e o celular na rede Wi-Fi/LAN:
+ *
+ * - Pareamento seguro por desafio/resposta HMAC-SHA256 (`POST /v1/pair/challenge` -> `POST /v1/pair/verify`)
+ *   emitindo `session_token` único por dispositivo, além de compatibilidade com `X-Jarvis-Token`.
+ * - Canal persistente Server-Sent Events (`GET /v1/events`) com heartbeats de 15s para entrega
+ *   imediata de comandos unilaterais Celular -> PC e eventos de voz/sync sem precisar abrir firewall no PC.
+ * - Comandos unilaterais PC -> Celular (`POST /v1/commands/dispatch` e `POST /trigger`).
+ * - Comandos unilaterais Celular -> PC via Outbox (`GET /v1/commands/outbox`, `POST /v1/commands/ack`).
+ * - Sincronização de conversas, memórias e comandos (`GET /v1/sync/pull`, `POST /v1/sync/push`).
+ * - Proteções: comparação em tempo constante, rate-limiting por IP (HTTP 429), limites de payload,
+ *   validação estrita de callback RFC1918 (anti-SSRF) e ausência de CORS curinga.
  */
 class LocalNetworkTriggerServer(
     private val onStatusRequested: suspend () -> JSONObject,
-    private val onTriggerReceived: suspend (LanTriggerRequest) -> LanTriggerResponse
+    private val onTriggerReceived: suspend (LanTriggerRequest) -> LanTriggerResponse,
+    private val onSyncPullRequested: suspend (sinceMs: Long) -> JSONObject = { JSONObject() },
+    private val onSyncPushReceived: suspend (JSONObject, String?) -> LanTriggerResponse = { _, _ ->
+        LanTriggerResponse(200, JSONObject().put("status", "ok"))
+    },
+    val securityManager: DesktopBridgeSecurityManager = DesktopBridgeSecurityManager()
 ) {
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var acceptJob: Job? = null
     private var serverSocket: ServerSocket? = null
+    private val activeSseCount = AtomicInteger(0)
 
     @Volatile
     private var activeToken: String = ""
@@ -94,9 +125,13 @@ class LocalNetworkTriggerServer(
             return
         }
 
-        // If already running on the same port, just refresh token & IP
+        // If already running on the same port, refresh token (revoke old paired sessions if rotated) & IP
         if (_state.value.isRunning && _state.value.port == safePort && serverSocket?.isClosed == false) {
-            activeToken = token
+            if (activeToken != token) {
+                activeToken = token
+                securityManager.revokeAllSessions()
+                syncBridgeCounters()
+            }
             _state.update { it.copy(localIp = localIp, errorMessage = null) }
             return
         }
@@ -106,7 +141,7 @@ class LocalNetworkTriggerServer(
 
         acceptJob = serverScope.launch {
             try {
-                val socket = ServerSocket(safePort, 8, InetAddress.getByName("0.0.0.0"))
+                val socket = ServerSocket(safePort, 16, InetAddress.getByName("0.0.0.0"))
                 serverSocket = socket
                 _state.update {
                     it.copy(
@@ -116,7 +151,8 @@ class LocalNetworkTriggerServer(
                         errorMessage = null
                     )
                 }
-                Log.i(TAG, "LAN trigger server listening on port $safePort")
+                syncBridgeCounters()
+                Log.i(TAG, "LAN Desktop Bridge v$DESKTOP_BRIDGE_PROTOCOL_VERSION listening on port $safePort")
 
                 while (isActive && !socket.isClosed) {
                     val client = try {
@@ -129,7 +165,7 @@ class LocalNetworkTriggerServer(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "LAN trigger server error on port $safePort: ${e.message}")
+                Log.w(TAG, "LAN server error on port $safePort: ${e.message}")
                 _state.update {
                     it.copy(
                         isRunning = false,
@@ -146,12 +182,48 @@ class LocalNetworkTriggerServer(
         _state.update { it.copy(localIp = localIp) }
     }
 
+    fun updateMdnsStatus(active: Boolean, serviceName: String?) {
+        _state.update { it.copy(mdnsActive = active, mdnsServiceName = serviceName) }
+    }
+
+    /**
+     * Enfileira um comando unilateral do celular Android para o(s) Desktop(s) Jarvis pareados
+     * e o transmite instantaneamente pelo canal SSE `/v1/events`.
+     */
+    fun enqueueCommandForDesktop(
+        action: String,
+        payload: JSONObject,
+        targetDeviceId: String? = null,
+        source: String = "android"
+    ): DesktopOutboxCommand {
+        val cmd = securityManager.enqueueCommandForDesktop(
+            action = action,
+            payload = payload,
+            targetDeviceId = targetDeviceId,
+            source = source
+        )
+        syncBridgeCounters()
+        return cmd
+    }
+
+    fun publishRealtimeEvent(type: String, payload: JSONObject) {
+        securityManager.emitEvent(type, payload)
+    }
+
     fun stop() {
         acceptJob?.cancel()
         acceptJob = null
         runCatching { serverSocket?.close() }
         serverSocket = null
-        _state.update { it.copy(isRunning = false) }
+        activeSseCount.set(0)
+        _state.update {
+            it.copy(
+                isRunning = false,
+                sseSubscriberCount = 0,
+                mdnsActive = false,
+                mdnsServiceName = null
+            )
+        }
     }
 
     fun destroy() {
@@ -159,7 +231,20 @@ class LocalNetworkTriggerServer(
         serverScope.cancel()
     }
 
+    private fun syncBridgeCounters() {
+        val peers = securityManager.listPeers()
+        _state.update {
+            it.copy(
+                pairedDesktopCount = peers.size,
+                pairedDesktopNames = peers.map { peer -> peer.deviceName },
+                sseSubscriberCount = activeSseCount.get().coerceAtLeast(0),
+                pendingOutboxCount = securityManager.pendingOutboxCount()
+            )
+        }
+    }
+
     private suspend fun handleClient(socket: Socket) {
+        val remoteIp = socket.inetAddress?.hostAddress ?: "unknown"
         socket.use { client ->
             client.soTimeout = SOCKET_TIMEOUT_MS
             val input = BufferedInputStream(client.getInputStream())
@@ -180,10 +265,12 @@ class LocalNetworkTriggerServer(
             }
 
             val method = parts[0].uppercase()
-            val path = parts[1].substringBefore("?")
+            val rawTarget = parts[1]
+            val path = rawTarget.substringBefore("?")
+            val queryParams = parseQueryParams(rawTarget.substringAfter("?", ""))
 
             val headers = mutableMapOf<String, String>()
-            for (i in 1 until lines.size.coerceAtMost(33)) {
+            for (i in 1 until lines.size.coerceAtMost(48)) {
                 val line = lines[i]
                 val colon = line.indexOf(':')
                 if (colon > 0) {
@@ -193,53 +280,224 @@ class LocalNetworkTriggerServer(
                 }
             }
 
-            // Public minimal health endpoint (no sensitive info)
+            // 1) Minimal public health endpoint (zero sensitive data)
             if (method == "GET" && path == "/health") {
                 writeJsonResponse(
                     output,
                     200,
                     JSONObject()
                         .put("status", "ok")
-                        .put("service", "openjarvis")
+                        .put("service", "aojarvis")
+                        .put("protocol_version", DESKTOP_BRIDGE_PROTOCOL_VERSION)
+                        .put("mdns_type", DESKTOP_BRIDGE_MDNS_TYPE)
+                        .put("auth_methods", JSONArray().put("hmac-sha256-session").put("x-jarvis-token"))
                 )
                 return
             }
 
-            // All operational endpoints require valid constant-time token authentication
-            if (!isAuthorized(headers)) {
+            // 2) Public rate-limited HMAC challenge-response pairing endpoints
+            if (method == "POST" && path == "/v1/pair/challenge") {
+                if (securityManager.isRateLimited(remoteIp)) {
+                    writeJsonResponse(
+                        output,
+                        429,
+                        JSONObject().put("error", "Muitas tentativas. Aguarde 60 segundos.")
+                    )
+                    return
+                }
+                val challenge = securityManager.issueChallenge(remoteIp)
+                writeJsonResponse(
+                    output,
+                    200,
+                    JSONObject()
+                        .put("challenge_id", challenge.challengeId)
+                        .put("nonce", challenge.nonce)
+                        .put("expires_in_sec", 60)
+                        .put("algorithm", "HMAC-SHA256")
+                        .put("message_format", "<challenge_id>:<nonce>:<device_id>:<unix_timestamp_sec>")
+                )
+                return
+            }
+
+            if (method == "POST" && path == "/v1/pair/verify") {
+                val bodyStr = readJsonBodyOrRespondError(input, output, headers, MAX_TRIGGER_BODY_BYTES) ?: return
+                val reqJson = runCatching { JSONObject(bodyStr) }.getOrNull()
+                if (reqJson == null) {
+                    writeJsonResponse(output, 400, JSONObject().put("error", "JSON inválido em /v1/pair/verify."))
+                    return
+                }
+                val result = securityManager.verifyChallengeAndCreateSession(
+                    pairingToken = activeToken,
+                    challengeId = reqJson.optString("challenge_id", ""),
+                    deviceId = reqJson.optString("device_id", ""),
+                    deviceName = reqJson.optString("device_name", "Jarvis Desktop"),
+                    timestampSec = reqJson.optLong("timestamp", 0L),
+                    signatureHex = reqJson.optString("signature", ""),
+                    callbackUrl = reqJson.optString("callback_url", "").ifBlank { null },
+                    remoteIp = remoteIp
+                )
+                when (result) {
+                    is PairingVerifyResult.Success -> {
+                        syncBridgeCounters()
+                        val session = result.session
+                        writeJsonResponse(
+                            output,
+                            200,
+                            JSONObject()
+                                .put("status", "paired")
+                                .put("protocol_version", DESKTOP_BRIDGE_PROTOCOL_VERSION)
+                                .put("session_token", session.sessionToken)
+                                .put("device_id", session.deviceId)
+                                .put("device_name", session.deviceName)
+                                .put(
+                                    "endpoints",
+                                    JSONObject()
+                                        .put("status", "/v1/status")
+                                        .put("events_sse", "/v1/events")
+                                        .put("dispatch", "/v1/commands/dispatch")
+                                        .put("outbox", "/v1/commands/outbox")
+                                        .put("ack", "/v1/commands/ack")
+                                        .put("sync_pull", "/v1/sync/pull")
+                                        .put("sync_push", "/v1/sync/push")
+                                )
+                        )
+                    }
+
+                    is PairingVerifyResult.Rejected -> {
+                        writeJsonResponse(output, result.httpStatus, JSONObject().put("error", result.reason))
+                    }
+                }
+                return
+            }
+
+            // 3) All operational endpoints require valid constant-time session or pairing token authentication
+            if (securityManager.isRateLimited(remoteIp)) {
+                writeJsonResponse(
+                    output,
+                    429,
+                    JSONObject().put("error", "Limite de tentativas excedido. Aguarde 60 segundos.")
+                )
+                return
+            }
+            val authContext = securityManager.authenticate(headers, activeToken, remoteIp)
+            if (authContext == null) {
                 writeJsonResponse(
                     output,
                     401,
-                    JSONObject().put("error", "Não autorizado. Envie X-Jarvis-Token ou Authorization: Bearer <token>.")
+                    JSONObject().put(
+                        "error",
+                        "Não autorizado. Pareie via /v1/pair/challenge + /v1/pair/verify (Authorization: Bearer <session_token>) ou envie X-Jarvis-Token."
+                    )
                 )
                 return
             }
 
             when {
-                method == "GET" && path == "/status" -> {
+                method == "GET" && (path == "/status" || path == "/v1/status") -> {
                     val statusJson = onStatusRequested()
+                    statusJson
+                        .put("protocol_version", DESKTOP_BRIDGE_PROTOCOL_VERSION)
+                        .put("paired_desktops", securityManager.buildPeersJsonArray())
+                        .put("sse_subscribers", activeSseCount.get())
+                        .put("pending_outbox", securityManager.pendingOutboxCount())
                     writeJsonResponse(output, 200, statusJson)
                 }
 
-                method == "POST" && path == "/trigger" -> {
-                    val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
-                    if (contentLength < 0 || contentLength > MAX_BODY_BYTES) {
-                        writeJsonResponse(
-                            output,
-                            413,
-                            JSONObject().put("error", "Payload excede o limite de $MAX_BODY_BYTES bytes.")
-                        )
+                method == "GET" && path == "/v1/events" -> {
+                    handleSseStream(client, output, authContext)
+                }
+
+                method == "GET" && path == "/v1/sync/pull" -> {
+                    val sinceMs = queryParams["since"]?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                    val syncPayload = onSyncPullRequested(sinceMs)
+                    syncPayload
+                        .put("status", "ok")
+                        .put("server_time_ms", System.currentTimeMillis())
+                        .put("protocol_version", DESKTOP_BRIDGE_PROTOCOL_VERSION)
+                    writeJsonResponse(output, 200, syncPayload)
+                }
+
+                method == "POST" && path == "/v1/sync/push" -> {
+                    val bodyStr = readJsonBodyOrRespondError(input, output, headers, MAX_SYNC_BODY_BYTES) ?: return
+                    val pushJson = runCatching { JSONObject(bodyStr) }.getOrNull()
+                    if (pushJson == null) {
+                        writeJsonResponse(output, 400, JSONObject().put("error", "JSON inválido em /v1/sync/push."))
                         return
                     }
+                    val resp = onSyncPushReceived(pushJson, authContext.session?.deviceId)
+                    writeJsonResponse(output, resp.statusCode, resp.body)
+                }
 
-                    val bodyBytes = readExactBytes(input, contentLength)
-                    val bodyStr = String(bodyBytes, StandardCharsets.UTF_8).trim()
-                    val parsed = parseTriggerJson(bodyStr)
+                method == "GET" && path == "/v1/commands/outbox" -> {
+                    val targetDevice = queryParams["device_id"] ?: authContext.session?.deviceId
+                    val pending = securityManager.getPendingOutbox(targetDevice)
+                    val arr = JSONArray()
+                    pending.forEach { arr.put(it.toJson()) }
+                    writeJsonResponse(
+                        output,
+                        200,
+                        JSONObject()
+                            .put("status", "ok")
+                            .put("count", pending.size)
+                            .put("commands", arr)
+                    )
+                }
+
+                method == "POST" && path == "/v1/commands/ack" -> {
+                    val bodyStr = readJsonBodyOrRespondError(input, output, headers, MAX_TRIGGER_BODY_BYTES) ?: return
+                    val ackJson = runCatching { JSONObject(bodyStr) }.getOrNull()
+                    val commandId = ackJson?.optString("command_id", "").orEmpty().trim()
+                    if (commandId.isBlank()) {
+                        writeJsonResponse(output, 400, JSONObject().put("error", "Informe command_id no corpo JSON."))
+                        return
+                    }
+                    val removed = securityManager.acknowledgeCommand(commandId)
+                    syncBridgeCounters()
+                    writeJsonResponse(
+                        output,
+                        200,
+                        JSONObject()
+                            .put("status", if (removed) "acknowledged" else "not_found")
+                            .put("command_id", commandId)
+                    )
+                }
+
+                method == "POST" && path == "/v1/commands/enqueue_desktop" -> {
+                    val bodyStr = readJsonBodyOrRespondError(input, output, headers, MAX_TRIGGER_BODY_BYTES) ?: return
+                    val json = runCatching { JSONObject(bodyStr) }.getOrNull()
+                    val action = json?.optString("action", "").orEmpty().trim()
+                    if (json == null || action.isBlank()) {
+                        writeJsonResponse(output, 400, JSONObject().put("error", "Informe {\"action\":\"...\",\"payload\":{}}"))
+                        return
+                    }
+                    val payload = json.optJSONObject("payload") ?: JSONObject()
+                    val target = json.optString("target_device_id", "").ifBlank { null }
+                    val cmd = enqueueCommandForDesktop(
+                        action = action,
+                        payload = payload,
+                        targetDeviceId = target,
+                        source = authContext.session?.deviceName ?: "lan_client"
+                    )
+                    writeJsonResponse(
+                        output,
+                        200,
+                        JSONObject()
+                            .put("status", "enqueued")
+                            .put("command", cmd.toJson())
+                    )
+                }
+
+                method == "POST" && (path == "/trigger" || path == "/v1/commands/dispatch") -> {
+                    val bodyStr = readJsonBodyOrRespondError(input, output, headers, MAX_TRIGGER_BODY_BYTES) ?: return
+                    val parsed = parseTriggerJson(bodyStr, authContext.session?.deviceId)
                     if (parsed == null) {
                         writeJsonResponse(
                             output,
                             400,
-                            JSONObject().put("error", "JSON inválido. Envie {\"prompt\":\"...\"} ou {\"action\":\"pause|resume|new_session\"}.")
+                            JSONObject().put(
+                                "error",
+                                "JSON inválido. Envie {\"prompt\":\"...\"} ou {\"action\":\"prompt|speak|pause|resume|new_session|ping\"}."
+                            )
                         )
                         return
                     }
@@ -247,7 +505,7 @@ class LocalNetworkTriggerServer(
                     _state.update {
                         it.copy(
                             triggerCount = it.triggerCount + 1,
-                            lastTriggerPreview = if (parsed.action == "prompt") {
+                            lastTriggerPreview = if (parsed.action == "prompt" || parsed.action == "speak") {
                                 parsed.prompt.take(64)
                             } else {
                                 "Ação: ${parsed.action}"
@@ -264,41 +522,147 @@ class LocalNetworkTriggerServer(
                     writeJsonResponse(
                         output,
                         404,
-                        JSONObject().put("error", "Rota não encontrada. Use GET /health, GET /status ou POST /trigger.")
+                        JSONObject().put(
+                            "error",
+                            "Rota não encontrada. Rotas v2: GET /health, POST /v1/pair/challenge, POST /v1/pair/verify, GET /v1/status, GET /v1/events, GET /v1/sync/pull, POST /v1/sync/push, POST /v1/commands/dispatch, GET /v1/commands/outbox, POST /v1/commands/ack."
+                        )
                     )
                 }
             }
         }
     }
 
-    private fun isAuthorized(headers: Map<String, String>): Boolean {
-        val expected = activeToken
-        if (expected.isBlank()) return false
-
-        val headerToken = headers["x-jarvis-token"]?.trim()
-        val authHeader = headers["authorization"]?.trim()
-        val bearerToken = if (authHeader != null && authHeader.startsWith("Bearer ", ignoreCase = true)) {
-            authHeader.substring(7).trim()
-        } else {
-            null
+    private suspend fun handleSseStream(
+        client: Socket,
+        output: OutputStream,
+        authContext: BridgeAuthContext
+    ) {
+        if (activeSseCount.incrementAndGet() > MAX_SSE_SUBSCRIBERS) {
+            activeSseCount.decrementAndGet()
+            writeJsonResponse(
+                output,
+                429,
+                JSONObject().put("error", "Número máximo de streams SSE simultâneos ($MAX_SSE_SUBSCRIBERS) atingido.")
+            )
+            return
         }
+        syncBridgeCounters()
+        try {
+            client.soTimeout = 0 // persistent keep-alive stream
+            val headers = buildString {
+                append("HTTP/1.1 200 OK\r\n")
+                append("Content-Type: text/event-stream; charset=utf-8\r\n")
+                append("Cache-Control: no-cache\r\n")
+                append("Connection: keep-alive\r\n")
+                append("X-Content-Type-Options: nosniff\r\n\r\n")
+            }
+            output.write(headers.toByteArray(StandardCharsets.UTF_8))
 
-        val candidate = headerToken ?: bearerToken ?: return false
-        val expectedBytes = expected.toByteArray(StandardCharsets.UTF_8)
-        val candidateBytes = candidate.toByteArray(StandardCharsets.UTF_8)
-        return MessageDigest.isEqual(expectedBytes, candidateBytes)
+            // Initial hello + flush any pending unilateral outbox commands for this desktop
+            val helloJson = JSONObject()
+                .put("type", "connected")
+                .put("protocol_version", DESKTOP_BRIDGE_PROTOCOL_VERSION)
+                .put("device_id", authContext.session?.deviceId ?: "direct_token")
+                .put("server_time_ms", System.currentTimeMillis())
+            writeSseFrame(output, "hello", "connected", helloJson.toString())
+
+            val pending = securityManager.getPendingOutbox(authContext.session?.deviceId)
+            pending.forEach { cmd ->
+                writeSseFrame(output, cmd.id, "desktop_command", cmd.toJson().toString())
+            }
+
+            val writeLock = Any()
+            val heartbeatJob = serverScope.launch {
+                while (isActive && !client.isClosed) {
+                    delay(SSE_HEARTBEAT_INTERVAL_MS)
+                    synchronized(writeLock) {
+                        output.write(": heartbeat ${System.currentTimeMillis()}\n\n".toByteArray(StandardCharsets.UTF_8))
+                        output.flush()
+                    }
+                }
+            }
+
+            try {
+                securityManager.events.collect { event ->
+                    if (client.isClosed) throw SocketException("SSE client disconnected")
+                    // Filter targeted desktop commands so other peers don't receive private commands
+                    if (event.type == "desktop_command") {
+                        val targetId = event.payload.optString("target_device_id", "")
+                        val myId = authContext.session?.deviceId.orEmpty()
+                        if (targetId.isNotBlank() && myId.isNotBlank() && targetId != myId) {
+                            return@collect
+                        }
+                    }
+                    synchronized(writeLock) {
+                        writeSseFrame(output, event.id, event.type, event.payload.toString())
+                    }
+                }
+            } finally {
+                heartbeatJob.cancel()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Normal disconnect from desktop client
+        } finally {
+            activeSseCount.decrementAndGet()
+            syncBridgeCounters()
+        }
     }
 
-    private fun parseTriggerJson(bodyStr: String): LanTriggerRequest? {
+    private fun writeSseFrame(output: OutputStream, id: String, event: String, dataJson: String) {
+        val frame = buildString {
+            append("id: $id\n")
+            append("event: $event\n")
+            append("data: $dataJson\n\n")
+        }
+        output.write(frame.toByteArray(StandardCharsets.UTF_8))
+        output.flush()
+    }
+
+    private fun readJsonBodyOrRespondError(
+        input: BufferedInputStream,
+        output: OutputStream,
+        headers: Map<String, String>,
+        maxBytes: Int
+    ): String? {
+        val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
+        if (contentLength < 0 || contentLength > maxBytes) {
+            writeJsonResponse(
+                output,
+                413,
+                JSONObject().put("error", "Payload excede o limite de $maxBytes bytes.")
+            )
+            return null
+        }
+        val bodyBytes = readExactBytes(input, contentLength)
+        return String(bodyBytes, StandardCharsets.UTF_8).trim()
+    }
+
+    private fun parseQueryParams(query: String): Map<String, String> {
+        if (query.isBlank()) return emptyMap()
+        val result = mutableMapOf<String, String>()
+        query.split('&').forEach { pair ->
+            val idx = pair.indexOf('=')
+            if (idx > 0) {
+                val k = pair.substring(0, idx).trim()
+                val v = pair.substring(idx + 1).trim()
+                result[k] = v
+            }
+        }
+        return result
+    }
+
+    private fun parseTriggerJson(bodyStr: String, senderDeviceId: String?): LanTriggerRequest? {
         if (bodyStr.isBlank()) return null
         return runCatching {
             val json = JSONObject(bodyStr)
             val rawAction = json.optString("action", "prompt").trim().lowercase()
-            val allowedActions = setOf("prompt", "pause", "resume", "new_session")
+            val allowedActions = setOf("prompt", "speak", "pause", "resume", "new_session", "ping")
             if (rawAction !in allowedActions) return null
 
-            val prompt = json.optString("prompt", "").trim().take(MAX_PROMPT_LENGTH)
-            if (rawAction == "prompt" && prompt.isBlank()) return null
+            val prompt = json.optString("prompt", json.optString("text", "")).trim().take(MAX_PROMPT_LENGTH)
+            if ((rawAction == "prompt" || rawAction == "speak") && prompt.isBlank()) return null
 
             val speak = json.optBoolean("speak", true)
             val engineStr = json.optString("engine", "").trim().uppercase()
@@ -312,7 +676,8 @@ class LocalNetworkTriggerServer(
                 action = rawAction,
                 prompt = prompt,
                 speak = speak,
-                routingOverride = overrideMode
+                routingOverride = overrideMode,
+                senderDeviceId = senderDeviceId
             )
         }.getOrNull()
     }
@@ -358,6 +723,8 @@ class LocalNetworkTriggerServer(
             401 -> "Unauthorized"
             404 -> "Not Found"
             413 -> "Payload Too Large"
+            429 -> "Too Many Requests"
+            503 -> "Service Unavailable"
             else -> "Internal Server Error"
         }
         val bodyBytes = json.toString().toByteArray(StandardCharsets.UTF_8)

@@ -1324,6 +1324,23 @@ class OpenJarvisViewModel(
         settingsDataStore.regenerateLanTriggerToken()
     }
 
+    fun sendDesktopBridgeCommand(
+        action: String,
+        message: String,
+        targetDeviceId: String? = null
+    ): String {
+        val payload = org.json.JSONObject()
+            .put("message", message)
+            .put("sent_at_ms", System.currentTimeMillis())
+        val cmd = coordinator.enqueueCommandForDesktop(
+            action = action,
+            payload = payload,
+            targetDeviceId = targetDeviceId,
+            source = "android_ui"
+        )
+        return cmd.id
+    }
+
     fun updateThemeMode(mode: AppThemeMode) = viewModelScope.launch {
         settingsDataStore.updateThemeMode(mode)
     }

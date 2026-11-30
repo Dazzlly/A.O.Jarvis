@@ -112,6 +112,9 @@ import com.example.ui.components.VoiceOrbVisualizer
 import com.example.ui.components.VoiceWaveformVisualizer
 import com.example.ui.components.WakeWordHandsFreeStrip
 import com.example.ui.components.rememberTronPulseState
+import com.example.ui.theme.ProvideSurfaceContrastContentColor
+import com.example.ui.theme.resolveContrastTextColor
+import com.example.ui.theme.resolveSecondaryContrastTextColor
 import com.example.vision.ScreenShareState
 import com.example.voice.LanServerState
 import com.example.voice.VoiceRuntimeState
@@ -709,119 +712,124 @@ private fun JarvisHeroHeader(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
+            val bannerScrimBase = Color(0xFF0A0D12)
+            val bannerPrimaryText = remember(bannerScrimBase) { resolveContrastTextColor(bannerScrimBase) }
+            val bannerSecondaryText = remember(bannerScrimBase) { resolveSecondaryContrastTextColor(bannerScrimBase) }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                Color(0xEB0A0D12),
-                                Color(0xB80A0D12),
-                                Color(0x990A0D12)
+                                bannerScrimBase.copy(alpha = 0.92f),
+                                bannerScrimBase.copy(alpha = 0.72f),
+                                bannerScrimBase.copy(alpha = 0.60f)
                             )
                         )
                     )
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+            ProvideSurfaceContrastContentColor(surfaceColor = bannerScrimBase) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TronPulseHaloBox(
+                                isListening = isActivelyListening,
+                                haloSize = 46.dp,
+                                pulseColor = MaterialTheme.colorScheme.primary
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.tron_data_disc_transparent),
+                                    contentDescription = stringResource(R.string.app_name),
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                            }
+                            Text(
+                                text = "A.O.Jarvis",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = bannerPrimaryText
+                            )
+                            Surface(
+                                color = when (settings.routingMode) {
+                                    RoutingMode.OLLAMA -> MaterialTheme.colorScheme.secondaryContainer
+                                    RoutingMode.OFFLINE -> MaterialTheme.colorScheme.tertiaryContainer
+                                    else -> MaterialTheme.colorScheme.primaryContainer
+                                },
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = settings.routingMode.label.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when (settings.routingMode) {
+                                        RoutingMode.OLLAMA -> MaterialTheme.colorScheme.onSecondaryContainer
+                                        RoutingMode.OFFLINE -> MaterialTheme.colorScheme.onTertiaryContainer
+                                        else -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    },
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = when (settings.routingMode) {
+                                RoutingMode.OLLAMA -> "LAN: ${settings.ollamaModel} @ ${settings.ollamaBaseUrl.removePrefix("http://")}"
+                                RoutingMode.OFFLINE -> "Ferramentas locais & STT nativo"
+                                RoutingMode.GEMINI -> "Cloud: ${settings.geminiModel}"
+                                RoutingMode.AUTO -> "Auto: Offline → Ollama → ${settings.geminiModel}"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = bannerSecondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        TronPulseHaloBox(
-                            isListening = isActivelyListening,
-                            haloSize = 46.dp,
-                            pulseColor = MaterialTheme.colorScheme.primary
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.tron_data_disc_transparent),
-                                contentDescription = stringResource(R.string.app_name),
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(38.dp)
-                            )
-                        }
-                        Text(
-                            text = "A.O.Jarvis",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = Color(0xFFECF2F8)
-                        )
-                        Surface(
-                            color = when (settings.routingMode) {
-                                RoutingMode.OLLAMA -> MaterialTheme.colorScheme.secondaryContainer
-                                RoutingMode.OFFLINE -> MaterialTheme.colorScheme.tertiaryContainer
-                                else -> MaterialTheme.colorScheme.primaryContainer
+                        FilterChip(
+                            selected = voiceState.isBackgroundRunning,
+                            onClick = onToggleBackground,
+                            modifier = Modifier.testTag("background_mode_toggle"),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Hearing,
+                                    contentDescription = stringResource(R.string.cd_toggle_background),
+                                    modifier = Modifier.size(16.dp)
+                                )
                             },
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = settings.routingMode.label.uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = when (settings.routingMode) {
-                                    RoutingMode.OLLAMA -> MaterialTheme.colorScheme.onSecondaryContainer
-                                    RoutingMode.OFFLINE -> MaterialTheme.colorScheme.onTertiaryContainer
-                                    else -> MaterialTheme.colorScheme.onPrimaryContainer
-                                },
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = when (settings.routingMode) {
-                            RoutingMode.OLLAMA -> "LAN: ${settings.ollamaModel} @ ${settings.ollamaBaseUrl.removePrefix("http://")}"
-                            RoutingMode.OFFLINE -> "Ferramentas locais & STT nativo"
-                            RoutingMode.GEMINI -> "Cloud: ${settings.geminiModel}"
-                            RoutingMode.AUTO -> "Auto: Offline → Ollama → ${settings.geminiModel}"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFFB8C7D9),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    FilterChip(
-                        selected = voiceState.isBackgroundRunning,
-                        onClick = onToggleBackground,
-                        modifier = Modifier.testTag("background_mode_toggle"),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Hearing,
-                                contentDescription = stringResource(R.string.cd_toggle_background),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = if (voiceState.isBackgroundRunning) {
-                                    stringResource(R.string.bg_mode_on)
-                                } else {
-                                    stringResource(R.string.bg_mode_off)
-                                },
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-                    )
-                    if (hasMessages) {
-                        IconButton(
-                            onClick = onClearChat,
-                            modifier = Modifier.testTag("clear_chat_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteSweep,
-                                contentDescription = stringResource(R.string.cd_clear_chat),
-                                tint = Color(0xFFCBD5E1)
-                            )
+                            label = {
+                                Text(
+                                    text = if (voiceState.isBackgroundRunning) {
+                                        stringResource(R.string.bg_mode_on)
+                                    } else {
+                                        stringResource(R.string.bg_mode_off)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        )
+                        if (hasMessages) {
+                            IconButton(
+                                onClick = onClearChat,
+                                modifier = Modifier.testTag("clear_chat_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteSweep,
+                                    contentDescription = stringResource(R.string.cd_clear_chat),
+                                    tint = bannerSecondaryText
+                                )
+                            }
                         }
                     }
                 }

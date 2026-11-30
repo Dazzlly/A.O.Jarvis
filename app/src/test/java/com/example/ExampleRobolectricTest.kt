@@ -187,4 +187,119 @@ class ExampleRobolectricTest {
         val formatted = formatSignInError(context, NoCredentialException("28436: Cannot find a matching credential"))
         assertTrue(formatted.contains("OAuth") || formatted.contains("SHA-1"))
     }
+
+    @Test
+    fun `oauth client id loader prioritizes buildconfig web client and falls back cleanly to android client`() {
+        val webId = "1234567890-webclientid12345.apps.googleusercontent.com"
+        val androidId = "1234567890-androidclient123.apps.googleusercontent.com"
+
+        val webResolved = com.example.cloud.OAuthClientIdLoader.resolveFromSources(
+            importedWebClientId = null,
+            buildConfigWebClientId = webId,
+            importedAndroidClientId = null,
+            buildConfigAndroidClientId = androidId
+        )
+        assertEquals(webId, webResolved?.clientId)
+        assertEquals(com.example.cloud.OAuthClientIdSource.BUILD_CONFIG_WEB, webResolved?.source)
+        assertTrue(webResolved?.isWebClient == true)
+
+        val fallbackResolved = com.example.cloud.OAuthClientIdLoader.resolveFromSources(
+            importedWebClientId = null,
+            buildConfigWebClientId = "",
+            importedAndroidClientId = null,
+            buildConfigAndroidClientId = androidId
+        )
+        assertEquals(androidId, fallbackResolved?.clientId)
+        assertEquals(com.example.cloud.OAuthClientIdSource.BUILD_CONFIG_ANDROID, fallbackResolved?.source)
+        assertFalse(fallbackResolved?.isWebClient == true)
+        assertTrue(!fallbackResolved?.warning.isNullOrBlank())
+
+        assertFalse(com.example.cloud.OAuthClientIdLoader.isValidGoogleClientIdFormat("invalid-client-id"))
+    }
+
+    @Test
+    fun `dynamic contrast theme switches text automatically between white and black`() {
+        val darkBg = androidx.compose.ui.graphics.Color(0xFF02050B)
+        val lightBg = androidx.compose.ui.graphics.Color(0xFFF3F7FB)
+
+        assertEquals(androidx.compose.ui.graphics.Color.White, com.example.ui.theme.resolveContrastTextColor(darkBg))
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF0A0F18), com.example.ui.theme.resolveContrastTextColor(lightBg))
+
+        // Deliberately broken black-on-black scheme must be auto-repaired by enforceContrastColorScheme
+        val brokenScheme = androidx.compose.material3.darkColorScheme(
+            background = darkBg,
+            onBackground = androidx.compose.ui.graphics.Color.Black,
+            surface = darkBg,
+            onSurface = androidx.compose.ui.graphics.Color.Black
+        )
+        val fixed = com.example.ui.theme.enforceContrastColorScheme(brokenScheme)
+        assertTrue(com.example.ui.theme.contrastRatio(fixed.onBackground, fixed.background) >= 7.0f)
+        assertTrue(com.example.ui.theme.contrastRatio(fixed.onSurface, fixed.surface) >= 7.0f)
+    }
+
+    @Test
+    fun `desktop bridge security manager enforces hmac pairing, replay protection, ssrf guard, and unilateral outbox`() {
+        val manager = com.example.voice.DesktopBridgeSecurityManager()
+        val pairingToken = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6"
+        val nowMs = 1_760_000_000_000L
+        val nowSec = nowMs / 1000L
+
+        val challenge = manager.issueChallenge("192.168.1.25", nowMs)
+        val canonical = "${challenge.challengeId}:${challenge.nonce}:notebook-dev:$nowSec"
+        val validSig = com.example.voice.DesktopBridgeSecurityManager.computeHmacSha256Hex(pairingToken, canonical)
+
+        // SSRF guard must reject public / metadata / loopback URLs and accept RFC1918 LAN URLs
+        assertTrue(com.example.voice.DesktopBridgeSecurityManager.isValidPrivateLanCallbackUrl("http://192.168.1.25:9090/hook"))
+        assertTrue(com.example.voice.DesktopBridgeSecurityManager.isValidPrivateLanCallbackUrl("http://10.0.0.12:8080/cb"))
+        assertFalse(com.example.voice.DesktopBridgeSecurityManager.isValidPrivateLanCallbackUrl("http://169.254.169.254/latest/meta-data"))
+        assertFalse(com.example.voice.DesktopBridgeSecurityManager.isValidPrivateLanCallbackUrl("http://127.0.0.1:8080/hook"))
+        assertFalse(com.example.voice.DesktopBridgeSecurityManager.isValidPrivateLanCallbackUrl("https://evil.example.com/hook"))
+
+        val paired = manager.verifyChallengeAndCreateSession(
+            pairingToken = pairingToken,
+            challengeId = challenge.challengeId,
+            deviceId = "notebook-dev",
+            deviceName = "Notebook Lucas",
+            timestampSec = nowSec,
+            signatureHex = validSig,
+            callbackUrl = "http://192.168.1.25:9090/hook",
+            remoteIp = "192.168.1.25",
+            nowMs = nowMs
+        )
+        assertTrue(paired is com.example.voice.PairingVerifyResult.Success)
+        val session = (paired as com.example.voice.PairingVerifyResult.Success).session
+
+        // Replaying the same challenge must be rejected
+        val replay = manager.verifyChallengeAndCreateSession(
+            pairingToken = pairingToken,
+            challengeId = challenge.challengeId,
+            deviceId = "notebook-dev",
+            deviceName = "Notebook Lucas",
+            timestampSec = nowSec,
+            signatureHex = validSig,
+            callbackUrl = null,
+            remoteIp = "192.168.1.25",
+            nowMs = nowMs
+        )
+        assertTrue(replay is com.example.voice.PairingVerifyResult.Rejected)
+
+        // Session token authenticates requests
+        val authCtx = manager.authenticate(
+            headers = mapOf("authorization" to "Bearer ${session.sessionToken}"),
+            pairingToken = pairingToken,
+            remoteIp = "192.168.1.25",
+            nowMs = nowMs
+        )
+        assertTrue(authCtx != null && authCtx.isSessionAuth)
+
+        // Unilateral Phone -> Desktop command outbox & ack lifecycle
+        val cmd = manager.enqueueCommandForDesktop(
+            action = "open_url",
+            payload = org.json.JSONObject().put("url", "https://example.com"),
+            targetDeviceId = "notebook-dev"
+        )
+        assertEquals(1, manager.getPendingOutbox("notebook-dev").size)
+        assertTrue(manager.acknowledgeCommand(cmd.id))
+        assertEquals(0, manager.getPendingOutbox("notebook-dev").size)
+    }
 }

@@ -56,8 +56,8 @@
 
     <string name="session_new">Nova conversa</string>
     <string name="cd_new_session">Iniciar nova sessão de conversa</string>
-    <string name="lan_server_title">Gatilhos de Rede Local (Wi-Fi LAN)</string>
-    <string name="lan_server_subtitle">Receba comandos autenticados de scripts ou PCs na mesma rede Wi-Fi enquanto o serviço estiver ativo</string>
+    <string name="lan_server_title">Ponte Desktop / Rede Local (Bridge v2)</string>
+    <string name="lan_server_subtitle">Porta interna segura (HMAC-SHA256 + SSE + mDNS) para parear um Jarvis no Desktop/Notebook, sincronizar dados e enviar comandos unilaterais</string>
     <string name="cd_copy_lan_token">Copiar token de autenticação LAN</string>
     <string name="cd_regenerate_lan_token">Gerar novo token de autenticação LAN</string>
     <string name="cd_copy_curl">Copiar exemplo de comando curl</string>

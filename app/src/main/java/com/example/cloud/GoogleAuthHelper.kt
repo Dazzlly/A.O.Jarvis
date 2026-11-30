@@ -7,14 +7,11 @@ import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
-import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
@@ -74,13 +71,9 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-private fun resolveOAuthWebClientId(context: Context): String? {
-    return FirebaseRuntimeConfig.resolveOAuthWebClientId(context)
-}
-
 /**
  * Silent auto sign-in using GetGoogleIdOption (one credential option per request)
- * with a strict timeout so the Sign-In UI button never gets stuck in a loading state.
+ * dynamically populated via OAuthClientIdLoader from BuildConfig fields.
  */
 fun attemptAutoSignIn(
     context: Context,
@@ -98,19 +91,17 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
-    val clientId = resolveOAuthWebClientId(context)
-    if (clientId == null) {
+    val built = OAuthClientIdLoader.buildGoogleIdRequest(
+        context = context,
+        filterByAuthorizedAccounts = true,
+        autoSelectEnabled = true
+    )
+    if (built == null) {
         onUnauthenticated()
         return
     }
-    val googleIdOption = GetGoogleIdOption.Builder()
-        .setFilterByAuthorizedAccounts(true)
-        .setServerClientId(clientId)
-        .setAutoSelectEnabled(true)
-        .build()
-    val request = GetCredentialRequest.Builder()
-        .addCredentialOption(googleIdOption)
-        .build()
+    val (request, resolvedClient) = built
+    Log.d(AUTH_TAG, "Attempting silent auto sign-in via ${resolvedClient.source.displayLabel}")
 
     scope.launch {
         try {
@@ -163,24 +154,22 @@ fun onGoogleSignInClicked(
         onAuthError("Google Credential Manager indisponível neste dispositivo. Verifique se o Google Play Services está atualizado.")
         return
     }
-    val clientId = resolveOAuthWebClientId(context)
-    if (clientId == null) {
+    val primaryBuilt = OAuthClientIdLoader.buildSignInWithGoogleRequest(context)
+    if (primaryBuilt == null) {
         onAuthError(
-            "client_id OAuth Web ausente para o pacote ${context.packageName}. Verifique se o google-services.json inclui um OAuth Web Client (client_type 3) e ative o provedor Google no Firebase Console."
+            "client_id OAuth ausente em BuildConfig (GOOGLE_OAUTH_WEB_CLIENT_ID / GOOGLE_OAUTH_ANDROID_CLIENT_ID) para o pacote ${context.packageName}. Verifique o google-services.json e ative o provedor Google no Firebase Console."
         )
         return
+    }
+    val (primaryRequest, resolvedClient) = primaryBuilt
+    if (resolvedClient.warning != null) {
+        Log.w(AUTH_TAG, resolvedClient.warning)
     }
     val activity = context.findActivity()
     if (activity == null) {
         onAuthError("Activity indisponível para abrir o seletor de conta Google.")
         return
     }
-
-    val primaryRequest = GetCredentialRequest.Builder()
-        .addCredentialOption(
-            GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-        )
-        .build()
 
     scope.launch {
         try {
@@ -189,16 +178,12 @@ fun onGoogleSignInClicked(
             } catch (primaryErr: Throwable) {
                 if (primaryErr is CancellationException) throw primaryErr
                 if (shouldRetryWithGoogleIdOption(primaryErr)) {
-                    Log.w(AUTH_TAG, "Primary Sign-In option returned ${primaryErr.javaClass.simpleName}; retrying with GetGoogleIdOption.")
-                    val fallbackRequest = GetCredentialRequest.Builder()
-                        .addCredentialOption(
-                            GetGoogleIdOption.Builder()
-                                .setFilterByAuthorizedAccounts(false)
-                                .setServerClientId(clientId)
-                                .setAutoSelectEnabled(false)
-                                .build()
-                        )
-                        .build()
+                    Log.w(AUTH_TAG, "Primary Sign-In option returned ${primaryErr.javaClass.simpleName}; retrying with GetGoogleIdOption (${resolvedClient.source.displayLabel}).")
+                    val fallbackRequest = OAuthClientIdLoader.buildGoogleIdRequest(
+                        context = context,
+                        filterByAuthorizedAccounts = false,
+                        autoSelectEnabled = false
+                    )?.first ?: throw primaryErr
                     credentialManager.getCredential(activity, fallbackRequest).credential
                 } else {
                     throw primaryErr
