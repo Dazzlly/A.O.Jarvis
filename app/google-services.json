@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "393614584988-avfvsie24ldg92loj57lbot3ut3mqdsl.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.openjarvis.vk",
+            "certificate_hash": "bf287d775666c0c28eb864098687e2b615744d80"
+          }
+        },
+        {
           "client_id": "393614584988-4bc1di48040ej7ucl2b6euocnjj2a54f.apps.googleusercontent.com",
           "client_type": 3
         }
