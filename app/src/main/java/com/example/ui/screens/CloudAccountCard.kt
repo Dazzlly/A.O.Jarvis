@@ -403,6 +403,41 @@ private fun FirebaseDiagnosticsPanel(
                 )
             }
 
+            if (diagnostics.missingPackageInBuildJson) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("missing_package_in_json_warning")
+                ) {
+                    val foundList = diagnostics.foundPackagesInBuildJson.joinToString(", ")
+                    Text(
+                        text = "O arquivo app/google-services.json não contém o pacote \"com.aistudio.openjarvis.vkmqrx\" (encontrado apenas: $foundList). Cadastre/restaure o app \"com.aistudio.openjarvis.vkmqrx\" no Firebase Console com seu SHA-1 e importe o google-services.json atualizado.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            } else if (!diagnostics.sha1RegisteredUnderWrongPackage.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("wrong_package_sha1_warning")
+                ) {
+                    Text(
+                        text = "Pacote divergente no Firebase Console: o SHA-1 deste APK foi cadastrado em \"${diagnostics.sha1RegisteredUnderWrongPackage}\", mas este app usa \"com.aistudio.openjarvis.vkmqrx\". Cadastre SHA-1 e SHA-256 no app correto no Firebase Console e atualize o google-services.json.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            }
+
             if (!diagnostics.apkSigningSha1.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
@@ -410,10 +445,15 @@ private fun FirebaseDiagnosticsPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        val shaStatus = when (diagnostics.sha1MatchesGoogleServices) {
-                            true -> "SHA-1 do APK confere com google-services.json ✓"
-                            false -> "SHA-1 do APK difere do google-services.json (cadastre abaixo no Firebase Console):"
-                            null -> "SHA-1 da assinatura deste APK (cadastre no Firebase Console):"
+                        val shaStatus = when {
+                            diagnostics.sha1MatchesGoogleServices == true ->
+                                "SHA-1 do APK confere com google-services.json ✓"
+                            !diagnostics.sha1RegisteredUnderWrongPackage.isNullOrBlank() ->
+                                "SHA-1 do APK cadastrado no pacote errado (${diagnostics.sha1RegisteredUnderWrongPackage}):"
+                            diagnostics.sha1MatchesGoogleServices == false ->
+                                "SHA-1 do APK difere do google-services.json (cadastre em com.aistudio.openjarvis.vkmqrx):"
+                            else ->
+                                "SHA-1 da assinatura deste APK (cadastre no Firebase Console):"
                         }
                         Text(
                             text = shaStatus,
@@ -437,6 +477,37 @@ private fun FirebaseDiagnosticsPanel(
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
                             contentDescription = "Copiar SHA-1 do APK",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            if (!diagnostics.apkSigningSha256.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "SHA-256 da assinatura deste APK (recomendado para OAuth e App Check):",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            text = diagnostics.apkSigningSha256,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    IconButton(
+                        onClick = { onCopyText("SHA-256 do APK", diagnostics.apkSigningSha256) },
+                        modifier = Modifier.testTag("copy_apk_sha256_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = "Copiar SHA-256 do APK",
                             modifier = Modifier.size(18.dp)
                         )
                     }

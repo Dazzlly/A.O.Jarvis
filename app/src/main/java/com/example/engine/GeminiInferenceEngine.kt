@@ -60,8 +60,9 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         }
         val fullInstruction = baseInstruction + selfAwarenessContext + memoryBlock
 
+        val resolvedModel = com.example.data.normalizeSupportedGeminiModel(settings.geminiModel)
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            modelName = settings.geminiModel.ifBlank { "gemini-3.8-flash" },
+            modelName = resolvedModel,
             generationConfig = generationConfig {
                 temperature = settings.temperature
             },
@@ -73,7 +74,7 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
      * Testa a conectividade real com o Gemini via Firebase AI Logic (incluindo App Check).
      */
     suspend fun probeConnectivity(modelNameOverride: String = "gemini-3.8-flash"): GeminiApiProbeResult {
-        val modelName = modelNameOverride.ifBlank { "gemini-3.8-flash" }
+        val modelName = com.example.data.normalizeSupportedGeminiModel(modelNameOverride)
         val startMs = System.currentTimeMillis()
         val initError = ensureFirebaseReady()
         if (initError != null) {
@@ -186,7 +187,7 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         attachedBitmap: Bitmap? = null
     ): Flow<InferenceStreamEvent> = flow {
         val startMs = System.currentTimeMillis()
-        val modelName = settings.geminiModel.ifBlank { "gemini-3.8-flash" }
+        val modelName = com.example.data.normalizeSupportedGeminiModel(settings.geminiModel)
         val accumulated = StringBuilder()
 
         val initError = ensureFirebaseReady()

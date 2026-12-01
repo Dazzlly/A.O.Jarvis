@@ -1,11 +1,14 @@
 package com.example.cloud
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import com.example.BuildConfig
 import com.example.ai.configureAppCheck
+import com.example.ai.isAppCheckConfigured
+import com.example.ai.resetAppCheckConfiguredState
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +28,8 @@ private const val KEY_GCM_SENDER_ID = "gcm_sender_id"
 private const val KEY_OAUTH_WEB_CLIENT_ID = "oauth_web_client_id"
 private const val KEY_OAUTH_ANDROID_CLIENT_ID = "oauth_android_client_id"
 private const val KEY_REGISTERED_SHA1 = "registered_sha1"
+private const val KEY_REGISTERED_SHA1S = "registered_sha1s"
+private const val KEY_OTHER_PACKAGE_SHA1S = "other_package_sha1s"
 private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store."
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 
@@ -36,7 +41,10 @@ data class ParsedGoogleServicesConfig(
     val gcmSenderId: String?,
     val oauthWebClientId: String?,
     val oauthAndroidClientId: String? = null,
-    val registeredSha1: String? = null
+    val registeredSha1: String? = null,
+    val registeredSha1s: List<String> = listOfNotNull(registeredSha1),
+    val otherPackageSha1s: Map<String, List<String>> = emptyMap(),
+    val matchedPackageName: String? = null
 )
 
 data class FirebaseDiagnosticsSnapshot(
@@ -45,8 +53,13 @@ data class FirebaseDiagnosticsSnapshot(
     val hasWebClientId: Boolean,
     val oauthClientSource: String? = null,
     val apkSigningSha1: String?,
+    val apkSigningSha256: String? = null,
     val registeredSha1: String?,
+    val registeredSha1s: List<String> = listOfNotNull(registeredSha1),
     val sha1MatchesGoogleServices: Boolean?,
+    val sha1RegisteredUnderWrongPackage: String? = null,
+    val missingPackageInBuildJson: Boolean = false,
+    val foundPackagesInBuildJson: List<String> = emptyList(),
     val isDebugBuild: Boolean,
     val appCheckMode: String,
     val appCheckDebugToken: String?,
@@ -55,21 +68,26 @@ data class FirebaseDiagnosticsSnapshot(
 )
 
 /**
- * Gerencia a inicialização segura do Firebase e a leitura do `client_id` OAuth 2.0 específico
- * para o pacote `com.aistudio.openjarvis.vkmqrx` diretamente do `google-services.json`
- * (extraído no build via BuildConfig ou importado em runtime pelo usuário), sem depender de
- * `R.string.default_web_client_id` nem de valores fixos no código-fonte.
+ * Gerencia a inicialização segura do Firebase, verificação de múltiplos certificados SHA-1/SHA-256,
+ * detecção de cadastro de SHA-1 no pacote errado no Firebase Console e leitura dinâmica do `client_id`
+ * OAuth 2.0 específico para `com.aistudio.openjarvis.vkmqrx` a partir de `google-services.json`
+ * (extraído no build via BuildConfig ou importado em runtime pelo usuário).
  */
 object FirebaseRuntimeConfig {
 
     private val _configRevision = MutableStateFlow(0)
     val configRevision: StateFlow<Int> = _configRevision.asStateFlow()
 
-    @Volatile
-    private var appCheckEnsuredForRevision = -1
+    @Synchronized
+    fun initializeFromSavedConfigOnly(context: Context): Boolean {
+        val appContext = context.applicationContext
+        if (FirebaseApp.getApps(appContext).isNotEmpty()) return true
+        val saved = readSavedConfig(appContext) ?: return false
+        return initializeFromConfig(appContext, saved)
+    }
 
     @Synchronized
-    fun ensureFirebaseInitialized(context: Context): Boolean {
+    fun ensureFirebaseInitialized(context: Context, appCheckIntent: Intent? = null): Boolean {
         val appContext = context.applicationContext
         val alreadyRunning = FirebaseApp.getApps(appContext).isNotEmpty()
         val initialized = if (alreadyRunning) {
@@ -86,9 +104,8 @@ object FirebaseRuntimeConfig {
             }
         }
 
-        if (initialized && appCheckEnsuredForRevision != _configRevision.value) {
-            appCheckEnsuredForRevision = _configRevision.value
-            runCatching { configureAppCheck(appContext, null) }
+        if (initialized && (!isAppCheckConfigured() || appCheckIntent != null)) {
+            runCatching { configureAppCheck(appContext, appCheckIntent) }
         }
         return initialized
     }
@@ -108,8 +125,6 @@ object FirebaseRuntimeConfig {
     /**
      * Resolve o `client_id` OAuth 2.0 Web (client_type == 3) vinculado ao pacote
      * `com.aistudio.openjarvis.vkmqrx` no `google-services.json`.
-     * Prioriza um `google-services.json` importado em runtime; caso contrário, usa o valor
-     * extraído diretamente de `app/google-services.json` no Gradle via `BuildConfig`.
      */
     fun resolveOAuthWebClientId(context: Context): String? {
         val resolved = OAuthClientIdLoader.resolveClientId(context)
@@ -131,11 +146,28 @@ object FirebaseRuntimeConfig {
         return BuildConfig.GOOGLE_OAUTH_ANDROID_CLIENT_ID.trim().takeIf { it.isNotBlank() }
     }
 
-    fun resolveRegisteredSha1(context: Context): String? {
+    fun resolveRegisteredSha1s(context: Context): List<String> {
         val appContext = context.applicationContext
-        val imported = readSavedConfig(appContext)?.registeredSha1?.takeIf { it.isNotBlank() }
-        if (imported != null) return imported
-        return BuildConfig.FIREBASE_REGISTERED_SHA1.trim().takeIf { it.isNotBlank() }
+        val importedList = readSavedConfig(appContext)?.registeredSha1s.orEmpty().filter { it.isNotBlank() }
+        if (importedList.isNotEmpty()) return importedList
+
+        val fromMulti = parseSha1List(BuildConfig.FIREBASE_REGISTERED_SHA1S)
+        if (fromMulti.isNotEmpty()) return fromMulti
+
+        return listOfNotNull(
+            BuildConfig.FIREBASE_REGISTERED_SHA1.trim().takeIf { it.isNotBlank() }?.let(::normalizeSha1)
+        )
+    }
+
+    fun resolveRegisteredSha1(context: Context): String? {
+        return resolveRegisteredSha1s(context).firstOrNull()
+    }
+
+    fun resolveOtherPackageSha1s(context: Context): Map<String, List<String>> {
+        val appContext = context.applicationContext
+        val imported = readSavedConfig(appContext)?.otherPackageSha1s
+        if (!imported.isNullOrEmpty()) return imported
+        return parseOtherPackageSha1Map(BuildConfig.FIREBASE_OTHER_PACKAGE_SHA1S)
     }
 
     fun getActiveProjectId(context: Context): String? {
@@ -145,6 +177,7 @@ object FirebaseRuntimeConfig {
             if (!fromApp.isNullOrBlank()) return fromApp
         }
         return readSavedConfig(appContext)?.projectId
+            ?: BuildConfig.FIREBASE_PROJECT_ID.trim().takeIf { it.isNotBlank() }
     }
 
     fun hasImportedRuntimeConfig(context: Context): Boolean {
@@ -155,6 +188,17 @@ object FirebaseRuntimeConfig {
      * Calcula a impressão digital SHA-1 real do certificado que assinou este APK instalado.
      */
     fun getAppSigningSha1(context: Context): String? {
+        return getAppSigningDigest(context, "SHA-1")
+    }
+
+    /**
+     * Calcula a impressão digital SHA-256 real do certificado que assinou este APK instalado.
+     */
+    fun getAppSigningSha256(context: Context): String? {
+        return getAppSigningDigest(context, "SHA-256")
+    }
+
+    private fun getAppSigningDigest(context: Context, algorithm: String): String? {
         val appContext = context.applicationContext
         return runCatching {
             val pm = appContext.packageManager
@@ -175,7 +219,7 @@ object FirebaseRuntimeConfig {
             }
 
             if (certBytes == null) return@runCatching null
-            val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+            val digest = MessageDigest.getInstance(algorithm).digest(certBytes)
             digest.joinToString(":") { byte ->
                 String.format(Locale.US, "%02X", byte)
             }
@@ -200,12 +244,31 @@ object FirebaseRuntimeConfig {
         val appContext = context.applicationContext
         val initialized = ensureFirebaseInitialized(appContext)
         val apkSha1 = getAppSigningSha1(appContext)
-        val registeredSha1 = resolveRegisteredSha1(appContext)
-        val shaMatches = if (!apkSha1.isNullOrBlank() && !registeredSha1.isNullOrBlank()) {
-            apkSha1.replace(":", "").equals(registeredSha1.replace(":", ""), ignoreCase = true)
+        val apkSha256 = getAppSigningSha256(appContext)
+        val registeredSha1s = resolveRegisteredSha1s(appContext)
+        val otherPackageSha1s = resolveOtherPackageSha1s(appContext)
+
+        val shaMatches = if (!apkSha1.isNullOrBlank() && registeredSha1s.isNotEmpty()) {
+            val cleanApkSha1 = apkSha1.replace(":", "")
+            registeredSha1s.any { it.replace(":", "").equals(cleanApkSha1, ignoreCase = true) }
         } else {
             null
         }
+
+        val wrongPackageMatch = if (!apkSha1.isNullOrBlank() && shaMatches != true) {
+            findWrongPackageForSha1(apkSha1, otherPackageSha1s)
+        } else {
+            null
+        }
+
+        val foundBuildPackages = BuildConfig.FIREBASE_FOUND_PACKAGES_IN_JSON
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+        val missingPackageInBuildJson = !BuildConfig.FIREBASE_HAS_MATCHING_PACKAGE_CLIENT &&
+            foundBuildPackages.isNotEmpty() &&
+            !hasImportedRuntimeConfig(appContext)
+
         val resolvedClient = OAuthClientIdLoader.resolveClientId(appContext)
         return FirebaseDiagnosticsSnapshot(
             isFirebaseInitialized = initialized,
@@ -213,8 +276,13 @@ object FirebaseRuntimeConfig {
             hasWebClientId = resolvedClient != null,
             oauthClientSource = resolvedClient?.source?.displayLabel,
             apkSigningSha1 = apkSha1,
-            registeredSha1 = registeredSha1,
+            apkSigningSha256 = apkSha256,
+            registeredSha1 = registeredSha1s.firstOrNull(),
+            registeredSha1s = registeredSha1s,
             sha1MatchesGoogleServices = shaMatches,
+            sha1RegisteredUnderWrongPackage = wrongPackageMatch,
+            missingPackageInBuildJson = missingPackageInBuildJson,
+            foundPackagesInBuildJson = foundBuildPackages,
             isDebugBuild = BuildConfig.DEBUG,
             appCheckMode = if (BuildConfig.DEBUG) "Debug Provider" else "reCAPTCHA Enterprise",
             appCheckDebugToken = getAppCheckDebugToken(appContext),
@@ -223,11 +291,28 @@ object FirebaseRuntimeConfig {
         )
     }
 
+    internal fun findWrongPackageForSha1(
+        apkSha1: String,
+        otherPackageSha1s: Map<String, List<String>>
+    ): String? {
+        val cleanApk = apkSha1.replace(":", "")
+        return otherPackageSha1s.entries.firstOrNull { (_, hashes) ->
+            hashes.any { it.replace(":", "").equals(cleanApk, ignoreCase = true) }
+        }?.key
+    }
+
     @Synchronized
     fun importGoogleServicesJson(context: Context, rawJson: String): Result<String> {
         val appContext = context.applicationContext
         val parsed = parseGoogleServicesJson(rawJson, appContext.packageName)
             .getOrElse { return Result.failure(it) }
+        if (!parsed.matchedPackageName.isNullOrBlank() && parsed.matchedPackageName != appContext.packageName) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "Este google-services.json contém apenas o pacote \"${parsed.matchedPackageName}\", mas este APK usa \"${appContext.packageName}\". Cadastre o app Android \"${appContext.packageName}\" no Firebase Console e baixe o arquivo atualizado."
+                )
+            )
+        }
 
         val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
@@ -239,6 +324,8 @@ object FirebaseRuntimeConfig {
             .putString(KEY_OAUTH_WEB_CLIENT_ID, parsed.oauthWebClientId.orEmpty())
             .putString(KEY_OAUTH_ANDROID_CLIENT_ID, parsed.oauthAndroidClientId.orEmpty())
             .putString(KEY_REGISTERED_SHA1, parsed.registeredSha1.orEmpty())
+            .putString(KEY_REGISTERED_SHA1S, parsed.registeredSha1s.joinToString(","))
+            .putString(KEY_OTHER_PACKAGE_SHA1S, serializeOtherPackageSha1Map(parsed.otherPackageSha1s))
             .commit()
 
         val needsReinit = if (FirebaseApp.getApps(appContext).isNotEmpty()) {
@@ -249,6 +336,7 @@ object FirebaseRuntimeConfig {
                 currentOpts.apiKey != parsed.apiKey
             if (changed) {
                 runCatching { FirebaseApp.getInstance().delete() }
+                resetAppCheckConfiguredState()
             }
             changed
         } else {
@@ -267,7 +355,6 @@ object FirebaseRuntimeConfig {
 
         runCatching { configureAppCheck(appContext, null) }
         runCatching { CrashlyticsLogger.initialize(appContext) }
-        appCheckEnsuredForRevision = _configRevision.value + 1
         _configRevision.value = _configRevision.value + 1
         return Result.success(parsed.projectId)
     }
@@ -289,20 +376,45 @@ object FirebaseRuntimeConfig {
             }
 
             // Strictly prefer client matching our exact package name (com.aistudio.openjarvis.vkmqrx)
+            // and collect SHA-1s of other package entries to detect accidental cross-package registrations
             var selectedClient: JSONObject? = null
+            var matchedPkg: String? = null
+            val otherPackageSha1s = linkedMapOf<String, MutableList<String>>()
+
             for (i in 0 until clients.length()) {
                 val c = clients.optJSONObject(i) ?: continue
                 val pkg = c.optJSONObject("client_info")
                     ?.optJSONObject("android_client_info")
                     ?.optString("package_name")
                     ?.trim()
+                    .orEmpty()
                 if (pkg == packageName) {
                     selectedClient = c
-                    break
+                    matchedPkg = pkg
+                } else if (pkg.isNotBlank()) {
+                    val oAuthArr = c.optJSONArray("oauth_client")
+                    if (oAuthArr != null) {
+                        for (j in 0 until oAuthArr.length()) {
+                            val oc = oAuthArr.optJSONObject(j) ?: continue
+                            if (oc.optInt("client_type") == 1) {
+                                val hash = normalizeSha1(
+                                    oc.optJSONObject("android_info")?.optString("certificate_hash").orEmpty()
+                                )
+                                if (hash.isNotBlank()) {
+                                    otherPackageSha1s.getOrPut(pkg) { mutableListOf() }.add(hash)
+                                }
+                            }
+                        }
+                    }
                 }
             }
+
             if (selectedClient == null) {
                 selectedClient = clients.optJSONObject(0)
+                matchedPkg = selectedClient?.optJSONObject("client_info")
+                    ?.optJSONObject("android_client_info")
+                    ?.optString("package_name")
+                    ?.trim()
             }
 
             val client = selectedClient
@@ -322,7 +434,7 @@ object FirebaseRuntimeConfig {
 
             var webClientId: String? = null
             var androidClientId: String? = null
-            var registeredSha1: String? = null
+            val registeredSha1s = mutableListOf<String>()
             val oauthClients = client.optJSONArray("oauth_client")
             if (oauthClients != null) {
                 for (i in 0 until oauthClients.length()) {
@@ -331,16 +443,16 @@ object FirebaseRuntimeConfig {
                     val cid = oc.optString("client_id").trim()
                     if (clientType == 3 && webClientId == null && cid.isNotBlank()) {
                         webClientId = cid
-                    } else if (clientType == 1 && androidClientId == null) {
+                    } else if (clientType == 1) {
                         val aInfo = oc.optJSONObject("android_info")
                         val pkg = aInfo?.optString("package_name")?.trim()
-                        if (pkg.isNullOrBlank() || pkg == packageName) {
-                            if (cid.isNotBlank()) androidClientId = cid
-                            val certHash = aInfo?.optString("certificate_hash")?.trim().orEmpty()
-                            if (certHash.length == 40) {
-                                registeredSha1 = certHash.uppercase(Locale.US).chunked(2).joinToString(":")
-                            } else if (certHash.isNotBlank()) {
-                                registeredSha1 = certHash.uppercase(Locale.US)
+                        if (pkg.isNullOrBlank() || pkg == packageName || pkg == matchedPkg) {
+                            if (androidClientId == null && cid.isNotBlank()) {
+                                androidClientId = cid
+                            }
+                            val formatted = normalizeSha1(aInfo?.optString("certificate_hash").orEmpty())
+                            if (formatted.isNotBlank() && formatted !in registeredSha1s) {
+                                registeredSha1s.add(formatted)
                             }
                         }
                     }
@@ -376,7 +488,10 @@ object FirebaseRuntimeConfig {
                 gcmSenderId = gcmSenderId,
                 oauthWebClientId = webClientId,
                 oauthAndroidClientId = androidClientId,
-                registeredSha1 = registeredSha1
+                registeredSha1 = registeredSha1s.firstOrNull(),
+                registeredSha1s = registeredSha1s.toList(),
+                otherPackageSha1s = otherPackageSha1s.mapValues { it.value.distinct() },
+                matchedPackageName = matchedPkg
             )
         }
     }
@@ -388,6 +503,10 @@ object FirebaseRuntimeConfig {
         val apiKey = prefs.getString(KEY_API_KEY, "").orEmpty().trim()
         if (projectId.isBlank() || appId.isBlank() || apiKey.isBlank()) return null
 
+        val singleSha1 = prefs.getString(KEY_REGISTERED_SHA1, "")?.trim()?.ifBlank { null }
+        val multiSha1s = parseSha1List(prefs.getString(KEY_REGISTERED_SHA1S, "").orEmpty())
+            .ifEmpty { listOfNotNull(singleSha1?.let(::normalizeSha1)) }
+
         return ParsedGoogleServicesConfig(
             projectId = projectId,
             applicationId = appId,
@@ -396,7 +515,9 @@ object FirebaseRuntimeConfig {
             gcmSenderId = prefs.getString(KEY_GCM_SENDER_ID, "")?.trim()?.ifBlank { null },
             oauthWebClientId = prefs.getString(KEY_OAUTH_WEB_CLIENT_ID, "")?.trim()?.ifBlank { null },
             oauthAndroidClientId = prefs.getString(KEY_OAUTH_ANDROID_CLIENT_ID, "")?.trim()?.ifBlank { null },
-            registeredSha1 = prefs.getString(KEY_REGISTERED_SHA1, "")?.trim()?.ifBlank { null }
+            registeredSha1 = multiSha1s.firstOrNull() ?: singleSha1,
+            registeredSha1s = multiSha1s,
+            otherPackageSha1s = parseOtherPackageSha1Map(prefs.getString(KEY_OTHER_PACKAGE_SHA1S, "").orEmpty())
         )
     }
 
@@ -417,5 +538,44 @@ object FirebaseRuntimeConfig {
         }.onFailure { err ->
             Log.e(TAG, "Dynamic FirebaseApp initialization failed", err)
         }.getOrDefault(false)
+    }
+
+    internal fun normalizeSha1(raw: String): String {
+        val cleaned = raw.trim().replace(":", "").uppercase(Locale.US)
+        if (cleaned.isBlank()) return ""
+        return if (cleaned.length == 40) {
+            cleaned.chunked(2).joinToString(":")
+        } else {
+            cleaned
+        }
+    }
+
+    private fun parseSha1List(raw: String): List<String> {
+        return raw.split(",")
+            .map { normalizeSha1(it) }
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+
+    private fun serializeOtherPackageSha1Map(map: Map<String, List<String>>): String {
+        return map.entries.flatMap { (pkg, hashes) ->
+            hashes.map { "$pkg=$it" }
+        }.distinct().joinToString(";")
+    }
+
+    internal fun parseOtherPackageSha1Map(raw: String): Map<String, List<String>> {
+        if (raw.isBlank()) return emptyMap()
+        val result = linkedMapOf<String, MutableList<String>>()
+        raw.split(";").forEach { entry ->
+            val idx = entry.indexOf('=')
+            if (idx > 0) {
+                val pkg = entry.substring(0, idx).trim()
+                val hash = normalizeSha1(entry.substring(idx + 1))
+                if (pkg.isNotBlank() && hash.isNotBlank()) {
+                    result.getOrPut(pkg) { mutableListOf() }.add(hash)
+                }
+            }
+        }
+        return result.mapValues { it.value.distinct() }
     }
 }

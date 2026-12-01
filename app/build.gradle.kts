@@ -1,4 +1,3 @@
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 import groovy.json.JsonSlurper
 
 plugins {
@@ -6,18 +5,27 @@ plugins {
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
-}
-
-if (file("google-services.json").exists()) {
-  apply(plugin = "com.google.firebase.crashlytics")
 }
 
 data class GoogleServicesOAuthInfo(
+  val projectId: String = "",
   val webClientId: String = "",
   val androidClientId: String = "",
-  val registeredSha1: String = ""
+  val registeredSha1: String = "",
+  val registeredSha1s: String = "",
+  val otherPackageSha1s: String = "",
+  val hasMatchingPackageClient: Boolean = false,
+  val foundPackages: String = ""
 )
+
+fun formatCertSha1(rawCertHash: String): String {
+  val cleaned = rawCertHash.trim().replace(":", "").uppercase()
+  return if (cleaned.length == 40) {
+    cleaned.chunked(2).joinToString(":")
+  } else {
+    cleaned
+  }
+}
 
 fun extractGoogleServicesOAuthInfo(googleServicesFile: File, targetPackage: String): GoogleServicesOAuthInfo {
   if (!googleServicesFile.exists()) return GoogleServicesOAuthInfo()
@@ -25,15 +33,51 @@ fun extractGoogleServicesOAuthInfo(googleServicesFile: File, targetPackage: Stri
     @Suppress("UNCHECKED_CAST")
     val root = JsonSlurper().parse(googleServicesFile) as? Map<String, Any?> ?: return GoogleServicesOAuthInfo()
     @Suppress("UNCHECKED_CAST")
-    val clients = root["client"] as? List<Map<String, Any?>> ?: return GoogleServicesOAuthInfo()
+    val projectInfo = root["project_info"] as? Map<String, Any?>
+    val projectId = projectInfo?.get("project_id")?.toString()?.trim().orEmpty()
+    @Suppress("UNCHECKED_CAST")
+    val clients = root["client"] as? List<Map<String, Any?>> ?: return GoogleServicesOAuthInfo(projectId = projectId)
 
-    val matchingClient = clients.firstOrNull { client ->
+    val otherSha1Pairs = mutableListOf<String>()
+    val allFoundPackages = mutableListOf<String>()
+    var matchingClient: Map<String, Any?>? = null
+
+    for (client in clients) {
       @Suppress("UNCHECKED_CAST")
       val clientInfo = client["client_info"] as? Map<String, Any?>
       @Suppress("UNCHECKED_CAST")
       val androidInfo = clientInfo?.get("android_client_info") as? Map<String, Any?>
-      androidInfo?.get("package_name")?.toString()?.trim() == targetPackage
-    } ?: return GoogleServicesOAuthInfo()
+      val pkg = androidInfo?.get("package_name")?.toString()?.trim().orEmpty()
+      if (pkg.isNotEmpty()) {
+        allFoundPackages.add(pkg)
+      }
+      if (pkg == targetPackage) {
+        matchingClient = client
+      } else if (pkg.isNotEmpty()) {
+        @Suppress("UNCHECKED_CAST")
+        val otherOauth = client["oauth_client"] as? List<Map<String, Any?>> ?: emptyList()
+        otherOauth.forEach { entry ->
+          if ((entry["client_type"] as? Number)?.toInt() == 1) {
+            @Suppress("UNCHECKED_CAST")
+            val aInfo = entry["android_info"] as? Map<String, Any?>
+            val hash = formatCertSha1(aInfo?.get("certificate_hash")?.toString().orEmpty())
+            if (hash.isNotEmpty()) {
+              otherSha1Pairs.add("$pkg=$hash")
+            }
+          }
+        }
+      }
+    }
+
+    val foundPackagesStr = allFoundPackages.distinct().joinToString(",")
+    if (matchingClient == null) {
+      return GoogleServicesOAuthInfo(
+        projectId = projectId,
+        otherPackageSha1s = otherSha1Pairs.distinct().joinToString(";"),
+        hasMatchingPackageClient = false,
+        foundPackages = foundPackagesStr
+      )
+    }
 
     @Suppress("UNCHECKED_CAST")
     val oauthClients = matchingClient["oauth_client"] as? List<Map<String, Any?>> ?: emptyList()
@@ -52,26 +96,32 @@ fun extractGoogleServicesOAuthInfo(googleServicesFile: File, targetPackage: Stri
         ?.get("client_id")?.toString()?.trim().orEmpty()
     }
 
-    val androidOAuth = oauthClients.firstOrNull { entry ->
-      if ((entry["client_type"] as? Number)?.toInt() != 1) return@firstOrNull false
+    val matchingAndroidEntries = oauthClients.filter { entry ->
+      if ((entry["client_type"] as? Number)?.toInt() != 1) return@filter false
       @Suppress("UNCHECKED_CAST")
       val aInfo = entry["android_info"] as? Map<String, Any?>
-      aInfo?.get("package_name")?.toString()?.trim() == targetPackage
-    }
-    val androidClientId = androidOAuth?.get("client_id")?.toString()?.trim().orEmpty()
-    @Suppress("UNCHECKED_CAST")
-    val rawCertHash = (androidOAuth?.get("android_info") as? Map<String, Any?>)
-      ?.get("certificate_hash")?.toString()?.trim().orEmpty()
-    val formattedSha1 = if (rawCertHash.length == 40) {
-      rawCertHash.uppercase().chunked(2).joinToString(":")
-    } else {
-      rawCertHash.uppercase()
+      val entryPkg = aInfo?.get("package_name")?.toString()?.trim().orEmpty()
+      entryPkg.isEmpty() || entryPkg == targetPackage
     }
 
+    val androidClientId = matchingAndroidEntries.firstOrNull()
+      ?.get("client_id")?.toString()?.trim().orEmpty()
+
+    val sha1List = matchingAndroidEntries.mapNotNull { entry ->
+      @Suppress("UNCHECKED_CAST")
+      val aInfo = entry["android_info"] as? Map<String, Any?>
+      formatCertSha1(aInfo?.get("certificate_hash")?.toString().orEmpty()).takeIf { it.isNotEmpty() }
+    }.distinct()
+
     GoogleServicesOAuthInfo(
+      projectId = projectId,
       webClientId = webClientId,
       androidClientId = androidClientId,
-      registeredSha1 = formattedSha1
+      registeredSha1 = sha1List.firstOrNull().orEmpty(),
+      registeredSha1s = sha1List.joinToString(","),
+      otherPackageSha1s = otherSha1Pairs.distinct().joinToString(";"),
+      hasMatchingPackageClient = true,
+      foundPackages = foundPackagesStr
     )
   }.getOrDefault(GoogleServicesOAuthInfo())
 }
@@ -80,6 +130,17 @@ val packageOAuthInfo = extractGoogleServicesOAuthInfo(
   googleServicesFile = file("google-services.json"),
   targetPackage = "com.aistudio.openjarvis.vkmqrx"
 )
+
+if (packageOAuthInfo.hasMatchingPackageClient) {
+  apply(plugin = "com.google.gms.google-services")
+  apply(plugin = "com.google.firebase.crashlytics")
+} else if (file("google-services.json").exists()) {
+  logger.warn(
+    "WARNING: app/google-services.json does not contain package 'com.aistudio.openjarvis.vkmqrx' " +
+      "(found: ${packageOAuthInfo.foundPackages.ifEmpty { "none" }}). " +
+      "Skipping google-services & crashlytics plugins so the build can succeed."
+  )
+}
 
 android {
   namespace = "com.example"
@@ -92,9 +153,14 @@ android {
     versionCode = 11
     versionName = "1.4.0"
 
+    buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${packageOAuthInfo.projectId}\"")
     buildConfigField("String", "GOOGLE_OAUTH_WEB_CLIENT_ID", "\"${packageOAuthInfo.webClientId}\"")
     buildConfigField("String", "GOOGLE_OAUTH_ANDROID_CLIENT_ID", "\"${packageOAuthInfo.androidClientId}\"")
     buildConfigField("String", "FIREBASE_REGISTERED_SHA1", "\"${packageOAuthInfo.registeredSha1}\"")
+    buildConfigField("String", "FIREBASE_REGISTERED_SHA1S", "\"${packageOAuthInfo.registeredSha1s}\"")
+    buildConfigField("String", "FIREBASE_OTHER_PACKAGE_SHA1S", "\"${packageOAuthInfo.otherPackageSha1s}\"")
+    buildConfigField("String", "FIREBASE_FOUND_PACKAGES_IN_JSON", "\"${packageOAuthInfo.foundPackages}\"")
+    buildConfigField("boolean", "FIREBASE_HAS_MATCHING_PACKAGE_CLIENT", "${packageOAuthInfo.hasMatchingPackageClient}")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -154,8 +220,6 @@ secrets {
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
-
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.

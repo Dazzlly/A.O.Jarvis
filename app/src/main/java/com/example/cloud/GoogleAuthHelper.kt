@@ -259,11 +259,15 @@ private fun isGenuineUserCancellation(error: GetCredentialCancellationException)
 internal fun formatSignInError(context: Context, error: Throwable): String {
     val rawMessage = error.message.orEmpty()
     val lower = rawMessage.lowercase()
-    val sha1 = FirebaseRuntimeConfig.getAppSigningSha1(context)
-    val shaHint = if (!sha1.isNullOrBlank()) {
-        "\nSHA-1 deste APK: $sha1 (cadastre este SHA-1 no Firebase Console > Configurações do projeto > App Android ${context.packageName})."
-    } else {
-        ""
+    val diagnostics = runCatching { FirebaseRuntimeConfig.inspectDiagnostics(context) }.getOrNull()
+    val sha1 = diagnostics?.apkSigningSha1 ?: FirebaseRuntimeConfig.getAppSigningSha1(context)
+    val wrongPkg = diagnostics?.sha1RegisteredUnderWrongPackage
+    val shaHint = when {
+        !sha1.isNullOrBlank() && !wrongPkg.isNullOrBlank() ->
+            "\nAtenção: o SHA-1 deste APK ($sha1) está cadastrado no app \"$wrongPkg\", mas este APK usa \"${context.packageName}\". Cadastre este SHA-1 no app \"${context.packageName}\" no Firebase Console e atualize o google-services.json."
+        !sha1.isNullOrBlank() ->
+            "\nSHA-1 deste APK: $sha1 (cadastre este SHA-1 no Firebase Console > Configurações do projeto > App Android ${context.packageName})."
+        else -> ""
     }
 
     return when {

@@ -65,10 +65,21 @@ enum class AppThemeMode(
 }
 
 const val DEFAULT_CUSTOM_ACCENT_COLOR: Long = 0xFF00C8FFL
+const val DEFAULT_GEMINI_MODEL: String = "gemini-3.8-flash"
+
+fun normalizeSupportedGeminiModel(rawModel: String?): String {
+    val cleaned = rawModel?.trim().orEmpty()
+    if (cleaned.isBlank()) return DEFAULT_GEMINI_MODEL
+    val lower = cleaned.lowercase()
+    val isDeprecated = lower == "gemini-pro" ||
+        lower.startsWith("gemini-1.") ||
+        lower.startsWith("gemini-2.")
+    return if (isDeprecated) DEFAULT_GEMINI_MODEL else cleaned
+}
 
 data class JarvisSettings(
     val routingMode: RoutingMode = RoutingMode.AUTO,
-    val geminiModel: String = "gemini-3.8-flash",
+    val geminiModel: String = DEFAULT_GEMINI_MODEL,
     val liveVoiceName: String = "CHARON",
     val ollamaBaseUrl: String = "http://192.168.1.100:11434",
     val ollamaModel: String = "llama3.2",
@@ -143,7 +154,7 @@ class SettingsDataStore(private val context: Context) {
 
         JarvisSettings(
             routingMode = routingMode,
-            geminiModel = prefs[Keys.GEMINI_MODEL] ?: "gemini-3.8-flash",
+            geminiModel = normalizeSupportedGeminiModel(prefs[Keys.GEMINI_MODEL]),
             liveVoiceName = prefs[Keys.LIVE_VOICE_NAME] ?: "CHARON",
             ollamaBaseUrl = prefs[Keys.OLLAMA_BASE_URL] ?: "http://192.168.1.100:11434",
             ollamaModel = prefs[Keys.OLLAMA_MODEL] ?: "llama3.2",

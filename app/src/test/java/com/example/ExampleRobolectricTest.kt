@@ -302,4 +302,86 @@ class ExampleRobolectricTest {
         assertTrue(manager.acknowledgeCommand(cmd.id))
         assertEquals(0, manager.getPendingOutbox("notebook-dev").size)
     }
+
+    @Test
+    fun `firebase runtime config detects sha1 registered under wrong package and supports multiple sha1s`() {
+        val multiClientJson = """
+            {
+              "project_info": {
+                "project_number": "393614584988",
+                "project_id": "gen-lang-client-0258481182"
+              },
+              "client": [
+                {
+                  "client_info": {
+                    "mobilesdk_app_id": "1:393614584988:android:846477ff1c311770011159",
+                    "android_client_info": { "package_name": "com.aistudio.openjarvis.vk" }
+                  },
+                  "oauth_client": [
+                    {
+                      "client_id": "393614584988-wrongpkgclient.apps.googleusercontent.com",
+                      "client_type": 1,
+                      "android_info": {
+                        "package_name": "com.aistudio.openjarvis.vk",
+                        "certificate_hash": "bf287d775666c0c28eb864098687e2b615744d80"
+                      }
+                    }
+                  ],
+                  "api_key": [{ "current_key": "dummy-api-key" }]
+                },
+                {
+                  "client_info": {
+                    "mobilesdk_app_id": "1:393614584988:android:5bd5c74eacf06168011159",
+                    "android_client_info": { "package_name": "com.aistudio.openjarvis.vkmqrx" }
+                  },
+                  "oauth_client": [
+                    {
+                      "client_id": "393614584988-android1.apps.googleusercontent.com",
+                      "client_type": 1,
+                      "android_info": {
+                        "package_name": "com.aistudio.openjarvis.vkmqrx",
+                        "certificate_hash": "4130769ff53434072d62a032c1250b087a803b2a"
+                      }
+                    },
+                    {
+                      "client_id": "393614584988-android2.apps.googleusercontent.com",
+                      "client_type": 1,
+                      "android_info": {
+                        "package_name": "com.aistudio.openjarvis.vkmqrx",
+                        "certificate_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                      }
+                    },
+                    {
+                      "client_id": "393614584988-webclient.apps.googleusercontent.com",
+                      "client_type": 3
+                    }
+                  ],
+                  "api_key": [{ "current_key": "dummy-api-key" }]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = FirebaseRuntimeConfig.parseGoogleServicesJson(
+            rawJson = multiClientJson,
+            packageName = "com.aistudio.openjarvis.vkmqrx"
+        ).getOrThrow()
+
+        assertEquals(2, parsed.registeredSha1s.size)
+        assertTrue(parsed.registeredSha1s.contains("41:30:76:9F:F5:34:34:07:2D:62:A0:32:C1:25:0B:08:7A:80:3B:2A"))
+        assertTrue(parsed.registeredSha1s.contains("AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA"))
+
+        val wrongPkg = FirebaseRuntimeConfig.findWrongPackageForSha1(
+            apkSha1 = "BF:28:7D:77:56:66:C0:C2:8E:B8:64:09:86:87:E2:B6:15:74:4D:80",
+            otherPackageSha1s = parsed.otherPackageSha1s
+        )
+        assertEquals("com.aistudio.openjarvis.vk", wrongPkg)
+
+        // Deprecated Gemini models must auto-migrate to gemini-3.8-flash
+        assertEquals("gemini-3.8-flash", com.example.data.normalizeSupportedGeminiModel("gemini-2.0-flash"))
+        assertEquals("gemini-3.8-flash", com.example.data.normalizeSupportedGeminiModel("gemini-2.5-flash"))
+        assertEquals("gemini-3.8-flash", com.example.data.normalizeSupportedGeminiModel("gemini-1.5-pro"))
+        assertEquals("gemini-3.8-flash", com.example.data.normalizeSupportedGeminiModel(""))
+        assertEquals("gemini-4-argon", com.example.data.normalizeSupportedGeminiModel("gemini-4-argon"))
+    }
 }
