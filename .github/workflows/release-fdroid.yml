@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Tag da versão para criar Release (ex: v1.4.0)'
+        description: 'Tag opcional da Release (vazio = usa v<versionName> do app/build.gradle.kts, ex: v1.4.2)'
         required: false
-        default: 'v1.4.0'
+        default: ''
       purge_old_apks:
         description: 'Limpar APKs antigos do histórico F-Droid e manter apenas esta versão'
         type: boolean
@@ -21,6 +21,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-fdroid-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release-and-fdroid:
@@ -42,6 +46,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
+          gradle-home-cache-cleanup: true
 
       - name: Restaurar cache de keystore de debug estável (fallback sem secrets)
         uses: actions/cache@v4
@@ -69,6 +74,7 @@ jobs:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           set -euo pipefail
+          trap 'rm -f my-upload-key.jks' EXIT
 
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
@@ -96,23 +102,64 @@ jobs:
           GRADLE_CI_FLAGS=(
             --no-daemon
             --no-configuration-cache
+            --no-build-cache
             --stacktrace
             "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
           )
 
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "Compilando APK de Release assinado..."
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/my-upload-key.jks"
-            export KEYSTORE_PATH="$RUNNER_TEMP/my-upload-key.jks"
-            gradle :app:assembleRelease "${GRADLE_CI_FLAGS[@]}"
-            APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-            echo "build_type=release" >> "$GITHUB_OUTPUT"
-          else
-            echo "Secrets de Release não configurados; compilando APK debug com chave estável..."
-            if [ ! -f debug.keystore ]; then
-              if [ -f debug.keystore.base64 ]; then
-                base64 -d debug.keystore.base64 > debug.keystore
-              elif [ -f .ci-debug-keystore/debug.keystore ]; then
+          # Localiza o APK gerado sem risco de SIGPIPE em set -o pipefail e consultando output-metadata.json
+          find_built_apk() {
+            local variant="$1"
+            local variant_dir="app/build/outputs/apk/${variant}"
+            local candidate=""
+
+            if [ -f "${variant_dir}/output-metadata.json" ]; then
+              local meta_file
+              meta_file=$(python3 - "${variant_dir}/output-metadata.json" <<'PYMETA' 2>/dev/null || true
+          import json, sys
+          with open(sys.argv[1], "r", encoding="utf-8") as f:
+              data = json.load(f)
+          for el in data.get("elements", []):
+              out = el.get("outputFile", "")
+              if out:
+                  print(out)
+                  break
+          PYMETA
+              )
+              if [ -n "$meta_file" ] && [ -f "${variant_dir}/${meta_file}" ]; then
+                printf '%s\n' "${variant_dir}/${meta_file}"
+                return 0
+              fi
+            fi
+
+            local search_dirs=()
+            [ -d "$variant_dir" ] && search_dirs+=("$variant_dir")
+            [ -d "app/build/outputs/apk" ] && search_dirs+=("app/build/outputs/apk")
+
+            local f
+            for dir in "${search_dirs[@]}"; do
+              while IFS= read -r f; do
+                if [[ "$f" != *-unsigned.apk ]]; then
+                  printf '%s\n' "$f"
+                  return 0
+                fi
+                [ -z "$candidate" ] && candidate="$f"
+              done < <(find "$dir" -type f -name "*.apk" 2>/dev/null | sort)
+            done
+
+            if [ -n "$candidate" ] && [ -f "$candidate" ]; then
+              printf '%s\n' "$candidate"
+              return 0
+            fi
+            return 1
+          }
+
+          prepare_debug_keystore() {
+            if [ ! -s debug.keystore ]; then
+              rm -f debug.keystore
+              if [ -s debug.keystore.base64 ]; then
+                tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
+              elif [ -s .ci-debug-keystore/debug.keystore ]; then
                 cp .ci-debug-keystore/debug.keystore debug.keystore
               else
                 mkdir -p .ci-debug-keystore
@@ -128,20 +175,99 @@ jobs:
                 cp .ci-debug-keystore/debug.keystore debug.keystore
               fi
             fi
-            gradle :app:assembleDebug "${GRADLE_CI_FLAGS[@]}"
-            APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-            echo "build_type=debug" >> "$GITHUB_OUTPUT"
+            if ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+              echo "::warning::debug.keystore inválido; recriando a partir de debug.keystore.base64 ou gerando novo..."
+              rm -f debug.keystore
+              if [ -s debug.keystore.base64 ]; then
+                tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
+              else
+                mkdir -p .ci-debug-keystore
+                keytool -genkeypair -v -noprompt \
+                  -keystore .ci-debug-keystore/debug.keystore \
+                  -storepass android \
+                  -alias androiddebugkey \
+                  -keypass android \
+                  -keyalg RSA \
+                  -keysize 2048 \
+                  -validity 10000 \
+                  -dname "CN=A.O.Jarvis Debug,O=A.O.Jarvis,C=BR"
+                cp .ci-debug-keystore/debug.keystore debug.keystore
+              fi
+            fi
+          }
+
+          APK_PATH=""
+          BUILD_TYPE=""
+          USE_RELEASE_BUILD=false
+
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Secrets de Release detectados; validando keystore..."
+            RELEASE_KS="$RUNNER_TEMP/my-upload-key.jks"
+            if printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$RELEASE_KS" && [ -s "$RELEASE_KS" ]; then
+              if keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" >/dev/null 2>&1; then
+                if ! keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
+                  DETECTED_ALIAS=$(keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" 2>/dev/null | awk -F',' '/PrivateKeyEntry/ {print $1; exit}' || true)
+                  if [ -n "$DETECTED_ALIAS" ]; then
+                    echo "Alias 'upload' não encontrado; renomeando temporariamente alias '${DETECTED_ALIAS}' -> 'upload' na cópia de build..."
+                    keytool -changealias \
+                      -keystore "$RELEASE_KS" \
+                      -storepass "$STORE_PASSWORD" \
+                      -alias "$DETECTED_ALIAS" \
+                      -destalias upload \
+                      -keypass "$KEY_PASSWORD" >/dev/null 2>&1 || true
+                  fi
+                fi
+                if keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
+                  export KEYSTORE_PATH="$RELEASE_KS"
+                  cp "$RELEASE_KS" my-upload-key.jks
+                  USE_RELEASE_BUILD=true
+                else
+                  echo "::warning::Keystore de Release não possui alias 'upload' acessível com KEY_PASSWORD/STORE_PASSWORD. Usando fallback para build debug estável."
+                fi
+              else
+                echo "::warning::Falha ao abrir keystore de Release com STORE_PASSWORD. Usando fallback para build debug estável."
+              fi
+            else
+              echo "::warning::KEYSTORE_BASE64 inválido ou vazio após decodificação Base64. Usando fallback para build debug estável."
+            fi
+          fi
+
+          if [ "$USE_RELEASE_BUILD" = "true" ]; then
+            echo "Compilando APK de Release assinado..."
+            gradle :app:assembleRelease :app:packageRelease "${GRADLE_CI_FLAGS[@]}"
+            APK_PATH=$(find_built_apk release || true)
+            if [ -n "$APK_PATH" ] && [ -f "$APK_PATH" ]; then
+              BUILD_TYPE="release"
+            else
+              echo "::warning::assembleRelease concluiu sem gerar APK em app/build/outputs/apk/release. Diagnóstico:"
+              find app/build/outputs -maxdepth 5 -ls 2>/dev/null || true
+              echo "::warning::Tentando fallback com assembleDebug + debug.keystore estável..."
+            fi
+          fi
+
+          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
+            echo "Compilando APK debug com chave estável..."
+            prepare_debug_keystore
+            gradle :app:assembleDebug :app:packageDebug "${GRADLE_CI_FLAGS[@]}"
+            APK_PATH=$(find_built_apk debug || true)
+            BUILD_TYPE="debug"
           fi
 
           if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
             echo "Erro: APK não encontrado após o build."
+            echo "--- Diagnóstico de app/build/outputs ---"
+            find app/build/outputs -maxdepth 5 -ls 2>/dev/null || ls -la app/build 2>/dev/null || true
             exit 1
           fi
 
+          echo "APK encontrado ($BUILD_TYPE): $APK_PATH"
+          ls -lh "$APK_PATH"
+          echo "build_type=$BUILD_TYPE" >> "$GITHUB_OUTPUT"
+
           VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
           VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/[^0-9]//g')
-          VERSION_NAME="${VERSION_NAME:-1.4.0}"
-          VERSION_CODE="${VERSION_CODE:-11}"
+          VERSION_NAME="${VERSION_NAME:-1.4.2}"
+          VERSION_CODE="${VERSION_CODE:-12}"
 
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG_NAME="${GITHUB_REF_NAME}"
