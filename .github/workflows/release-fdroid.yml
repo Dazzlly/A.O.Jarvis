@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Tag opcional da Release (vazio = usa v<versionName> do app/build.gradle.kts, ex: v1.4.2)'
+        description: 'Tag opcional da Release (vazio = usa v<versionName> do app/build.gradle.kts, ex: v1.4.3)'
         required: false
         default: ''
       purge_old_apks:
@@ -46,7 +46,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
-          gradle-home-cache-cleanup: true
 
       - name: Restaurar cache de keystore de debug estável (fallback sem secrets)
         uses: actions/cache@v4
@@ -264,10 +263,10 @@ jobs:
           ls -lh "$APK_PATH"
           echo "build_type=$BUILD_TYPE" >> "$GITHUB_OUTPUT"
 
-          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-          VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/[^0-9]//g')
-          VERSION_NAME="${VERSION_NAME:-1.4.2}"
-          VERSION_CODE="${VERSION_CODE:-12}"
+          VERSION_NAME=$(awk -F'"' '/versionName[[:space:]]*=/ {print $2; exit}' app/build.gradle.kts || true)
+          VERSION_CODE=$(awk '/versionCode[[:space:]]*=/ {gsub(/[^0-9]/, "", $0); print $0; exit}' app/build.gradle.kts || true)
+          VERSION_NAME="${VERSION_NAME:-1.4.3}"
+          VERSION_CODE="${VERSION_CODE:-13}"
 
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG_NAME="${GITHUB_REF_NAME}"
@@ -281,10 +280,60 @@ jobs:
           FINAL_APK="A.O.Jarvis-${CLEAN_TAG}.apk"
           cp "$APK_PATH" "$FINAL_APK"
 
-          # Extrai e exibe SHA-1 e SHA-256 reais da assinatura do APK para validação no Firebase Console
-          APK_CERTS=$(keytool -printcert -jarfile "$FINAL_APK" 2>/dev/null || true)
-          APK_SHA1=$(printf '%s\n' "$APK_CERTS" | grep -i "SHA1:" | head -n 1 | sed 's/.*SHA1:[[:space:]]*//' | tr -d '[:space:]')
-          APK_SHA256=$(printf '%s\n' "$APK_CERTS" | grep -i "SHA256:" | head -n 1 | sed 's/.*SHA256:[[:space:]]*//' | tr -d '[:space:]')
+          # Extrai SHA-1 e SHA-256 reais da assinatura APK v2/v3 via apksigner (keytool -jarfile falha em minSdk >= 24 sem assinatura v1)
+          APKSIGNER_BIN=$(command -v apksigner 2>/dev/null || true)
+          if [ -z "$APKSIGNER_BIN" ] && [ -d "$ANDROID_HOME/build-tools" ]; then
+            APKSIGNER_BIN=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name "apksigner" -type f 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+
+          CERT_PAIR=$(python3 - "$FINAL_APK" "${APKSIGNER_BIN:-}" "$BUILD_TYPE" "${KEYSTORE_PATH:-}" "${STORE_PASSWORD:-}" <<'PYCERT' 2>/dev/null || true
+          import os, re, subprocess, sys
+
+          apk_path, apksigner_bin, build_type, ks_path, ks_pass = sys.argv[1:6]
+
+          def fmt_hex(raw):
+              cleaned = re.sub(r"[^0-9a-fA-F]", "", raw).upper()
+              if len(cleaned) in (40, 64):
+                  return ":".join(cleaned[i:i+2] for i in range(0, len(cleaned), 2))
+              return cleaned
+
+          sha1, sha256 = "", ""
+          if apksigner_bin and os.path.isfile(apksigner_bin):
+              try:
+                  out = subprocess.check_output([apksigner_bin, "verify", "--print-certs", apk_path], text=True, stderr=subprocess.STDOUT)
+                  m1 = re.search(r"certificate SHA-1 digest:\s*([0-9a-fA-F:]+)", out, re.I)
+                  m256 = re.search(r"certificate SHA-256 digest:\s*([0-9a-fA-F:]+)", out, re.I)
+                  if m1:
+                      sha1 = fmt_hex(m1.group(1))
+                  if m256:
+                      sha256 = fmt_hex(m256.group(1))
+              except Exception:
+                  pass
+
+          if not sha1 or not sha256:
+              ks_cmd = None
+              if build_type == "release" and ks_path and os.path.isfile(ks_path) and ks_pass:
+                  ks_cmd = ["keytool", "-list", "-v", "-keystore", ks_path, "-storepass", ks_pass, "-alias", "upload"]
+              elif os.path.isfile("debug.keystore"):
+                  ks_cmd = ["keytool", "-list", "-v", "-keystore", "debug.keystore", "-storepass", "android", "-alias", "androiddebugkey"]
+              if ks_cmd:
+                  try:
+                      out = subprocess.check_output(ks_cmd, text=True, stderr=subprocess.STDOUT)
+                      m1 = re.search(r"SHA1:\s*([0-9a-fA-F:]+)", out, re.I)
+                      m256 = re.search(r"SHA256:\s*([0-9a-fA-F:]+)", out, re.I)
+                      if m1 and not sha1:
+                          sha1 = fmt_hex(m1.group(1))
+                      if m256 and not sha256:
+                          sha256 = fmt_hex(m256.group(1))
+                  except Exception:
+                      pass
+
+          print(f"{sha1}|{sha256}")
+          PYCERT
+          )
+          APK_SHA1="${CERT_PAIR%%|*}"
+          APK_SHA256="${CERT_PAIR#*|}"
+          [ "$APK_SHA256" = "$CERT_PAIR" ] && APK_SHA256=""
           echo "APK assinado: $FINAL_APK | SHA-1: ${APK_SHA1:-indisponível} | SHA-256: ${APK_SHA256:-indisponível}"
 
           echo "apk_file=$FINAL_APK" >> "$GITHUB_OUTPUT"
@@ -474,7 +523,7 @@ jobs:
           # 3) Gera uma única vez e grava no cache para manter o mesmo fingerprint SHA-256
           KEYSTORE_SOURCE="generated"
           if [ -n "$FDROID_KEYSTORE_BASE64" ] && [ -n "$FDROID_KEYSTORE_PASS" ]; then
-            echo "$FDROID_KEYSTORE_BASE64" | base64 -d > keystore.p12
+            printf '%s' "$FDROID_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > keystore.p12
             KS_PASS="$FDROID_KEYSTORE_PASS"
             KEY_PASS="${FDROID_KEY_PASS:-$FDROID_KEYSTORE_PASS}"
             KEY_ALIAS=$(keytool -list -keystore keystore.p12 -storepass "$KS_PASS" 2>/dev/null | awk -F',' '/PrivateKeyEntry/ {print $1; exit}' || true)
@@ -506,9 +555,9 @@ jobs:
           fi
           chmod 600 keystore.p12
 
-          # Extrai o SHA-256 fingerprint do certificado do repositório F-Droid
-          FINGERPRINT=$(keytool -list -v -keystore keystore.p12 -storepass "$KS_PASS" -alias "$KEY_ALIAS" \
-            | grep -i "SHA256:" | head -n 1 | sed 's/.*SHA256:[[:space:]]*//; s/://g' | tr '[:lower:]' '[:upper:]')
+          # Extrai o SHA-256 fingerprint do certificado do repositório F-Droid (sem SIGPIPE em set -o pipefail)
+          FINGERPRINT=$(keytool -list -v -keystore keystore.p12 -storepass "$KS_PASS" -alias "$KEY_ALIAS" 2>/dev/null \
+            | awk '/SHA256:/ {sub(/.*SHA256:[[:space:]]*/, ""); gsub(/:/, ""); print toupper($0); exit}')
 
           # Configuração limpa sem mirrors quebrados (evita 404 / Hash not matching)
           cat > config.yml <<EOF
