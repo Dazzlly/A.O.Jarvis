@@ -1,0 +1,3 @@
+- Fixed GitHub Actions post-build exit code 1 after Gradle BUILD SUCCESSFUL: replaced `keytool -printcert -jarfile` (which returns "Not a signed jar file" for v2/v3-only APKs on minSdk >= 24, causing `grep` to fail under `set -euo pipefail`) with `apksigner verify --print-certs` and keystore fallback via Python.
+- Removed deprecated `gradle-home-cache-cleanup` option and hardened F-Droid SHA-256 fingerprint parsing against SIGPIPE.
+- Bumped version to v1.4.3 (build 13).
