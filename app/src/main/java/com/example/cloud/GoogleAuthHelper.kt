@@ -58,6 +58,7 @@ fun getFirebaseAuthOrNull(context: Context): FirebaseAuth? {
 }
 
 fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
+    trySend(currentUser)
     val listener = FirebaseAuth.AuthStateListener { auth ->
         trySend(auth.currentUser)
     }
@@ -112,6 +113,7 @@ fun attemptAutoSignIn(
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                FirebaseRuntimeConfig.notifyAuthStateChanged()
                 withContext(Dispatchers.Main) { onAuthSuccess() }
             } else {
                 withContext(Dispatchers.Main) { onUnauthenticated() }
@@ -193,6 +195,7 @@ fun onGoogleSignInClicked(
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
                 auth.signInWithCredential(GoogleAuthProvider.getCredential(googleIdToken, null)).await()
+                FirebaseRuntimeConfig.notifyAuthStateChanged()
                 withContext(Dispatchers.Main) { onAuthSuccess() }
             } else {
                 withContext(Dispatchers.Main) {
@@ -315,6 +318,7 @@ fun signOutWithCredentialClear(
                 Log.w(AUTH_TAG, "Failed to clear credential state: ${e.message}")
             } finally {
                 runCatching { getFirebaseAuthOrNull(context)?.signOut() }
+                FirebaseRuntimeConfig.notifyAuthStateChanged()
                 withContext(Dispatchers.Main) { onSignOutComplete() }
             }
         }

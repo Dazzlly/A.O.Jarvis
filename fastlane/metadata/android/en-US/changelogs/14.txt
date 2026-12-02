@@ -1,0 +1,3 @@
+- Fixed Google Sign-In UI state not updating to connected mode (and hiding the Sign Out button) after successful authentication when google-services.json was imported at runtime or Firestore initialization failed.
+- Preserved the active navigation tab across sign-in/sign-out transitions for immediate visual feedback.
+- Added live Auth status and exact Firebase Console App Check Debug Token paste instructions to the diagnostics panel (v1.4.4, build 14).

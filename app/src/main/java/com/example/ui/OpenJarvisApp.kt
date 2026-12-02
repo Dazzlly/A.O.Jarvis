@@ -113,7 +113,9 @@ enum class JarvisTab(
 @Composable
 fun OpenJarvisApp(
     viewModel: OpenJarvisViewModel,
-    assistantLaunchSignal: Int = 0
+    assistantLaunchSignal: Int = 0,
+    currentTab: JarvisTab? = null,
+    onTabChange: ((JarvisTab) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -157,7 +159,12 @@ fun OpenJarvisApp(
     val selfEvolutionState by viewModel.selfEvolutionState.collectAsStateWithLifecycle()
     val hasGitHubToken by viewModel.hasGitHubToken.collectAsStateWithLifecycle()
 
-    var currentTab by rememberSaveable { mutableStateOf(JarvisTab.CONSOLE) }
+    var internalTab by rememberSaveable { mutableStateOf(JarvisTab.CONSOLE) }
+    val activeTab = currentTab ?: internalTab
+    val setActiveTab: (JarvisTab) -> Unit = { next ->
+        internalTab = next
+        onTabChange?.invoke(next)
+    }
     var showTtsSettingsScreen by rememberSaveable { mutableStateOf(false) }
     var showBatteryOptPromptDialog by rememberSaveable { mutableStateOf(false) }
     var batteryBannerDismissed by rememberSaveable { mutableStateOf(false) }
@@ -185,15 +192,15 @@ fun OpenJarvisApp(
     var pendingRequiresMic by remember { mutableStateOf(false) }
 
     // Report active tab to AppSelfController so Jarvis always knows where it is
-    LaunchedEffect(currentTab) {
-        viewModel.reportCurrentDestination(currentTab.destination)
+    LaunchedEffect(activeTab) {
+        viewModel.reportCurrentDestination(activeTab.destination)
     }
 
-    BackHandler(enabled = showTtsSettingsScreen || currentTab != JarvisTab.CONSOLE) {
+    BackHandler(enabled = showTtsSettingsScreen || activeTab != JarvisTab.CONSOLE) {
         if (showTtsSettingsScreen) {
             showTtsSettingsScreen = false
         } else {
-            currentTab = JarvisTab.CONSOLE
+            setActiveTab(JarvisTab.CONSOLE)
         }
     }
 
@@ -249,14 +256,15 @@ fun OpenJarvisApp(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            currentTab = JarvisTab.CONSOLE
+            setActiveTab(JarvisTab.CONSOLE)
             selectedConsoleMode = 0
             viewModel.analyzePickedImageUri(uri)
         }
     }
 
     val firebaseConfigRevision by FirebaseRuntimeConfig.configRevision.collectAsStateWithLifecycle()
-    val firebaseDiagnostics = remember(context, firebaseConfigRevision, isProbingGemini) {
+    val authStateRevision by FirebaseRuntimeConfig.authStateRevision.collectAsStateWithLifecycle()
+    val firebaseDiagnostics = remember(context, firebaseConfigRevision, authStateRevision, isProbingGemini, cloudSyncSummary.isAuthenticated) {
         FirebaseRuntimeConfig.inspectDiagnostics(context)
     }
     val isFirebaseAvailable = firebaseDiagnostics.isFirebaseInitialized
@@ -354,7 +362,7 @@ fun OpenJarvisApp(
     LaunchedEffect(
         isLifecycleResumed,
         hasMicPermission,
-        currentTab,
+        activeTab,
         selectedConsoleMode,
         showTtsSettingsScreen,
         settings.audioRecordWakeWordEnabled,
@@ -365,7 +373,7 @@ fun OpenJarvisApp(
         viewModel.syncForegroundWakeWordMonitoring(
             appInForeground = isLifecycleResumed && hasMicPermission,
             isNativeConsoleMode = !showTtsSettingsScreen &&
-                currentTab == JarvisTab.CONSOLE &&
+                activeTab == JarvisTab.CONSOLE &&
                 selectedConsoleMode == 0
         )
     }
@@ -456,7 +464,7 @@ fun OpenJarvisApp(
     // Automatically open Console and start voice listening when triggered via Default Assistant gesture / ACTION_ASSIST
     LaunchedEffect(assistantLaunchSignal) {
         if (assistantLaunchSignal > 0) {
-            currentTab = JarvisTab.CONSOLE
+            setActiveTab(JarvisTab.CONSOLE)
             selectedConsoleMode = 0
             requestPermissionsAndRun(requireMic = true, includeNotifications = false) {
                 if (!voiceState.isListening) {
@@ -491,13 +499,15 @@ fun OpenJarvisApp(
             when (command) {
                 is AppUiCommand.NavigateTo -> {
                     showTtsSettingsScreen = false
-                    currentTab = JarvisTab.entries.firstOrNull { it.destination == command.destination }
-                        ?: JarvisTab.CONSOLE
+                    setActiveTab(
+                        JarvisTab.entries.firstOrNull { it.destination == command.destination }
+                            ?: JarvisTab.CONSOLE
+                    )
                 }
 
                 is AppUiCommand.SetConsoleMode -> {
                     showTtsSettingsScreen = false
-                    currentTab = JarvisTab.CONSOLE
+                    setActiveTab(JarvisTab.CONSOLE)
                     selectedConsoleMode = if (command.geminiLive) 1 else 0
                 }
 
@@ -573,7 +583,7 @@ fun OpenJarvisApp(
 
                 is AppUiCommand.StartSelfEvolution -> {
                     showTtsSettingsScreen = false
-                    currentTab = JarvisTab.TOOLS
+                    setActiveTab(JarvisTab.TOOLS)
                     selectedToolsTab = 2
                     selfEvolutionDraft = command.request
                     if (command.request.isNotBlank() && settings.githubRepo.isNotBlank() && hasGitHubToken) {
@@ -616,12 +626,12 @@ fun OpenJarvisApp(
                                     tonalElevation = 4.dp
                                 ) {
                                     JarvisTab.entries.forEach { tab ->
-                                        val selected = currentTab == tab
+                                        val selected = activeTab == tab
                                         NavigationBarItem(
                                             selected = selected,
                                             onClick = {
                                                 showTtsSettingsScreen = false
-                                                currentTab = tab
+                                                setActiveTab(tab)
                                             },
                                             icon = {
                                                 Icon(
@@ -646,12 +656,12 @@ fun OpenJarvisApp(
                     if (useRail && !showTtsSettingsScreen) {
                         NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                             JarvisTab.entries.forEach { tab ->
-                                val selected = currentTab == tab
+                                val selected = activeTab == tab
                                 NavigationRailItem(
                                     selected = selected,
                                     onClick = {
                                         showTtsSettingsScreen = false
-                                        currentTab = tab
+                                        setActiveTab(tab)
                                     },
                                     icon = {
                                         Icon(
@@ -754,7 +764,7 @@ fun OpenJarvisApp(
                                     onRefreshVoices = { viewModel.refreshTtsVoices() },
                                     onOpenSystemTtsSettings = { viewModel.openSystemTtsSettings() }
                                 )
-                            } else when (currentTab) {
+                            } else when (activeTab) {
                                 JarvisTab.CONSOLE -> ConsoleScreen(
                                     sessions = sessions,
                                     activeSessionId = activeSessionId,
@@ -1005,7 +1015,7 @@ fun OpenJarvisApp(
                                     onRequestSetDefaultAssistant = { launchDefaultAssistantConfigFlow() },
                                     onOpenDefaultAssistantSettings = { viewModel.openDefaultAssistantSettings() },
                                     onTestDefaultAssistantTrigger = {
-                                        currentTab = JarvisTab.CONSOLE
+                                        setActiveTab(JarvisTab.CONSOLE)
                                         selectedConsoleMode = 0
                                         requestPermissionsAndRun(requireMic = true, includeNotifications = false) {
                                             if (!voiceState.isListening) {
@@ -1033,7 +1043,7 @@ fun OpenJarvisApp(
                                     onApproveSelfEvolution = { viewModel.approveSelfEvolutionProposal(it) },
                                     onResetSelfEvolution = { viewModel.resetSelfEvolution() },
                                     onOpenGitHubUrl = { viewModel.openGitHubRelease(it) },
-                                    onGoToEnginesRepoConfig = { currentTab = JarvisTab.ENGINES },
+                                    onGoToEnginesRepoConfig = { setActiveTab(JarvisTab.ENGINES) },
                                     onAddCommand = { trigger, type, payload ->
                                         viewModel.addVoiceCommand(trigger, type, payload)
                                     },
@@ -1046,7 +1056,7 @@ fun OpenJarvisApp(
                                     onDeleteOfflineCommand = { viewModel.deleteOfflineVoiceCommand(it) },
                                     onRunCommandNow = { phrase ->
                                         viewModel.sendPrompt(phrase, sourceTag = "TOOL_TEST")
-                                        currentTab = JarvisTab.CONSOLE
+                                        setActiveTab(JarvisTab.CONSOLE)
                                     },
                                     onAddMemory = { key, content, category ->
                                         viewModel.addMemory(key, content, category)
@@ -1061,7 +1071,7 @@ fun OpenJarvisApp(
                                     onClearVoiceLogs = { viewModel.clearVoiceCommandLogs() },
                                     onReplayVoiceCommand = { transcript ->
                                         viewModel.sendPrompt(transcript, sourceTag = "VOICE_STT")
-                                        currentTab = JarvisTab.CONSOLE
+                                        setActiveTab(JarvisTab.CONSOLE)
                                     },
                                     onSpeakLogResponse = { reply -> viewModel.speakText(reply) },
                                     onClearTraces = { viewModel.clearTraces() }

@@ -343,6 +343,23 @@ fun CloudAccountCard(
                         Text("Sair")
                     }
                 }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onImportGoogleServicesJson,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .testTag("import_google_services_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.UploadFile,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Atualizar google-services.json")
+                }
             }
 
             if (firebaseDiagnostics != null) {
@@ -389,8 +406,13 @@ private fun FirebaseDiagnosticsPanel(
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))
+            val authStatusText = if (diagnostics.isAuthSignedIn) {
+                "Conectado (${diagnostics.signedInEmail ?: "Google"})"
+            } else {
+                "Desconectado"
+            }
             Text(
-                text = "Projeto: ${diagnostics.projectId ?: "Não inicializado"} · OAuth Client: ${if (diagnostics.hasWebClientId) "OK" else "Ausente"} · App Check: ${diagnostics.appCheckMode} · Crashlytics: ${if (diagnostics.isCrashlyticsActive) "Ativo" else "Inativo"}",
+                text = "Projeto: ${diagnostics.projectId ?: "Não inicializado"} · Auth: $authStatusText · OAuth Client: ${if (diagnostics.hasWebClientId) "OK" else "Ausente"} · App Check: ${diagnostics.appCheckMode} · Crashlytics: ${if (diagnostics.isCrashlyticsActive) "Ativo" else "Inativo"}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -522,7 +544,7 @@ private fun FirebaseDiagnosticsPanel(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "App Check Debug Token (para APK Debug com App Check ativo):",
+                            text = "App Check Debug Token (cole em Firebase Console → App Check → Apps → ⋮ → Gerenciar tokens de depuração):",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )

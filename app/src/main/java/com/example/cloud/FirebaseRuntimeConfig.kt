@@ -9,8 +9,10 @@ import com.example.BuildConfig
 import com.example.ai.configureAppCheck
 import com.example.ai.isAppCheckConfigured
 import com.example.ai.resetAppCheckConfiguredState
+import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,7 +66,9 @@ data class FirebaseDiagnosticsSnapshot(
     val appCheckMode: String,
     val appCheckDebugToken: String?,
     val isCrashlyticsActive: Boolean,
-    val hasImportedRuntimeConfig: Boolean
+    val hasImportedRuntimeConfig: Boolean,
+    val isAuthSignedIn: Boolean = false,
+    val signedInEmail: String? = null
 )
 
 /**
@@ -78,12 +82,23 @@ object FirebaseRuntimeConfig {
     private val _configRevision = MutableStateFlow(0)
     val configRevision: StateFlow<Int> = _configRevision.asStateFlow()
 
+    private val _authStateRevision = MutableStateFlow(0)
+    val authStateRevision: StateFlow<Int> = _authStateRevision.asStateFlow()
+
+    fun notifyAuthStateChanged() {
+        _authStateRevision.value = _authStateRevision.value + 1
+    }
+
     @Synchronized
     fun initializeFromSavedConfigOnly(context: Context): Boolean {
         val appContext = context.applicationContext
         if (FirebaseApp.getApps(appContext).isNotEmpty()) return true
         val saved = readSavedConfig(appContext) ?: return false
-        return initializeFromConfig(appContext, saved)
+        val ok = initializeFromConfig(appContext, saved)
+        if (ok) {
+            _configRevision.value = _configRevision.value + 1
+        }
+        return ok
     }
 
     @Synchronized
@@ -106,6 +121,9 @@ object FirebaseRuntimeConfig {
 
         if (initialized && (!isAppCheckConfigured() || appCheckIntent != null)) {
             runCatching { configureAppCheck(appContext, appCheckIntent) }
+        }
+        if (!alreadyRunning && initialized) {
+            _configRevision.value = _configRevision.value + 1
         }
         return initialized
     }
@@ -270,6 +288,7 @@ object FirebaseRuntimeConfig {
             !hasImportedRuntimeConfig(appContext)
 
         val resolvedClient = OAuthClientIdLoader.resolveClientId(appContext)
+        val liveAuthUser = if (initialized) runCatching { Firebase.auth.currentUser }.getOrNull() else null
         return FirebaseDiagnosticsSnapshot(
             isFirebaseInitialized = initialized,
             projectId = getActiveProjectId(appContext),
@@ -287,7 +306,11 @@ object FirebaseRuntimeConfig {
             appCheckMode = if (BuildConfig.DEBUG) "Debug Provider" else "reCAPTCHA Enterprise",
             appCheckDebugToken = getAppCheckDebugToken(appContext),
             isCrashlyticsActive = initialized,
-            hasImportedRuntimeConfig = hasImportedRuntimeConfig(appContext)
+            hasImportedRuntimeConfig = hasImportedRuntimeConfig(appContext),
+            isAuthSignedIn = liveAuthUser != null,
+            signedInEmail = liveAuthUser?.email?.takeIf { it.isNotBlank() }
+                ?: liveAuthUser?.displayName?.takeIf { it.isNotBlank() }
+                ?: liveAuthUser?.uid
         )
     }
 

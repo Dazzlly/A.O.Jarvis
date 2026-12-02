@@ -10,11 +10,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -28,20 +33,22 @@ import com.example.assistant.EXTRA_TRIGGERED_AS_ASSISTANT
 import com.example.cloud.CrashlyticsLogger
 import com.example.cloud.FirebaseRuntimeConfig
 import com.example.cloud.JarvisCloudRepository
-import com.example.cloud.authStateFlow
 import com.example.cloud.getFirebaseAuthOrNull
 import com.example.data.AppThemeMode
 import com.example.data.JarvisSettings
+import com.example.ui.JarvisTab
 import com.example.ui.OpenJarvisApp
 import com.example.ui.OpenJarvisViewModel
 import com.example.ui.screens.AuthScreen
 import com.example.ui.theme.JarvisThemeBackdrop
 import com.example.ui.theme.OpenJarvisTheme
 import com.example.voice.JarvisRuntimeCoordinator
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 private const val MAIN_TAG = "MainActivity"
@@ -99,9 +106,27 @@ private fun AppAuthRoot(assistantLaunchSignal: Int) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val firebaseConfigRevision by FirebaseRuntimeConfig.configRevision.collectAsStateWithLifecycle()
-    val auth = remember(context, firebaseConfigRevision) { getFirebaseAuthOrNull(context) }
-    val authFlow = remember(auth) { auth?.authStateFlow() ?: flowOf(null) }
-    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = auth?.currentUser)
+    val authStateRevision by FirebaseRuntimeConfig.authStateRevision.collectAsStateWithLifecycle()
+    val auth = remember(context, firebaseConfigRevision, authStateRevision) {
+        getFirebaseAuthOrNull(context)
+    }
+
+    var liveUser by remember(auth) { mutableStateOf<FirebaseUser?>(auth?.currentUser) }
+    DisposableEffect(auth, authStateRevision) {
+        if (auth == null) {
+            liveUser = null
+            onDispose {}
+        } else {
+            liveUser = auth.currentUser
+            val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+                liveUser = firebaseAuth.currentUser
+            }
+            auth.addAuthStateListener(listener)
+            onDispose { auth.removeAuthStateListener(listener) }
+        }
+    }
+
+    var currentTab by rememberSaveable { mutableStateOf(JarvisTab.CONSOLE) }
 
     val settingsDataStore = remember(context) {
         JarvisRuntimeCoordinator.getInstance(context.applicationContext).settingsDataStore
@@ -110,42 +135,56 @@ private fun AppAuthRoot(assistantLaunchSignal: Int) {
         .collectAsStateWithLifecycle(initialValue = null)
     val previewSettings = loadedSettings ?: JarvisSettings(themeMode = AppThemeMode.TRON)
 
-    val user = currentUser
-    androidx.compose.runtime.LaunchedEffect(user?.uid) {
+    val user = liveUser
+    LaunchedEffect(user?.uid) {
         CrashlyticsLogger.setUserIdentifier(user?.uid)
     }
 
     when {
         user != null -> {
             val uid = user.uid
-            // Key composition & ViewModel by UID so sign-out or account switches cleanly dispose Firestore listeners
-            key(uid) {
+            val vmKey = "auth_${uid}_rev_${firebaseConfigRevision}"
+            // Key composition & ViewModel by UID + config revision so sign-out, account switches,
+            // or google-services.json updates cleanly dispose and recreate Firestore listeners.
+            key(vmKey) {
                 val viewModel: OpenJarvisViewModel = viewModel(
-                    key = uid,
+                    key = vmKey,
                     factory = viewModelFactory {
                         initializer {
                             val app = checkNotNull(this[APPLICATION_KEY]) {
                                 "APPLICATION_KEY missing from CreationExtras"
                             }
+                            var firestoreError: String? = null
                             val cloudRepo = runCatching {
-                                val databaseId = app.getString(R.string.firestore_database_id)
-                                val firestore = FirebaseFirestore.getInstance(databaseId)
-                                JarvisCloudRepository(firestore, auth!!)
+                                val databaseId = app.getString(R.string.firestore_database_id).trim()
+                                val firebaseApp = FirebaseApp.getInstance()
+                                val firestore = if (databaseId.isNotEmpty()) {
+                                    FirebaseFirestore.getInstance(firebaseApp, databaseId)
+                                } else {
+                                    FirebaseFirestore.getInstance(firebaseApp)
+                                }
+                                val activeAuth = auth ?: getFirebaseAuthOrNull(app)
+                                    ?: error("FirebaseAuth indisponível.")
+                                JarvisCloudRepository(firestore, activeAuth)
                             }.onFailure { err ->
-                                Log.w(MAIN_TAG, "Firestore unavailable, running with local persistence: ${err.message}")
+                                firestoreError = "Firestore indisponível: ${err.localizedMessage ?: err.javaClass.simpleName}"
+                                Log.w(MAIN_TAG, "Firestore unavailable, keeping Google Auth active with local persistence: ${err.message}")
                                 CrashlyticsLogger.recordNonFatal("MainActivity.Firestore", err)
                             }.getOrNull()
                             OpenJarvisViewModel(
                                 application = app,
-                                currentUserId = if (cloudRepo != null) uid else null,
-                                cloudRepository = cloudRepo
+                                currentUserId = uid,
+                                cloudRepository = cloudRepo,
+                                firestoreInitError = firestoreError
                             )
                         }
                     }
                 )
                 OpenJarvisApp(
                     viewModel = viewModel,
-                    assistantLaunchSignal = assistantLaunchSignal
+                    assistantLaunchSignal = assistantLaunchSignal,
+                    currentTab = currentTab,
+                    onTabChange = { currentTab = it }
                 )
             }
         }
@@ -171,7 +210,9 @@ private fun AppAuthRoot(assistantLaunchSignal: Int) {
                 )
                 OpenJarvisApp(
                     viewModel = viewModel,
-                    assistantLaunchSignal = assistantLaunchSignal
+                    assistantLaunchSignal = assistantLaunchSignal,
+                    currentTab = currentTab,
+                    onTabChange = { currentTab = it }
                 )
             }
         }
@@ -213,7 +254,9 @@ private fun AppAuthRoot(assistantLaunchSignal: Int) {
                 )
                 OpenJarvisApp(
                     viewModel = viewModel,
-                    assistantLaunchSignal = assistantLaunchSignal
+                    assistantLaunchSignal = assistantLaunchSignal,
+                    currentTab = currentTab,
+                    onTabChange = { currentTab = it }
                 )
             }
         }

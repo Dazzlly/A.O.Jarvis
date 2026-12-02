@@ -90,11 +90,15 @@ sealed interface StreamingUiState {
 class OpenJarvisViewModel(
     application: Application,
     private val currentUserId: String?,
-    private val cloudRepository: JarvisCloudRepository?
+    private val cloudRepository: JarvisCloudRepository?,
+    private val firestoreInitError: String? = null
 ) : AndroidViewModel(application) {
 
+    private val isUserAuthenticated: Boolean
+        get() = !currentUserId.isNullOrBlank()
+
     private val isCloudAuthenticated: Boolean
-        get() = !currentUserId.isNullOrBlank() && cloudRepository != null
+        get() = isUserAuthenticated && cloudRepository != null
 
     private val coordinator = JarvisRuntimeCoordinator.getInstance(application.applicationContext)
     private val database = coordinator.database
@@ -122,10 +126,10 @@ class OpenJarvisViewModel(
 
     private val _isCloudSyncing = MutableStateFlow(false)
     private val _cloudStatusMessage = MutableStateFlow(
-        if (isCloudAuthenticated) {
-            "Sincronização Firestore ativa em tempo real"
-        } else {
-            "Modo local ativo (sem conta conectada)"
+        when {
+            isCloudAuthenticated -> "Sincronização Firestore ativa em tempo real"
+            isUserAuthenticated -> "Conta Google conectada (Firestore indisponível nesta sessão)"
+            else -> "Modo local ativo (sem conta conectada)"
         }
     )
 
@@ -206,7 +210,7 @@ class OpenJarvisViewModel(
         _isCloudSyncing,
         _cloudStatusMessage
     ) { memState, cmdState, sessState, syncing, statusMsg ->
-        if (!isCloudAuthenticated) {
+        if (!isUserAuthenticated) {
             CloudSyncSummary(
                 isAuthenticated = false,
                 userId = "",
@@ -224,14 +228,15 @@ class OpenJarvisViewModel(
             val memCount = (memState as? CloudUiState.Success)?.data?.size ?: 0
             val cmdCount = (cmdState as? CloudUiState.Success)?.data?.size ?: 0
             val sessCount = (sessState as? CloudUiState.Success)?.data?.size ?: 0
-            val firstError = (memState as? CloudUiState.Error)?.message
+            val firstError = firestoreInitError
+                ?: (memState as? CloudUiState.Error)?.message
                 ?: (cmdState as? CloudUiState.Error)?.message
                 ?: (sessState as? CloudUiState.Error)?.message
             CloudSyncSummary(
                 isAuthenticated = true,
                 userId = currentUserId.orEmpty(),
-                displayName = user?.displayName.orEmpty().ifBlank { "Usuário A.O.Jarvis" },
-                email = user?.email.orEmpty(),
+                displayName = user?.displayName.orEmpty().ifBlank { "Conta Google Conectada" },
+                email = user?.email.orEmpty().ifBlank { "UID: ${currentUserId.orEmpty().take(10)}…" },
                 memoriesCount = memCount,
                 commandsCount = cmdCount,
                 sessionsCount = sessCount,
@@ -244,18 +249,20 @@ class OpenJarvisViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
         initialValue = CloudSyncSummary(
-            isAuthenticated = isCloudAuthenticated,
+            isAuthenticated = isUserAuthenticated,
             userId = currentUserId.orEmpty(),
-            displayName = if (isCloudAuthenticated) {
+            displayName = if (isUserAuthenticated) {
                 getFirebaseAuthOrNull(getApplication())?.currentUser?.displayName.orEmpty()
+                    .ifBlank { "Conta Google Conectada" }
             } else {
                 "Modo Local (Sem Conta)"
             },
-            email = if (isCloudAuthenticated) {
+            email = if (isUserAuthenticated) {
                 getFirebaseAuthOrNull(getApplication())?.currentUser?.email.orEmpty()
             } else {
                 "Sincronização em nuvem desativada"
-            }
+            },
+            errorMessage = firestoreInitError
         )
     )
 
