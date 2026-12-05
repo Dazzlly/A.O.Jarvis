@@ -29,30 +29,35 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.NavigateNext
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -97,6 +102,8 @@ import com.example.ui.screens.TtsSettingsScreen
 import com.example.ui.theme.JarvisThemeBackdrop
 import com.example.ui.theme.OpenJarvisTheme
 
+import kotlinx.coroutines.launch
+
 enum class JarvisTab(
     val destination: AppDestination,
     val labelRes: Int,
@@ -105,8 +112,8 @@ enum class JarvisTab(
     val testTag: String
 ) {
     CONSOLE(AppDestination.CONSOLE, R.string.nav_console, Icons.Filled.GraphicEq, Icons.Outlined.GraphicEq, "nav_console"),
-    ENGINES(AppDestination.ENGINES, R.string.nav_engines, Icons.Filled.Tune, Icons.Outlined.Tune, "nav_engines"),
-    TOOLS(AppDestination.TOOLS, R.string.nav_tools, Icons.Filled.Memory, Icons.Outlined.Memory, "nav_tools"),
+    TOOLS(AppDestination.TOOLS, R.string.nav_tools, Icons.Filled.Terminal, Icons.Outlined.Terminal, "nav_tools"),
+    ENGINES(AppDestination.ENGINES, R.string.nav_engines, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_engines"),
     TELEMETRY(AppDestination.TELEMETRY, R.string.nav_telemetry, Icons.Filled.Insights, Icons.Outlined.Insights, "nav_telemetry")
 }
 
@@ -114,6 +121,7 @@ enum class JarvisTab(
 fun OpenJarvisApp(
     viewModel: OpenJarvisViewModel,
     assistantLaunchSignal: Int = 0,
+    hudScreenShareSignal: Int = 0,
     currentTab: JarvisTab? = null,
     onTabChange: ((JarvisTab) -> Unit)? = null
 ) {
@@ -167,6 +175,7 @@ fun OpenJarvisApp(
     val plugins by viewModel.plugins.collectAsStateWithLifecycle()
     val lastPluginTestResult by viewModel.lastPluginTestResult.collectAsStateWithLifecycle()
     val codingState by viewModel.codingState.collectAsStateWithLifecycle()
+    val floatingHudState by viewModel.floatingHudState.collectAsStateWithLifecycle()
 
     val activeExternalProviderLabel = remember(externalProviders, activeExternalProviderId) {
         externalProviders.firstOrNull { it.id == activeExternalProviderId }?.name
@@ -187,9 +196,19 @@ fun OpenJarvisApp(
     var selectedToolsTab by rememberSaveable { mutableIntStateOf(2) } // 2 = Code Studio, 3 = Agentes & Skills, 0 = Comandos, 1 = Memórias
     var selfEvolutionDraft by rememberSaveable { mutableStateOf("") }
     var permissionRevision by remember { mutableIntStateOf(0) }
+    var overlayPermissionRevision by remember { mutableIntStateOf(0) }
+    var returnToHudAfterScreenShare by remember { mutableStateOf(false) }
     var autoPermissionsPrompted by rememberSaveable { mutableStateOf(false) }
     var autoUpdateChecked by rememberSaveable { mutableStateOf(false) }
     var updateBannerDismissed by rememberSaveable { mutableStateOf(false) }
+
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val openDrawer: () -> Unit = {
+        scope.launch { drawerState.open() }
+    }
+    val hasOverlayPermission = remember(overlayPermissionRevision, isLifecycleResumed) {
+        viewModel.canDrawOverlays()
+    }
 
     val permissionItems = remember(permissionRevision) {
         PermissionsManager.getPermissionSnapshot(context)
@@ -210,11 +229,11 @@ fun OpenJarvisApp(
         viewModel.reportCurrentDestination(activeTab.destination)
     }
 
-    BackHandler(enabled = showTtsSettingsScreen || activeTab != JarvisTab.CONSOLE) {
-        if (showTtsSettingsScreen) {
-            showTtsSettingsScreen = false
-        } else {
-            setActiveTab(JarvisTab.CONSOLE)
+    BackHandler(enabled = drawerState.isOpen || showTtsSettingsScreen || activeTab != JarvisTab.CONSOLE) {
+        when {
+            drawerState.isOpen -> scope.launch { drawerState.close() }
+            showTtsSettingsScreen -> showTtsSettingsScreen = false
+            else -> setActiveTab(JarvisTab.CONSOLE)
         }
     }
 
@@ -263,6 +282,25 @@ fun OpenJarvisApp(
             ).show()
         } else {
             Toast.makeText(context, "Compartilhamento de tela cancelado.", Toast.LENGTH_SHORT).show()
+        }
+        if (returnToHudAfterScreenShare) {
+            returnToHudAfterScreenShare = false
+            (context as? Activity)?.moveTaskToBack(true)
+            viewModel.expandFloatingHudNow()
+        }
+    }
+
+    val overlayPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        overlayPermissionRevision += 1
+        if (viewModel.canDrawOverlays()) {
+            viewModel.setFloatingHudEnabled(true)
+            Toast.makeText(
+                context,
+                "Botão flutuante A.O.Jarvis ativado!",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -355,6 +393,7 @@ fun OpenJarvisApp(
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     isLifecycleResumed = true
+                    overlayPermissionRevision += 1
                     viewModel.refreshDefaultAssistantStatus()
                     viewModel.refreshBatteryOptimizationStatus()
                     viewModel.refreshDeviceSettings()
@@ -475,6 +514,32 @@ fun OpenJarvisApp(
         }
     }
 
+    fun launchOverlayPermissionFlow() {
+        runCatching {
+            overlayPermissionLauncher.launch(viewModel.createOverlayPermissionIntent())
+        }.onFailure {
+            Toast.makeText(
+                context,
+                "Abra as Configurações do Android > Exibir sobre outros apps para liberar o botão flutuante.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    fun toggleFloatingHudFromUi(enable: Boolean) {
+        if (!enable) {
+            viewModel.setFloatingHudEnabled(false)
+            return
+        }
+        if (!viewModel.canDrawOverlays()) {
+            launchOverlayPermissionFlow()
+            return
+        }
+        requestPermissionsAndRun(requireMic = false, includeNotifications = true) {
+            viewModel.setFloatingHudEnabled(true)
+        }
+    }
+
     // Automatically open Console and start voice listening when triggered via Default Assistant gesture / ACTION_ASSIST
     LaunchedEffect(assistantLaunchSignal) {
         if (assistantLaunchSignal > 0) {
@@ -485,6 +550,21 @@ fun OpenJarvisApp(
                     viewModel.onMicButtonClicked()
                 }
             }
+        }
+    }
+
+    // Launch MediaProjection consent when triggered from the background Floating HUD and return to background seamlessly
+    LaunchedEffect(hudScreenShareSignal) {
+        if (hudScreenShareSignal > 0) {
+            returnToHudAfterScreenShare = true
+            launchScreenShareFlow()
+        }
+    }
+
+    // Restore Floating HUD service automatically if user previously enabled it and permission is granted
+    LaunchedEffect(settings.floatingHudEnabled, hasOverlayPermission) {
+        if (settings.floatingHudEnabled && hasOverlayPermission && !floatingHudState.isServiceRunning) {
+            viewModel.setFloatingHudEnabled(true)
         }
     }
 
@@ -617,65 +697,68 @@ fun OpenJarvisApp(
         customAccentArgb = settings.customAccentColor
     ) {
         JarvisThemeBackdrop(themeMode = settings.themeMode) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val useRail = maxWidth >= 600.dp
-
-                Scaffold(
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onBackground,
-                    contentWindowInsets = WindowInsets.safeDrawing,
-                    bottomBar = {
-                        if (!useRail && !showTtsSettingsScreen) {
-                            Column {
-                                HorizontalDivider(
-                                    thickness = 1.dp,
-                                    color = if (settings.themeMode == AppThemeMode.TRON || settings.themeMode == AppThemeMode.CUSTOM) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant
-                                    }
-                                )
-                                NavigationBar(
-                                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                                    tonalElevation = 4.dp
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                gesturesEnabled = !showTtsSettingsScreen,
+                drawerContent = {
+                    ModalDrawerSheet(
+                        drawerContainerColor = MaterialTheme.colorScheme.surface,
+                        drawerContentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.width(284.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 14.dp, vertical = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.size(38.dp)
                                 ) {
-                                    JarvisTab.entries.forEach { tab ->
-                                        val selected = activeTab == tab
-                                        NavigationBarItem(
-                                            selected = selected,
-                                            onClick = {
-                                                showTtsSettingsScreen = false
-                                                setActiveTab(tab)
-                                            },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                    contentDescription = stringResource(tab.labelRes)
-                                                )
-                                            },
-                                            label = { Text(stringResource(tab.labelRes)) },
-                                            modifier = Modifier.testTag(tab.testTag)
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Tag,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.app_name),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = viewModel.currentVersionLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
-                        }
-                    }
-                ) { innerPadding ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                ) {
-                    if (useRail && !showTtsSettingsScreen) {
-                        NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 6.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+
                             JarvisTab.entries.forEach { tab ->
-                                val selected = activeTab == tab
-                                NavigationRailItem(
+                                val selected = activeTab == tab && !showTtsSettingsScreen
+                                NavigationDrawerItem(
+                                    label = { Text(stringResource(tab.labelRes)) },
                                     selected = selected,
                                     onClick = {
                                         showTtsSettingsScreen = false
                                         setActiveTab(tab)
+                                        scope.launch { drawerState.close() }
                                     },
                                     icon = {
                                         Icon(
@@ -683,17 +766,75 @@ fun OpenJarvisApp(
                                             contentDescription = stringResource(tab.labelRes)
                                         )
                                     },
-                                    label = { Text(stringResource(tab.labelRes)) },
+                                    colors = NavigationDrawerItemDefaults.colors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary
+                                    ),
                                     modifier = Modifier.testTag(tab.testTag)
                                 )
                             }
+
+                            Spacer(modifier = Modifier.weight(1f))
+
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 6.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.TouchApp,
+                                        contentDescription = null,
+                                        tint = if (floatingHudState.isServiceRunning) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Botão Flutuante HUD",
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                        Text(
+                                            text = if (floatingHudState.isServiceRunning) "Ativo em 2º plano" else "Desativado",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = settings.floatingHudEnabled && floatingHudState.isServiceRunning,
+                                        onCheckedChange = { enable -> toggleFloatingHudFromUi(enable) },
+                                        modifier = Modifier.testTag("drawer_floating_hud_switch")
+                                    )
+                                }
+                            }
                         }
                     }
-
+                }
+            ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    Scaffold(
+                        containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onBackground,
+                        contentWindowInsets = WindowInsets.safeDrawing
+                    ) { innerPadding ->
                     Column(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize(),
+                            .fillMaxSize()
+                            .padding(innerPadding),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         // Interactive Jarvis Self-Guided Tour Banner
@@ -871,7 +1012,8 @@ fun OpenJarvisApp(
                                     onOpenExtensionsHub = {
                                         selectedToolsTab = 3
                                         setActiveTab(JarvisTab.TOOLS)
-                                    }
+                                    },
+                                    onOpenDrawer = openDrawer
                                 )
 
                                 JarvisTab.ENGINES -> EnginesScreen(
@@ -1062,7 +1204,15 @@ fun OpenJarvisApp(
                                     },
                                     onSelectExternalProvider = { viewModel.selectActiveExternalProvider(it) },
                                     onProbeExternalProvider = { viewModel.probeExternalProvider(it) },
-                                    onDeleteExternalProvider = { viewModel.deleteExternalProvider(it) }
+                                    onDeleteExternalProvider = { viewModel.deleteExternalProvider(it) },
+                                    hasOverlayPermission = hasOverlayPermission,
+                                    floatingHudState = floatingHudState,
+                                    onToggleFloatingHudEnabled = { enable -> toggleFloatingHudFromUi(enable) },
+                                    onRequestOverlayPermission = { launchOverlayPermissionFlow() },
+                                    onExpandFloatingHudNow = { viewModel.expandFloatingHudNow() },
+                                    onUpdateFloatingHudOpacity = { viewModel.updateFloatingHudOpacity(it) },
+                                    onUpdateFloatingHudQuickActions = { viewModel.updateFloatingHudQuickActions(it) },
+                                    onOpenDrawer = openDrawer
                                 )
 
                                 JarvisTab.TOOLS -> ToolsMemoryScreen(
@@ -1135,7 +1285,8 @@ fun OpenJarvisApp(
                                     onApplyCodingLocalPatches = { viewModel.applyCodingLocalPatches() },
                                     onUndoCodingLocalApply = { viewModel.undoCodingLocalApply() },
                                     onPublishCodingPatchesAsPr = { viewModel.publishCodingPatchesAsPr(it) },
-                                    onClearCodingSession = { viewModel.clearCodingSession() }
+                                    onClearCodingSession = { viewModel.clearCodingSession() },
+                                    onOpenDrawer = openDrawer
                                 )
 
                                 JarvisTab.TELEMETRY -> TelemetryScreen(
@@ -1148,26 +1299,27 @@ fun OpenJarvisApp(
                                         setActiveTab(JarvisTab.CONSOLE)
                                     },
                                     onSpeakLogResponse = { reply -> viewModel.speakText(reply) },
-                                    onClearTraces = { viewModel.clearTraces() }
+                                    onClearTraces = { viewModel.clearTraces() },
+                                    onOpenDrawer = openDrawer
                                 )
                             }
                         }
                     }
+                    }
+
+                    if (showBatteryOptPromptDialog && !batteryOptimizationStatus.isIgnoringOptimizations) {
+                        BatteryOptimizationPromptDialog(
+                            onAllow = {
+                                showBatteryOptPromptDialog = false
+                                launchBatteryOptimizationExemptionFlow()
+                            },
+                            onDismiss = {
+                                showBatteryOptPromptDialog = false
+                            }
+                        )
+                    }
                 }
             }
-
-            if (showBatteryOptPromptDialog && !batteryOptimizationStatus.isIgnoringOptimizations) {
-                BatteryOptimizationPromptDialog(
-                    onAllow = {
-                        showBatteryOptPromptDialog = false
-                        launchBatteryOptimizationExemptionFlow()
-                    },
-                    onDismiss = {
-                        showBatteryOptPromptDialog = false
-                    }
-                )
-            }
-        }
         }
     }
 }

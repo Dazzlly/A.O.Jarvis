@@ -1,0 +1,5 @@
+• Replaced bottom navigation bar with a clean side navigation drawer triggered by the top-left # button.
+• Renamed tabs to Configurações (Settings) and AutoCode for clearer organization.
+• Added a draggable AssistiveTouch-style Floating Button to summon A.O.Jarvis over any app while in the background.
+• Added a minimalist grouped floating HUD with mini chat bar, Microphone, Live mode, Screen Share/Context Vision, and a top row of 4–6 customizable device control buttons.
+• Added HUD transparency slider, live themed preview, and button reorder/swap/add/remove controls in Settings.

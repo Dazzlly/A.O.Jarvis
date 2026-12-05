@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -93,6 +94,8 @@ import com.example.engine.ExternalAiProviderConfig
 import com.example.engine.GeminiApiProbeResult
 import com.example.engine.NetworkEngineState
 import com.example.engine.OllamaHealthStatus
+import com.example.overlay.FloatingHudRuntimeState
+import com.example.overlay.HudQuickAction
 import com.example.ui.theme.LocalAppThemeMode
 import com.example.voice.LanServerState
 import com.example.voice.TtsStatus
@@ -223,6 +226,14 @@ fun EnginesScreen(
     onSelectExternalProvider: (String) -> Unit = {},
     onProbeExternalProvider: (String) -> Unit = {},
     onDeleteExternalProvider: (String) -> Unit = {},
+    hasOverlayPermission: Boolean = false,
+    floatingHudState: FloatingHudRuntimeState = FloatingHudRuntimeState(),
+    onToggleFloatingHudEnabled: (Boolean) -> Unit = {},
+    onRequestOverlayPermission: () -> Unit = {},
+    onExpandFloatingHudNow: () -> Unit = {},
+    onUpdateFloatingHudOpacity: (Float) -> Unit = {},
+    onUpdateFloatingHudQuickActions: (List<HudQuickAction>) -> Unit = {},
+    onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -254,21 +265,53 @@ fun EnginesScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Column {
-                Text(
-                    text = "Motores & Inteligência",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "Configure conta Firebase, Assistente Padrão, roteamento entre Ollama LAN, Gemini Cloud e comandos offline.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onOpenDrawer,
+                    modifier = Modifier.testTag("open_side_drawer_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tag,
+                        contentDescription = stringResource(R.string.cd_open_navigation_drawer),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Configurações",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Botão flutuante HUD, conta Firebase, motores de IA, voz, permissões e temas.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
-        // 0A. Firebase Account & Cloud Firestore Sync
+        // 0A. Floating Assistive Button & Minimalist HUD Configuration
+        item {
+            FloatingHudSettingsCard(
+                hudEnabled = settings.floatingHudEnabled,
+                hudOpacity = settings.floatingHudOpacity,
+                quickActionIds = settings.floatingHudQuickActionIds,
+                hasOverlayPermission = hasOverlayPermission,
+                hudState = floatingHudState,
+                deviceSnapshot = deviceSettingsSnapshot,
+                onToggleHudEnabled = onToggleFloatingHudEnabled,
+                onRequestOverlayPermission = onRequestOverlayPermission,
+                onOpenHudNow = onExpandFloatingHudNow,
+                onUpdateHudOpacity = onUpdateFloatingHudOpacity,
+                onUpdateQuickActions = onUpdateFloatingHudQuickActions
+            )
+        }
+
+        // 0B. Firebase Account & Cloud Firestore Sync
         item {
             CloudAccountCard(
                 cloudSyncSummary = cloudSyncSummary,
@@ -283,7 +326,7 @@ fun EnginesScreen(
             )
         }
 
-        // 0B. Android Default Digital Assistant Configuration
+        // 0C. Android Default Digital Assistant Configuration
         item {
             DefaultAssistantCard(
                 status = defaultAssistantStatus,

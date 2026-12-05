@@ -66,6 +66,9 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
     private val _lanServerState = MutableStateFlow(LanServerState())
     val lanServerState: StateFlow<LanServerState> = _lanServerState.asStateFlow()
 
+    private val _floatingHudState = MutableStateFlow(com.example.overlay.FloatingHudRuntimeState())
+    val floatingHudState: StateFlow<com.example.overlay.FloatingHudRuntimeState> = _floatingHudState.asStateFlow()
+
     val desktopBridgeSecurityManager: DesktopBridgeSecurityManager = DesktopBridgeSecurityManager()
 
     val database: JarvisDatabase = JarvisDatabase.getInstance(appContext)
@@ -261,6 +264,95 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
                 lastUpdatedAt = System.currentTimeMillis()
             )
         }
+    }
+
+    fun updateFloatingHudState(
+        transform: (com.example.overlay.FloatingHudRuntimeState) -> com.example.overlay.FloatingHudRuntimeState
+    ) {
+        _floatingHudState.update(transform)
+    }
+
+    fun startFloatingHudService(context: Context, expandImmediately: Boolean = false) {
+        val intent = Intent(context, com.example.overlay.JarvisFloatingHudService::class.java).apply {
+            action = if (expandImmediately) {
+                com.example.overlay.JarvisFloatingHudService.ACTION_EXPAND
+            } else {
+                com.example.overlay.JarvisFloatingHudService.ACTION_START
+            }
+        }
+        ContextCompat.startForegroundService(context, intent)
+    }
+
+    fun stopFloatingHudService(context: Context) {
+        val intent = Intent(context, com.example.overlay.JarvisFloatingHudService::class.java).apply {
+            action = com.example.overlay.JarvisFloatingHudService.ACTION_STOP
+        }
+        runCatching { context.startService(intent) }
+        _floatingHudState.update { it.copy(isServiceRunning = false, isExpanded = false) }
+    }
+
+    fun executeHudQuickAction(
+        context: Context,
+        action: com.example.overlay.HudQuickAction
+    ): com.example.core.IntegrationResult {
+        val snapshot = deviceSettingsController.readSnapshot()
+        val result = when (action) {
+            com.example.overlay.HudQuickAction.HOME -> {
+                val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                val ok = runCatching { context.startActivity(homeIntent); true }.getOrDefault(false)
+                com.example.core.IntegrationResult(
+                    success = ok,
+                    message = if (ok) "Tela Inicial" else "Não foi possível ir para a Tela Inicial.",
+                    toolName = "hud:home"
+                )
+            }
+            com.example.overlay.HudQuickAction.TORCH ->
+                deviceSettingsController.setTorchEnabled(!snapshot.isTorchOn)
+            com.example.overlay.HudQuickAction.WIFI ->
+                deviceSettingsController.toggleWifi(!snapshot.isWifiEnabled)
+            com.example.overlay.HudQuickAction.BLUETOOTH ->
+                deviceSettingsController.toggleBluetooth(!snapshot.isBluetoothEnabled)
+            com.example.overlay.HudQuickAction.VOLUME_UP ->
+                deviceSettingsController.adjustMediaVolume(2)
+            com.example.overlay.HudQuickAction.VOLUME_DOWN ->
+                deviceSettingsController.adjustMediaVolume(-2)
+            com.example.overlay.HudQuickAction.MUTE_TOGGLE -> {
+                val nextMode = if (snapshot.ringerModeLabel == "Normal") "vibrar" else "normal"
+                deviceSettingsController.setRingerMode(nextMode)
+            }
+            com.example.overlay.HudQuickAction.BRIGHTNESS_UP ->
+                deviceSettingsController.adjustBrightness(20)
+            com.example.overlay.HudQuickAction.BRIGHTNESS_DOWN ->
+                deviceSettingsController.adjustBrightness(-20)
+            com.example.overlay.HudQuickAction.AUTO_ROTATE ->
+                deviceSettingsController.setAutoRotate(!snapshot.isAutoRotate)
+            com.example.overlay.HudQuickAction.DND ->
+                deviceSettingsController.setDoNotDisturb(!snapshot.isDndEnabled)
+            com.example.overlay.HudQuickAction.POWER_SAVE ->
+                deviceSettingsController.applyPowerSavingActions(openBatteryPanelIfNeeded = true)
+            com.example.overlay.HudQuickAction.SETTINGS ->
+                deviceSettingsController.openSystemPanelOrSettings("settings")
+            com.example.overlay.HudQuickAction.OPEN_JARVIS -> {
+                val launch = Intent(context, com.example.MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+                val ok = runCatching { context.startActivity(launch); true }.getOrDefault(false)
+                com.example.core.IntegrationResult(
+                    success = ok,
+                    message = if (ok) "A.O.Jarvis aberto" else "Erro ao abrir o app.",
+                    toolName = "hud:open_app"
+                )
+            }
+        }
+        updateDeviceControlServiceState(
+            snapshot = deviceSettingsController.readSnapshot(),
+            lastActionMessage = result.message
+        )
+        updateFloatingHudState { it.copy(lastActionFeedback = result.message) }
+        return result
     }
 
     companion object {

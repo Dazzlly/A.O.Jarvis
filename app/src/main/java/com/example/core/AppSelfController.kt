@@ -14,23 +14,23 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class AppDestination(val key: String, val displayName: String, val summary: String) {
     CONSOLE(
         key = "CONSOLE",
-        displayName = "Console",
-        summary = "Chat com streaming, múltiplas sessões de conversa, microfone nativo (STT/TTS) e Gemini Live"
+        displayName = "Início",
+        summary = "Chat minimalista com streaming, sessões de conversa, microfone nativo (STT/TTS) e Gemini Live"
     ),
     ENGINES(
         key = "ENGINES",
-        displayName = "Motores",
-        summary = "Alternância entre Gemini Cloud, Ollama local no Wi-Fi, voz/TTS, serviço em background, gatilhos LAN e permissões"
+        displayName = "Configurações",
+        summary = "Botão flutuante HUD, temas, APIs externas, Gemini Cloud, Ollama local, voz/TTS, serviço em background e permissões"
     ),
     TOOLS(
         key = "TOOLS",
-        displayName = "Comandos",
-        summary = "Comandos de voz personalizados, webhooks LAN, integrações com aplicativos e memórias locais"
+        displayName = "AutoCode",
+        summary = "Code Studio autônomo, Agentes, Skills, Plugins, comandos offline e memórias locais"
     ),
     TELEMETRY(
         key = "TELEMETRY",
-        displayName = "Telemetria",
-        summary = "Histórico de execuções, latência por motor e velocidade de tokens por segundo"
+        displayName = "Histórico",
+        summary = "Histórico de comandos de voz, execuções, latência por motor e velocidade de tokens"
     )
 }
 
@@ -79,26 +79,26 @@ private val DEFAULT_TOUR_STEPS = listOf(
     GuidedTourStep(
         index = 0,
         destination = AppDestination.CONSOLE,
-        title = "1/4 · Console de Voz & Chat",
-        narration = "Estamos no Console. Aqui você conversa comigo por texto, microfone nativo ou Gemini Live, alterna sessões salvas no topo e ativa a escuta contínua em segundo plano."
+        title = "1/4 · Início & Chat",
+        narration = "Estamos no Início. Use o botão # no canto superior esquerdo para abrir o menu lateral, ou converse comigo por texto, voz e Gemini Live."
     ),
     GuidedTourStep(
         index = 1,
         destination = AppDestination.ENGINES,
-        title = "2/4 · Motores, Ollama & Permissões",
-        narration = "Na aba Motores você alterna entre Gemini na nuvem e seu servidor Ollama no Wi-Fi, testa a síntese de voz, configura gatilhos de rede local e concede todas as permissões de autonomia."
+        title = "2/4 · Configurações & HUD Flutuante",
+        narration = "Em Configurações você ativa o botão flutuante HUD com transparência ajustável e botões AssistiveTouch, configura APIs externas, Gemini, Ollama, temas e permissões."
     ),
     GuidedTourStep(
         index = 2,
         destination = AppDestination.TOOLS,
-        title = "3/4 · Comandos, Integrações & Memórias",
-        narration = "Em Comandos você cria atalhos de voz offline, webhooks na rede local, dispara integrações com WhatsApp, Maps, Spotify e Agenda, e gerencia minhas memórias persistentes."
+        title = "3/4 · AutoCode, Agentes & Skills",
+        narration = "No AutoCode você usa o Code Studio estilo ClaudeCode/Codex, cria Agentes, Skills e Plugins, atalhos offline e gerencia suas memórias persistentes."
     ),
     GuidedTourStep(
         index = 3,
         destination = AppDestination.TELEMETRY,
-        title = "4/4 · Telemetria de Execução",
-        narration = "Por fim, na aba Telemetria você acompanha a latência, o motor usado em cada resposta e os tokens por segundo. Tour concluído!"
+        title = "4/4 · Histórico & Telemetria",
+        narration = "Por fim, no Histórico você acompanha seus comandos de voz, latência por motor e velocidade de tokens. Tour concluído!"
     )
 )
 

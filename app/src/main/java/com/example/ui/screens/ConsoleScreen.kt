@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeOff
@@ -145,6 +146,7 @@ fun ConsoleScreen(
     onSelectExternalProvider: (String) -> Unit = {},
     onOpenCodingStudio: () -> Unit = {},
     onOpenExtensionsHub: () -> Unit = {},
+    onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var promptText by rememberSaveable { mutableStateOf("") }
@@ -185,7 +187,7 @@ fun ConsoleScreen(
     ) {
         Spacer(modifier = Modifier.height(6.dp))
 
-        // 1. Minimalist Top Bar (Clean identity + model/agent pill + 3 compact icons)
+        // 1. Minimalist Top Bar (Top-left # drawer trigger + model/agent pill + 3 compact icons)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -193,13 +195,29 @@ fun ConsoleScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Surface(
-                onClick = { showControlsSheet = true },
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.testTag("open_model_agent_pill")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f)
             ) {
+                IconButton(
+                    onClick = onOpenDrawer,
+                    modifier = Modifier.testTag("open_side_drawer_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tag,
+                        contentDescription = stringResource(R.string.cd_open_navigation_drawer),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Surface(
+                    onClick = { showControlsSheet = true },
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.testTag("open_model_agent_pill")
+                ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -233,6 +251,7 @@ fun ConsoleScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -631,7 +650,7 @@ private fun MinimalEmptyConsole(
             AssistChip(
                 onClick = onOpenCodingStudio,
                 leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text("Code Studio") },
+                label = { Text("AutoCode") },
                 modifier = Modifier.testTag("empty_open_code_studio_chip")
             )
             AssistChip(

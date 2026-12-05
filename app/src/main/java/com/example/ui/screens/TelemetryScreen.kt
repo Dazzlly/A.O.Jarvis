@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -73,6 +74,7 @@ fun TelemetryScreen(
     onReplayVoiceCommand: (String) -> Unit,
     onSpeakLogResponse: (String) -> Unit,
     onClearTraces: () -> Unit,
+    onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Histórico de Voz (Room), 1 = Traces
@@ -115,6 +117,16 @@ fun TelemetryScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                IconButton(
+                    onClick = onOpenDrawer,
+                    modifier = Modifier.testTag("open_side_drawer_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tag,
+                        contentDescription = stringResource(R.string.cd_open_navigation_drawer),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.telemetry_title),

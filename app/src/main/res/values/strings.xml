@@ -1,9 +1,10 @@
 <resources>
     <string name="app_name">A.O.Jarvis</string>
     <string name="nav_console">Início</string>
-    <string name="nav_engines">Motores</string>
-    <string name="nav_tools">Estúdio</string>
+    <string name="nav_engines">Configurações</string>
+    <string name="nav_tools">AutoCode</string>
     <string name="nav_telemetry">Histórico</string>
+    <string name="cd_open_navigation_drawer">Abrir menu lateral</string>
 
     <string name="mode_native_voice">Voz Nativa &amp; Chat</string>
     <string name="mode_gemini_live">Gemini Live</string>

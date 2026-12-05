@@ -110,7 +110,10 @@ data class JarvisSettings(
     val ttsVoiceName: String = "",
     val ttsSpeechRate: Float = 1.0f,
     val ttsPitch: Float = 1.0f,
-    val activeAgentId: String = "agent_default"
+    val activeAgentId: String = "agent_default",
+    val floatingHudEnabled: Boolean = false,
+    val floatingHudOpacity: Float = com.example.overlay.DEFAULT_HUD_OPACITY,
+    val floatingHudQuickActionIds: List<String> = com.example.overlay.HudQuickAction.DEFAULT_IDS
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -145,6 +148,9 @@ class SettingsDataStore(private val context: Context) {
         val TTS_SPEECH_RATE = floatPreferencesKey("tts_speech_rate")
         val TTS_PITCH = floatPreferencesKey("tts_pitch")
         val ACTIVE_AGENT_ID = stringPreferencesKey("active_agent_id")
+        val FLOATING_HUD_ENABLED = booleanPreferencesKey("floating_hud_enabled")
+        val FLOATING_HUD_OPACITY = floatPreferencesKey("floating_hud_opacity")
+        val FLOATING_HUD_QUICK_ACTIONS = stringPreferencesKey("floating_hud_quick_actions")
     }
 
     val settingsFlow: Flow<JarvisSettings> = context.jarvisDataStore.data.map { prefs ->
@@ -157,6 +163,9 @@ class SettingsDataStore(private val context: Context) {
         } else {
             if (legacyDark) AppThemeMode.TRON else AppThemeMode.DAYLIGHT
         }
+        val hudQuickActions = com.example.overlay.FloatingHudConfigHelper
+            .parseCsv(prefs[Keys.FLOATING_HUD_QUICK_ACTIONS])
+            .map { it.id }
 
         JarvisSettings(
             routingMode = routingMode,
@@ -188,7 +197,12 @@ class SettingsDataStore(private val context: Context) {
             ttsVoiceName = prefs[Keys.TTS_VOICE_NAME] ?: "",
             ttsSpeechRate = (prefs[Keys.TTS_SPEECH_RATE] ?: 1.0f).coerceIn(0.5f, 2.0f),
             ttsPitch = (prefs[Keys.TTS_PITCH] ?: 1.0f).coerceIn(0.5f, 2.0f),
-            activeAgentId = prefs[Keys.ACTIVE_AGENT_ID] ?: "agent_default"
+            activeAgentId = prefs[Keys.ACTIVE_AGENT_ID] ?: "agent_default",
+            floatingHudEnabled = prefs[Keys.FLOATING_HUD_ENABLED] ?: false,
+            floatingHudOpacity = com.example.overlay.FloatingHudConfigHelper.clampOpacity(
+                prefs[Keys.FLOATING_HUD_OPACITY] ?: com.example.overlay.DEFAULT_HUD_OPACITY
+            ),
+            floatingHudQuickActionIds = hudQuickActions
         )
     }
 
@@ -340,6 +354,24 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateActiveAgentId(agentId: String) {
         context.jarvisDataStore.edit {
             it[Keys.ACTIVE_AGENT_ID] = agentId.ifBlank { "agent_default" }
+        }
+    }
+
+    suspend fun updateFloatingHudEnabled(enabled: Boolean) {
+        context.jarvisDataStore.edit {
+            it[Keys.FLOATING_HUD_ENABLED] = enabled
+        }
+    }
+
+    suspend fun updateFloatingHudOpacity(opacity: Float) {
+        context.jarvisDataStore.edit {
+            it[Keys.FLOATING_HUD_OPACITY] = com.example.overlay.FloatingHudConfigHelper.clampOpacity(opacity)
+        }
+    }
+
+    suspend fun updateFloatingHudQuickActions(actions: List<com.example.overlay.HudQuickAction>) {
+        context.jarvisDataStore.edit {
+            it[Keys.FLOATING_HUD_QUICK_ACTIONS] = com.example.overlay.FloatingHudConfigHelper.toCsv(actions)
         }
     }
 

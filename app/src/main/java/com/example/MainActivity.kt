@@ -58,6 +58,9 @@ class MainActivity : ComponentActivity() {
     private val _assistantLaunchSignal = MutableStateFlow(0)
     private val assistantLaunchSignal = _assistantLaunchSignal.asStateFlow()
 
+    private val _hudScreenShareSignal = MutableStateFlow(0)
+    private val hudScreenShareSignal = _hudScreenShareSignal.asStateFlow()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -77,7 +80,11 @@ class MainActivity : ComponentActivity() {
         // STEP 4: Render auth-gated (with optional local Skip Step & safe fallback) Compose UI
         setContent {
             val assistSignal by assistantLaunchSignal.collectAsState()
-            AppAuthRoot(assistantLaunchSignal = assistSignal)
+            val hudScreenSignal by hudScreenShareSignal.collectAsState()
+            AppAuthRoot(
+                assistantLaunchSignal = assistSignal,
+                hudScreenShareSignal = hudScreenSignal
+            )
         }
     }
 
@@ -89,6 +96,19 @@ class MainActivity : ComponentActivity() {
 
     private fun handleAssistantLaunchIntent(launchIntent: Intent?) {
         val action = launchIntent?.action
+        if (action == com.example.overlay.JarvisFloatingHudService.ACTION_REQUEST_SCREEN_SHARE_FROM_HUD ||
+            launchIntent?.getBooleanExtra(
+                com.example.overlay.JarvisFloatingHudService.EXTRA_REQUEST_SCREEN_SHARE_FROM_HUD,
+                false
+            ) == true
+        ) {
+            _hudScreenShareSignal.value = _hudScreenShareSignal.value + 1
+            launchIntent?.removeExtra(
+                com.example.overlay.JarvisFloatingHudService.EXTRA_REQUEST_SCREEN_SHARE_FROM_HUD
+            )
+            return
+        }
+
         val triggeredByAssistant = launchIntent?.getBooleanExtra(EXTRA_TRIGGERED_AS_ASSISTANT, false) == true ||
             action == Intent.ACTION_ASSIST ||
             action == Intent.ACTION_VOICE_COMMAND ||
@@ -102,7 +122,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AppAuthRoot(assistantLaunchSignal: Int) {
+private fun AppAuthRoot(
+    assistantLaunchSignal: Int,
+    hudScreenShareSignal: Int
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val firebaseConfigRevision by FirebaseRuntimeConfig.configRevision.collectAsStateWithLifecycle()
@@ -183,6 +206,7 @@ private fun AppAuthRoot(assistantLaunchSignal: Int) {
                 OpenJarvisApp(
                     viewModel = viewModel,
                     assistantLaunchSignal = assistantLaunchSignal,
+                    hudScreenShareSignal = hudScreenShareSignal,
                     currentTab = currentTab,
                     onTabChange = { currentTab = it }
                 )
@@ -211,6 +235,7 @@ private fun AppAuthRoot(assistantLaunchSignal: Int) {
                 OpenJarvisApp(
                     viewModel = viewModel,
                     assistantLaunchSignal = assistantLaunchSignal,
+                    hudScreenShareSignal = hudScreenShareSignal,
                     currentTab = currentTab,
                     onTabChange = { currentTab = it }
                 )
@@ -255,6 +280,7 @@ private fun AppAuthRoot(assistantLaunchSignal: Int) {
                 OpenJarvisApp(
                     viewModel = viewModel,
                     assistantLaunchSignal = assistantLaunchSignal,
+                    hudScreenShareSignal = hudScreenShareSignal,
                     currentTab = currentTab,
                     onTabChange = { currentTab = it }
                 )

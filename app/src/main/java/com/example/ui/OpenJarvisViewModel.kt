@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -65,6 +66,8 @@ import com.example.extensions.JarvisPlugin
 import com.example.extensions.JarvisSkill
 import com.example.extensions.PluginExecutionResult
 import com.example.extensions.PluginHttpMethod
+import com.example.overlay.FloatingHudRuntimeState
+import com.example.overlay.HudQuickAction
 import com.example.state.AssistantPhase
 import com.example.state.AssistantState
 import com.example.state.CommandSource
@@ -307,6 +310,8 @@ class OpenJarvisViewModel(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = JarvisSettings()
     )
+
+    val floatingHudState: StateFlow<FloatingHudRuntimeState> = coordinator.floatingHudState
 
     val sessions: StateFlow<List<ConversationSessionEntity>> = conversationStateManager.sessions.stateIn(
         scope = viewModelScope,
@@ -1789,6 +1794,46 @@ class OpenJarvisViewModel(
         viewModelScope.launch {
             codingAgentEngine.publishPendingPatchesAsGitHubPr(settings.value.githubRepo, prTitle)
         }
+    }
+
+    // Floating Assistive Button & Minimalist Overlay HUD
+    fun canDrawOverlays(): Boolean = Settings.canDrawOverlays(getApplication())
+
+    fun createOverlayPermissionIntent(): Intent {
+        val pkg = getApplication<Application>().packageName
+        return Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:$pkg")
+        )
+    }
+
+    fun setFloatingHudEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsDataStore.updateFloatingHudEnabled(enabled)
+            val app = getApplication<Application>()
+            if (enabled) {
+                if (Settings.canDrawOverlays(app)) {
+                    coordinator.startFloatingHudService(app, expandImmediately = false)
+                }
+            } else {
+                coordinator.stopFloatingHudService(app)
+            }
+        }
+    }
+
+    fun expandFloatingHudNow() {
+        val app = getApplication<Application>()
+        if (Settings.canDrawOverlays(app)) {
+            coordinator.startFloatingHudService(app, expandImmediately = true)
+        }
+    }
+
+    fun updateFloatingHudOpacity(opacity: Float) = viewModelScope.launch {
+        settingsDataStore.updateFloatingHudOpacity(opacity)
+    }
+
+    fun updateFloatingHudQuickActions(actions: List<HudQuickAction>) = viewModelScope.launch {
+        settingsDataStore.updateFloatingHudQuickActions(actions)
     }
 
     override fun onCleared() {

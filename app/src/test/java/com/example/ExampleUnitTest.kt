@@ -12,6 +12,10 @@ import com.example.extensions.ExtensionsRepository
 import com.example.extensions.JarvisAgent
 import com.example.extensions.JarvisPlugin
 import com.example.extensions.JarvisSkill
+import com.example.overlay.FloatingHudConfigHelper
+import com.example.overlay.HUD_MAX_QUICK_ACTIONS
+import com.example.overlay.HUD_MIN_QUICK_ACTIONS
+import com.example.overlay.HudQuickAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -156,5 +160,46 @@ class ExampleUnitTest {
         assertEquals(1, diff.removedLines)
         assertTrue(diff.diffText.contains("-    println(\"Oi\")"))
         assertTrue(diff.diffText.contains("+    println(\"Olá Jarvis Code!\")"))
+    }
+
+    @Test
+    fun managesFloatingHudQuickActionsAndTransparency() {
+        // Normalization enforces 4..6 unique valid actions
+        val tooFew = FloatingHudConfigHelper.normalizeQuickActions(listOf("HOME", "TORCH"))
+        assertEquals(HUD_MIN_QUICK_ACTIONS, tooFew.size)
+        assertEquals(HudQuickAction.HOME, tooFew[0])
+        assertEquals(HudQuickAction.TORCH, tooFew[1])
+
+        val tooMany = FloatingHudConfigHelper.normalizeQuickActions(HudQuickAction.entries.map { it.id })
+        assertEquals(HUD_MAX_QUICK_ACTIONS, tooMany.size)
+
+        // Add up to 6 and block 7th
+        val added = FloatingHudConfigHelper.addAction(HudQuickAction.DEFAULT_ACTIONS, HudQuickAction.DND)
+        assertEquals(6, added.size)
+        assertEquals(HudQuickAction.DND, added.last())
+        val stillSix = FloatingHudConfigHelper.addAction(added, HudQuickAction.SETTINGS)
+        assertEquals(6, stillSix.size)
+
+        // Move and swap preserve uniqueness and order
+        val movedLeft = FloatingHudConfigHelper.moveAction(added, 1, -1)
+        assertEquals(HudQuickAction.TORCH, movedLeft[0])
+        assertEquals(HudQuickAction.HOME, movedLeft[1])
+
+        val swapped = FloatingHudConfigHelper.replaceAction(movedLeft, 0, HudQuickAction.BLUETOOTH)
+        assertEquals(HudQuickAction.BLUETOOTH, swapped[0])
+        assertEquals(6, swapped.distinct().size)
+
+        // Remove down to 4, then refuse going below 4
+        val five = FloatingHudConfigHelper.removeAction(swapped, HudQuickAction.DND)
+        val four = FloatingHudConfigHelper.removeAction(five, HudQuickAction.BLUETOOTH)
+        assertEquals(4, four.size)
+        val stillFour = FloatingHudConfigHelper.removeAction(four, four.first())
+        assertEquals(4, stillFour.size)
+
+        // Transparency & opacity clamp properly
+        val opacity = FloatingHudConfigHelper.opacityFromTransparencyPercent(30)
+        assertEquals(0.70f, opacity, 0.001f)
+        assertEquals(30, FloatingHudConfigHelper.transparencyPercent(opacity))
+        assertEquals(0.35f, FloatingHudConfigHelper.clampOpacity(0.10f), 0.001f)
     }
 }

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Terminal
 import com.example.R
 import com.example.coding.CodingEngineChoice
@@ -133,6 +134,7 @@ fun ToolsMemoryScreen(
     onUndoCodingLocalApply: () -> Unit = {},
     onPublishCodingPatchesAsPr: (String) -> Unit = {},
     onClearCodingSession: () -> Unit = {},
+    onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showAddCommandDialog by remember { mutableStateOf(false) }
@@ -152,14 +154,24 @@ fun ToolsMemoryScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            IconButton(
+                onClick = onOpenDrawer,
+                modifier = Modifier.testTag("open_side_drawer_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tag,
+                    contentDescription = stringResource(R.string.cd_open_navigation_drawer),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Estúdio Jarvis",
+                    text = "AutoCode",
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Agentes, Skills, Plugins, Modo Code e memória local.",
+                    text = "Modo Code autônomo, Agentes, Skills, Plugins e memória local.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
