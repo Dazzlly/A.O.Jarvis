@@ -402,6 +402,24 @@ class ExampleUnitTest {
             com.example.engine.OllamaInferenceEngine.stripInternalTagsForPreview(rawPartial)
         )
     }
+
+    @Test
+    fun aboutDestinationAndOfficialProjectLinksAreConfiguredProperly() {
+        assertEquals(com.example.core.AppDestination.ABOUT, com.example.core.AppDestination.entries.last())
+        assertEquals("Sobre o App", com.example.core.AppDestination.ABOUT.displayName)
+        assertEquals(
+            "https://github.com/Dazzlly/A.O.Jarvis",
+            com.example.ui.screens.AboutProjectLinks.GITHUB_REPO_URL
+        )
+        assertEquals(
+            "https://dazzlly.github.io/A.O.Jarvis/",
+            com.example.ui.screens.AboutProjectLinks.GITHUB_PAGES_URL
+        )
+        assertTrue(com.example.ui.screens.AboutProjectLinks.GITHUB_PAGES_MANUAL_URL.endsWith("#manual"))
+        assertTrue(com.example.ui.screens.AboutProjectLinks.GITHUB_PAGES_DEV_URL.endsWith("#desenvolvedores"))
+        assertTrue(com.example.ui.screens.AboutProjectLinks.GITHUB_PAGES_OBJECTIVE_URL.endsWith("#objetivo"))
+    }
 }
+
 
 

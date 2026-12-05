@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Tag opcional da Release (vazio = usa v<versionName> do app/build.gradle.kts, ex: v1.8.0)'
+        description: 'Tag opcional da Release (vazio = usa v<versionName> do app/build.gradle.kts, ex: v1.9.0)'
         required: false
         default: ''
       purge_old_apks:
@@ -668,11 +668,28 @@ jobs:
           rm -f keystore.p12 config.yml repo-icon.png
           touch "$GITHUB_WORKSPACE/fdroid-site/.nojekyll"
 
-          # Página inicial para abrir direto no F-Droid com o fingerprint correto
+          # Copia o portal oficial do GitHub Pages (docs/) para a raiz do gh-pages sem sobrescrever fdroid/repo
+          if [ -d "$GITHUB_WORKSPACE/docs" ]; then
+            cp -R "$GITHUB_WORKSPACE/docs/." "$GITHUB_WORKSPACE/fdroid-site/"
+          fi
+
+          # Página auxiliar F-Droid + metadados JSON consumidos pelo portal oficial
           FDROID_RAW_LINK="fdroidrepos://raw.githubusercontent.com/${GITHUB_REPOSITORY}/gh-pages/fdroid/repo?fingerprint=${FINGERPRINT}"
           FDROID_PAGES_LINK="fdroidrepos://${REPO_OWNER_LOWER}.github.io/${REPO_NAME}/fdroid/repo?fingerprint=${FINGERPRINT}"
 
-          cat > "$GITHUB_WORKSPACE/fdroid-site/index.html" <<EOF
+          cat > "$GITHUB_WORKSPACE/fdroid-site/fdroid-meta.json" <<EOF
+          {
+            "versionName": "${APP_VERSION_NAME}",
+            "versionCode": ${APP_VERSION_CODE},
+            "rawRepoUrl": "${RAW_REPO_URL}",
+            "pagesRepoUrl": "${PAGES_REPO_URL}",
+            "fdroidRawLink": "${FDROID_RAW_LINK}",
+            "fdroidPagesLink": "${FDROID_PAGES_LINK}",
+            "fingerprint": "${FINGERPRINT}"
+          }
+          EOF
+
+          cat > "$GITHUB_WORKSPACE/fdroid-site/fdroid.html" <<EOF
           <!DOCTYPE html>
           <html lang="pt-BR">
           <head>
@@ -680,12 +697,13 @@ jobs:
             <meta name="viewport" content="width=device-width, initial-scale=1" />
             <title>A.O.Jarvis — Repositório F-Droid</title>
             <style>
-              body { font-family: system-ui, sans-serif; background: #0B1117; color: #E6EDF3; padding: 32px; max-width: 720px; margin: auto; }
-              a.btn { display: inline-block; background: #00E5FF; color: #052026; font-weight: 700; padding: 12px 20px; border-radius: 10px; text-decoration: none; margin: 8px 8px 0 0; }
-              code { display: block; background: #161F29; padding: 10px 12px; border-radius: 8px; word-break: break-all; margin: 8px 0; }
+              body { font-family: system-ui, sans-serif; background: #02050B; color: #ECFCFF; padding: 32px; max-width: 720px; margin: auto; }
+              a.btn { display: inline-block; background: #00F0FF; color: #001C24; font-weight: 700; padding: 12px 20px; border-radius: 10px; text-decoration: none; margin: 8px 8px 0 0; }
+              code { display: block; background: #060E1A; border: 1px solid #0B3F52; color: #8BF9FF; padding: 10px 12px; border-radius: 8px; word-break: break-all; margin: 8px 0; }
             </style>
           </head>
           <body>
+            <p><a href="./index.html" style="color:#00F0FF;">← Voltar para a Documentação Oficial do A.O.Jarvis</a></p>
             <h1>A.O.Jarvis — Repositório F-Droid</h1>
             <p>Versão atual publicada: <strong>v${APP_VERSION_NAME} (build ${APP_VERSION_CODE})</strong></p>
             <h3>URL Recomendada — GitHub Raw (sempre atualizada)</h3>

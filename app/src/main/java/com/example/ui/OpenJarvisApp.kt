@@ -27,16 +27,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Settings
@@ -101,6 +105,7 @@ import com.example.core.AppUpdateState
 import com.example.core.GuidedTourStep
 import com.example.core.PermissionsManager
 import com.example.data.AppThemeMode
+import com.example.ui.screens.AboutAppScreen
 import com.example.ui.screens.AutomationsScreen
 import com.example.ui.screens.BatteryOptimizationPromptDialog
 import com.example.ui.screens.BatteryOptimizationWarningBanner
@@ -127,7 +132,8 @@ enum class JarvisTab(
     AUTOMATIONS(AppDestination.AUTOMATIONS, R.string.nav_automations, Icons.Filled.AccountTree, Icons.Outlined.AccountTree, "nav_automations"),
     ENGINES(AppDestination.ENGINES, R.string.nav_engines, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_engines"),
     LOCAL_MODELS(AppDestination.LOCAL_MODELS, R.string.nav_local_models, Icons.Filled.Memory, Icons.Outlined.Memory, "nav_local_models"),
-    TELEMETRY(AppDestination.TELEMETRY, R.string.nav_telemetry, Icons.Filled.Insights, Icons.Outlined.Insights, "nav_telemetry")
+    TELEMETRY(AppDestination.TELEMETRY, R.string.nav_telemetry, Icons.Filled.Insights, Icons.Outlined.Insights, "nav_telemetry"),
+    ABOUT(AppDestination.ABOUT, R.string.nav_about, Icons.Filled.Info, Icons.Outlined.Info, "nav_about")
 }
 
 @Composable
@@ -802,32 +808,37 @@ fun OpenJarvisApp(
                                 color = MaterialTheme.colorScheme.outlineVariant
                             )
 
-                            JarvisTab.entries.forEach { tab ->
-                                val selected = activeTab == tab && !showTtsSettingsScreen
-                                NavigationDrawerItem(
-                                    label = { Text(stringResource(tab.labelRes)) },
-                                    selected = selected,
-                                    onClick = {
-                                        showTtsSettingsScreen = false
-                                        setActiveTab(tab)
-                                        scope.launch { drawerState.close() }
-                                    },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = stringResource(tab.labelRes)
-                                        )
-                                    },
-                                    colors = NavigationDrawerItemDefaults.colors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary
-                                    ),
-                                    modifier = Modifier.testTag(tab.testTag)
-                                )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                JarvisTab.entries.forEach { tab ->
+                                    val selected = activeTab == tab && !showTtsSettingsScreen
+                                    NavigationDrawerItem(
+                                        label = { Text(stringResource(tab.labelRes)) },
+                                        selected = selected,
+                                        onClick = {
+                                            showTtsSettingsScreen = false
+                                            setActiveTab(tab)
+                                            scope.launch { drawerState.close() }
+                                        },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = stringResource(tab.labelRes)
+                                            )
+                                        },
+                                        colors = NavigationDrawerItemDefaults.colors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary
+                                        ),
+                                        modifier = Modifier.testTag(tab.testTag)
+                                    )
+                                }
                             }
-
-                            Spacer(modifier = Modifier.weight(1f))
 
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 6.dp),
@@ -1468,6 +1479,11 @@ fun OpenJarvisApp(
                                     },
                                     onSpeakLogResponse = { reply -> viewModel.speakText(reply) },
                                     onClearTraces = { viewModel.clearTraces() },
+                                    onOpenDrawer = openDrawer
+                                )
+
+                                JarvisTab.ABOUT -> AboutAppScreen(
+                                    currentVersionLabel = viewModel.currentVersionLabel,
                                     onOpenDrawer = openDrawer
                                 )
                             }

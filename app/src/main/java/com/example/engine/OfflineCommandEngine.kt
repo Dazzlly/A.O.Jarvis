@@ -329,37 +329,65 @@ class OfflineCommandEngine(
         // Tab self-navigation
         val navPrefixes = listOf("ir para", "abrir aba", "abra a aba", "va para", "mostrar", "navegar para", "abrir tela")
         val wantsNav = navPrefixes.any { clean.contains(it) } ||
-            clean in setOf("motores", "telemetria", "comandos", "memorias", "console", "configuracoes do jarvis")
+            clean in setOf(
+                "motores", "configuracoes", "telemetria", "historico", "comandos",
+                "autocode", "automacoes", "modelos locais", "memorias", "console",
+                "configuracoes do jarvis", "sobre o app", "sobre"
+            )
         if (wantsNav) {
             when {
-                clean.contains("motor") || clean.contains("ollama") && clean.contains("config") || clean.contains("configuracoes do jarvis") -> {
-                    appSelfController.emitCommand(AppUiCommand.NavigateTo(AppDestination.ENGINES, "Indo para Motores"))
+                clean.contains("sobre") || clean.contains("github") || clean.contains("documentacao") -> {
+                    appSelfController.emitCommand(AppUiCommand.NavigateTo(AppDestination.ABOUT, "Indo para Sobre o App"))
                     return OfflineMatchResult.Handled(
-                        responseText = "Naveguei para a aba Motores. Aqui você pode configurar Ollama, Gemini, TTS, gatilhos LAN e permissões.",
+                        responseText = "Abri a guia Sobre o App com o repositório oficial no GitHub, o portal de guias no GitHub Pages, o objetivo do projeto e os agradecimentos.",
                         toolName = "jarvis:auto-navegacao"
                     )
                 }
 
-                clean.contains("telemetria") || clean.contains("latencia") || clean.contains("traces") -> {
-                    appSelfController.emitCommand(AppUiCommand.NavigateTo(AppDestination.TELEMETRY, "Indo para Telemetria"))
+                clean.contains("modelos locais") || clean.contains("modelo local") || clean.contains("baixar modelo") -> {
+                    appSelfController.emitCommand(AppUiCommand.NavigateTo(AppDestination.LOCAL_MODELS, "Indo para Modelos Locais"))
                     return OfflineMatchResult.Handled(
-                        responseText = "Naveguei para a aba Telemetria para exibir latência e desempenho dos motores.",
+                        responseText = "Naveguei para Modelos Locais, onde você pode baixar, definir como padrão ou apagar modelos Ollama e offline.",
                         toolName = "jarvis:auto-navegacao"
                     )
                 }
 
-                clean.contains("comando") || clean.contains("integrac") || clean.contains("ferramenta") || clean.contains("aba memoria") -> {
-                    appSelfController.emitCommand(AppUiCommand.NavigateTo(AppDestination.TOOLS, "Indo para Comandos"))
+                clean.contains("automac") || clean.contains("casa inteligente") || clean.contains("n8n") -> {
+                    appSelfController.emitCommand(AppUiCommand.NavigateTo(AppDestination.AUTOMATIONS, "Indo para Automações"))
                     return OfflineMatchResult.Handled(
-                        responseText = "Naveguei para a aba Comandos, onde ficam suas integrações com apps, gatilhos offline e memórias.",
+                        responseText = "Naveguei para a aba Automações (Casa Inteligente, rotinas, fluxos n8n, Webhooks e WhatsApp Meta).",
                         toolName = "jarvis:auto-navegacao"
                     )
                 }
 
-                clean.contains("console") || clean.contains("tela inicial") || clean.contains("chat") -> {
-                    appSelfController.emitCommand(AppUiCommand.NavigateTo(AppDestination.CONSOLE, "Indo para Console"))
+                clean.contains("motor") || clean.contains("configurac") || (clean.contains("ollama") && clean.contains("config")) -> {
+                    appSelfController.emitCommand(AppUiCommand.NavigateTo(AppDestination.ENGINES, "Indo para Configurações"))
                     return OfflineMatchResult.Handled(
-                        responseText = "De volta ao Console principal do A.O.Jarvis.",
+                        responseText = "Naveguei para Configurações. Aqui você ajusta o HUD flutuante, APIs externas, Gemini, Ollama, temas, voz TTS e permissões.",
+                        toolName = "jarvis:auto-navegacao"
+                    )
+                }
+
+                clean.contains("telemetria") || clean.contains("historico") || clean.contains("latencia") || clean.contains("traces") -> {
+                    appSelfController.emitCommand(AppUiCommand.NavigateTo(AppDestination.TELEMETRY, "Indo para Histórico"))
+                    return OfflineMatchResult.Handled(
+                        responseText = "Naveguei para o Histórico para exibir comandos de voz, latência e desempenho dos motores.",
+                        toolName = "jarvis:auto-navegacao"
+                    )
+                }
+
+                clean.contains("autocode") || clean.contains("comando") || clean.contains("integrac") || clean.contains("ferramenta") || clean.contains("aba memoria") -> {
+                    appSelfController.emitCommand(AppUiCommand.NavigateTo(AppDestination.TOOLS, "Indo para AutoCode"))
+                    return OfflineMatchResult.Handled(
+                        responseText = "Naveguei para AutoCode, onde ficam o Code Studio, Agentes, Skills, Plugins, comandos offline e memórias.",
+                        toolName = "jarvis:auto-navegacao"
+                    )
+                }
+
+                clean.contains("console") || clean.contains("tela inicial") || clean.contains("inicio") || clean.contains("chat") -> {
+                    appSelfController.emitCommand(AppUiCommand.NavigateTo(AppDestination.CONSOLE, "Indo para Início"))
+                    return OfflineMatchResult.Handled(
+                        responseText = "De volta à tela inicial do A.O.Jarvis.",
                         toolName = "jarvis:auto-navegacao"
                     )
                 }

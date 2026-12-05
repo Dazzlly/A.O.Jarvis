@@ -41,6 +41,11 @@ enum class AppDestination(val key: String, val displayName: String, val summary:
         key = "TELEMETRY",
         displayName = "Histórico",
         summary = "Histórico de comandos de voz, execuções, latência por motor e velocidade de tokens"
+    ),
+    ABOUT(
+        key = "ABOUT",
+        displayName = "Sobre o App",
+        summary = "Repositório oficial no GitHub, documentação completa no GitHub Pages, objetivo do A.O.Jarvis, área para desenvolvedores e agradecimentos"
     )
 }
 
@@ -141,8 +146,14 @@ private val DEFAULT_TOUR_STEPS = listOf(
     GuidedTourStep(
         index = 5,
         destination = AppDestination.TELEMETRY,
-        title = "6/6 · Histórico & Telemetria",
-        narration = "Por fim, no Histórico você acompanha seus comandos de voz, latência por motor e velocidade de tokens. Tour concluído!"
+        title = "6/7 · Histórico & Telemetria",
+        narration = "No Histórico você acompanha seus comandos de voz, latência por motor e velocidade de tokens."
+    ),
+    GuidedTourStep(
+        index = 6,
+        destination = AppDestination.ABOUT,
+        title = "7/7 · Sobre o App & Documentação",
+        narration = "Em Sobre o App você acessa o repositório oficial no GitHub, o manual completo no GitHub Pages, o objetivo do projeto e a área para desenvolvedores. Tour concluído!"
     )
 )
 
@@ -266,7 +277,7 @@ class AppSelfController(private val appContext: Context) {
             append("- [[ACTION:RESEARCH_WEB:<consulta objetiva>]] (pesquisa ao vivo na internet e retorna os resultados para você responder com dados atualizados — use sempre que precisar de fatos atuais, notícias, preços, clima ou pesquisa na rede)\n")
             append("- [[ACTION:FETCH_URL:<https://...>]] (lê o conteúdo real de uma página web na internet)\n")
             append("- [[ACTION:WEB_SEARCH:<consulta>]] (abre o resultado de pesquisa no navegador do celular)\n")
-            append("- [[ACTION:NAVIGATE:CONSOLE|TOOLS|AUTOMATIONS|ENGINES|LOCAL_MODELS|TELEMETRY]] (abre qualquer aba do app)\n")
+            append("- [[ACTION:NAVIGATE:CONSOLE|TOOLS|AUTOMATIONS|ENGINES|LOCAL_MODELS|TELEMETRY|ABOUT]] (abre qualquer aba do app)\n")
             append("- [[ACTION:OPEN_MODE:GEMINI_LIVE|NATIVE]] (alterna entre Voz Nativa e Gemini Live)\n")
             append("- [[ACTION:SET_THEME:TRON|OBSIDIAN|LIGHT|CUSTOM]] (troca o tema visual do app)\n")
             append("- [[ACTION:SET_ROUTING:AUTO|GEMINI|EXTERNAL_API|OLLAMA|OFFLINE]] (troca o motor de IA)\n")
