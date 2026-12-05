@@ -37,6 +37,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
+import com.example.coding.CodingEngineChoice
+import com.example.coding.CodingSessionState
+import com.example.coding.CodingWorkspaceMode
 import com.example.data.AppThemeMode
 import com.example.data.ChatMessageEntity
 import com.example.data.ConversationSessionEntity
@@ -49,11 +52,19 @@ import com.example.data.TraceEntity
 import com.example.data.VoiceCommandEntity
 import com.example.data.VoiceCommandLogEntity
 import com.example.engine.EngineType
+import com.example.engine.ExternalAiPlatform
+import com.example.engine.ExternalAiProbeResult
+import com.example.engine.ExternalAiProviderConfig
 import com.example.engine.GeminiApiProbeResult
 import com.example.engine.InferenceStreamEvent
 import com.example.engine.LiveVoiceState
 import com.example.engine.NetworkEngineState
 import com.example.engine.OllamaHealthStatus
+import com.example.extensions.JarvisAgent
+import com.example.extensions.JarvisPlugin
+import com.example.extensions.JarvisSkill
+import com.example.extensions.PluginExecutionResult
+import com.example.extensions.PluginHttpMethod
 import com.example.state.AssistantPhase
 import com.example.state.AssistantState
 import com.example.state.CommandSource
@@ -114,6 +125,10 @@ class OpenJarvisViewModel(
     private val deviceSettingsController = coordinator.deviceSettingsController
     private val screenVisionManager = coordinator.screenVisionManager
     private val selfEvolutionManager = coordinator.selfEvolutionManager
+    private val externalAiRepository = coordinator.externalAiRepository
+    private val externalAiEngine = coordinator.externalAiEngine
+    private val extensionsRepository = coordinator.extensionsRepository
+    private val codingAgentEngine = coordinator.codingAgentEngine
     private val batteryOptimizationManager = coordinator.batteryOptimizationManager
     private val wakeWordDetector = coordinator.wakeWordDetector
     private val defaultAssistantManager = DefaultAssistantManager(application.applicationContext)
@@ -360,6 +375,24 @@ class OpenJarvisViewModel(
     val selfEvolutionState: StateFlow<SelfEvolutionState> = selfEvolutionManager.state
     val hasGitHubToken: StateFlow<Boolean> = selfEvolutionManager.hasToken
 
+    // External AI Providers (Claude, OpenAI, DeepSeek, OpenRouter, Groq, Custom)
+    val externalProviders: StateFlow<List<ExternalAiProviderConfig>> = externalAiRepository.providers
+    val activeExternalProviderId: StateFlow<String?> = externalAiRepository.activeProviderId
+    private val _externalProbeResult = MutableStateFlow<ExternalAiProbeResult?>(null)
+    val externalProbeResult: StateFlow<ExternalAiProbeResult?> = _externalProbeResult.asStateFlow()
+    private val _probingExternalProviderId = MutableStateFlow<String?>(null)
+    val probingExternalProviderId: StateFlow<String?> = _probingExternalProviderId.asStateFlow()
+
+    // Skills, Plugins & Agents
+    val agents: StateFlow<List<JarvisAgent>> = extensionsRepository.agents
+    val skills: StateFlow<List<JarvisSkill>> = extensionsRepository.skills
+    val plugins: StateFlow<List<JarvisPlugin>> = extensionsRepository.plugins
+    private val _lastPluginTestResult = MutableStateFlow<PluginExecutionResult?>(null)
+    val lastPluginTestResult: StateFlow<PluginExecutionResult?> = _lastPluginTestResult.asStateFlow()
+
+    // ClaudeCode / Codex Autonomous Coding Studio
+    val codingState: StateFlow<CodingSessionState> = codingAgentEngine.state
+
     val deviceSettingsSnapshot: StateFlow<DeviceSettingsSnapshot> = deviceControlServiceState
         .map { it.snapshot }
         .stateIn(
@@ -423,13 +456,19 @@ class OpenJarvisViewModel(
             var didTriggerSpeech = false
             val initialEngine = when (currentSettings.routingMode) {
                 RoutingMode.OLLAMA -> EngineType.OLLAMA
+                RoutingMode.EXTERNAL_API -> EngineType.EXTERNAL_API
                 RoutingMode.OFFLINE -> EngineType.OFFLINE
                 else -> EngineType.GEMINI
+            }
+            val initialModel = when (initialEngine) {
+                EngineType.OLLAMA -> currentSettings.ollamaModel
+                EngineType.EXTERNAL_API -> externalAiRepository.getActiveProvider()?.model ?: "API Externa"
+                else -> currentSettings.geminiModel
             }
             _streamingState.value = StreamingUiState.Streaming(
                 text = "",
                 engineType = initialEngine,
-                modelName = if (initialEngine == EngineType.OLLAMA) currentSettings.ollamaModel else currentSettings.geminiModel
+                modelName = initialModel
             )
 
             try {
@@ -1575,6 +1614,181 @@ class OpenJarvisViewModel(
 
     fun resetSelfEvolution() {
         selfEvolutionManager.resetState()
+    }
+
+    // External AI Providers (Claude, OpenAI, DeepSeek, OpenRouter, Groq, Custom)
+    fun saveExternalProvider(
+        id: String?,
+        name: String,
+        platform: ExternalAiPlatform,
+        baseUrl: String,
+        model: String,
+        apiKeyInput: String?,
+        setAsActive: Boolean
+    ) {
+        externalAiRepository.saveProvider(
+            id = id,
+            name = name,
+            platform = platform,
+            baseUrl = baseUrl,
+            model = model,
+            apiKeyInput = apiKeyInput,
+            enabled = true,
+            setAsActive = setAsActive
+        )
+    }
+
+    fun selectActiveExternalProvider(providerId: String) {
+        externalAiRepository.setActiveProvider(providerId)
+    }
+
+    fun deleteExternalProvider(providerId: String) {
+        externalAiRepository.deleteProvider(providerId)
+        if (_externalProbeResult.value?.providerId == providerId) {
+            _externalProbeResult.value = null
+        }
+    }
+
+    fun probeExternalProvider(providerId: String) {
+        val provider = externalAiRepository.getProviderById(providerId) ?: return
+        val key = externalAiRepository.getApiKey(providerId).orEmpty()
+        viewModelScope.launch {
+            _probingExternalProviderId.value = providerId
+            _externalProbeResult.value = externalAiEngine.probeConnectivity(provider, key)
+            _probingExternalProviderId.value = null
+        }
+    }
+
+    // Skills, Plugins & Agents
+    fun selectActiveAgent(agentId: String) = viewModelScope.launch {
+        settingsDataStore.updateActiveAgentId(agentId)
+    }
+
+    fun saveAgent(
+        id: String?,
+        name: String,
+        role: String,
+        systemPrompt: String,
+        preferredRoutingMode: RoutingMode?,
+        preferredExternalProviderId: String?,
+        preferredModel: String,
+        temperature: Float,
+        skillIds: List<String>,
+        pluginIds: List<String>,
+        isCodingAgent: Boolean
+    ) {
+        val saved = extensionsRepository.saveAgent(
+            id = id,
+            name = name,
+            role = role,
+            systemPrompt = systemPrompt,
+            preferredRoutingMode = preferredRoutingMode,
+            preferredExternalProviderId = preferredExternalProviderId,
+            preferredModel = preferredModel,
+            temperature = temperature,
+            skillIds = skillIds,
+            pluginIds = pluginIds,
+            isCodingAgent = isCodingAgent
+        )
+        selectActiveAgent(saved.id)
+    }
+
+    fun deleteAgent(agentId: String) {
+        extensionsRepository.deleteAgent(agentId)
+        if (settings.value.activeAgentId == agentId) {
+            selectActiveAgent("agent_default")
+        }
+    }
+
+    fun saveSkill(
+        id: String?,
+        name: String,
+        description: String,
+        triggerCommand: String,
+        instructions: String,
+        category: String
+    ) {
+        extensionsRepository.saveSkill(
+            id = id,
+            name = name,
+            description = description,
+            triggerCommand = triggerCommand,
+            instructions = instructions,
+            category = category,
+            enabled = true
+        )
+    }
+
+    fun toggleSkill(skillId: String) = extensionsRepository.toggleSkill(skillId)
+    fun deleteSkill(skillId: String) = extensionsRepository.deleteSkill(skillId)
+
+    fun savePlugin(
+        id: String?,
+        name: String,
+        description: String,
+        triggerKey: String,
+        endpointUrl: String,
+        httpMethod: PluginHttpMethod,
+        authHeaderName: String,
+        authTokenInput: String?,
+        bodyTemplate: String
+    ) {
+        extensionsRepository.savePlugin(
+            id = id,
+            name = name,
+            description = description,
+            triggerKey = triggerKey,
+            endpointUrl = endpointUrl,
+            httpMethod = httpMethod,
+            authHeaderName = authHeaderName,
+            authTokenInput = authTokenInput,
+            bodyTemplate = bodyTemplate,
+            enabled = true
+        )
+    }
+
+    fun togglePlugin(pluginId: String) = extensionsRepository.togglePlugin(pluginId)
+    fun deletePlugin(pluginId: String) = extensionsRepository.deletePlugin(pluginId)
+
+    fun testPlugin(pluginId: String, sampleInput: String) {
+        viewModelScope.launch {
+            _lastPluginTestResult.value = extensionsRepository.executePlugin(pluginId, sampleInput)
+        }
+    }
+
+    // ClaudeCode / Codex Autonomous Coding Studio
+    fun setCodingWorkspaceMode(mode: CodingWorkspaceMode) {
+        codingAgentEngine.setWorkspaceMode(mode)
+        if (mode == CodingWorkspaceMode.GITHUB && settings.value.githubRepo.isNotBlank()) {
+            refreshCodingGitHubFiles()
+        }
+    }
+
+    fun setCodingEngineChoice(choice: CodingEngineChoice) = codingAgentEngine.setEngineChoice(choice)
+    fun setCodingAutoApply(enabled: Boolean) = codingAgentEngine.setAutoApply(enabled)
+    fun selectCodingLocalProject(name: String) = codingAgentEngine.createOrSelectLocalProject(name)
+    fun openCodingLocalFile(path: String) = codingAgentEngine.openLocalFile(path)
+    fun createCodingLocalFile(path: String, content: String) = codingAgentEngine.createOrUpdateLocalFile(path, content)
+    fun clearCodingSession() = codingAgentEngine.clearSession()
+    fun applyCodingLocalPatches() = codingAgentEngine.applyPendingLocalPatches()
+    fun undoCodingLocalApply() = codingAgentEngine.undoLastLocalApply()
+
+    fun refreshCodingGitHubFiles() {
+        viewModelScope.launch {
+            codingAgentEngine.refreshGitHubWorkspace(settings.value.githubRepo)
+        }
+    }
+
+    fun runCodingTask(task: String) {
+        viewModelScope.launch {
+            codingAgentEngine.runCodingTask(task, settings.value)
+        }
+    }
+
+    fun publishCodingPatchesAsPr(prTitle: String) {
+        viewModelScope.launch {
+            codingAgentEngine.publishPendingPatchesAsGitHubPr(settings.value.githubRepo, prTitle)
+        }
     }
 
     override fun onCleared() {

@@ -21,11 +21,15 @@ private val Context.jarvisDataStore: DataStore<Preferences> by preferencesDataSt
 enum class RoutingMode(val label: String, val description: String) {
     AUTO(
         label = "Automático",
-        description = "Comandos Offline → Ollama LAN (se disponível no Wi-Fi) → Gemini Cloud"
+        description = "Offline → Ollama LAN (Wi-Fi) → API Externa ou Gemini Cloud"
     ),
     GEMINI(
         label = "Gemini Cloud",
         description = "Processamento em nuvem via Firebase AI Logic"
+    ),
+    EXTERNAL_API(
+        label = "API Externa (Claude/OpenAI)",
+        description = "Usa o provedor externo ativo (Claude, OpenAI, DeepSeek, Groq, OpenRouter)"
     ),
     OLLAMA(
         label = "Ollama Local",
@@ -105,7 +109,8 @@ data class JarvisSettings(
     val skipAccountSignIn: Boolean = false,
     val ttsVoiceName: String = "",
     val ttsSpeechRate: Float = 1.0f,
-    val ttsPitch: Float = 1.0f
+    val ttsPitch: Float = 1.0f,
+    val activeAgentId: String = "agent_default"
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -139,6 +144,7 @@ class SettingsDataStore(private val context: Context) {
         val TTS_VOICE_NAME = stringPreferencesKey("tts_voice_name")
         val TTS_SPEECH_RATE = floatPreferencesKey("tts_speech_rate")
         val TTS_PITCH = floatPreferencesKey("tts_pitch")
+        val ACTIVE_AGENT_ID = stringPreferencesKey("active_agent_id")
     }
 
     val settingsFlow: Flow<JarvisSettings> = context.jarvisDataStore.data.map { prefs ->
@@ -181,7 +187,8 @@ class SettingsDataStore(private val context: Context) {
             skipAccountSignIn = prefs[Keys.SKIP_ACCOUNT_SIGN_IN] ?: false,
             ttsVoiceName = prefs[Keys.TTS_VOICE_NAME] ?: "",
             ttsSpeechRate = (prefs[Keys.TTS_SPEECH_RATE] ?: 1.0f).coerceIn(0.5f, 2.0f),
-            ttsPitch = (prefs[Keys.TTS_PITCH] ?: 1.0f).coerceIn(0.5f, 2.0f)
+            ttsPitch = (prefs[Keys.TTS_PITCH] ?: 1.0f).coerceIn(0.5f, 2.0f),
+            activeAgentId = prefs[Keys.ACTIVE_AGENT_ID] ?: "agent_default"
         )
     }
 
@@ -327,6 +334,12 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.TTS_VOICE_NAME] = ""
             it[Keys.TTS_SPEECH_RATE] = 1.0f
             it[Keys.TTS_PITCH] = 1.0f
+        }
+    }
+
+    suspend fun updateActiveAgentId(agentId: String) {
+        context.jarvisDataStore.edit {
+            it[Keys.ACTIVE_AGENT_ID] = agentId.ifBlank { "agent_default" }
         }
     }
 

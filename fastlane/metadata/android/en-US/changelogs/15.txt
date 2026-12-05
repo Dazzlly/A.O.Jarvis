@@ -1,0 +1,4 @@
+- Added multi-platform external AI API support with user tokens (Claude/Anthropic, OpenAI, DeepSeek, OpenRouter, Groq, and OpenAI-compatible endpoints) stored locally with Android Keystore encryption.
+- Added customizable Agents, Skills, and HTTP Plugins hub integrated directly into the AI orchestrator (supporting /plugin commands and automatic invocations).
+- Added Jarvis Code Studio (ClaudeCode & Codex-style) with multi-step agentic tool loop, colorized unified diffs, local sandbox workspace with undo, and GitHub Pull Request publishing.
+- Redesigned the Home screen with a clean, minimalist layout and progressive-disclosure Controls sheet.

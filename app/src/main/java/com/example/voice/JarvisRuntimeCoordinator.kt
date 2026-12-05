@@ -15,16 +15,20 @@ import com.example.core.DeviceSettingsController
 import com.example.core.DeviceSettingsSnapshot
 import com.example.core.SecureTokenStore
 import com.example.core.SelfEvolutionManager
+import com.example.coding.CodingAgentEngine
 import com.example.data.JarvisDatabase
 import com.example.data.OfflineVoiceCommandRepository
 import com.example.data.SettingsDataStore
 import com.example.data.VoiceCommandHistoryRepository
+import com.example.engine.ExternalAiInferenceEngine
+import com.example.engine.ExternalAiRepository
 import com.example.engine.GeminiInferenceEngine
 import com.example.engine.GeminiLiveManager
 import com.example.engine.NetworkEngineManager
 import com.example.engine.OfflineCommandEngine
 import com.example.engine.OllamaInferenceEngine
 import com.example.engine.OpenJarvisOrchestrator
+import com.example.extensions.ExtensionsRepository
 import com.example.state.ConversationStateManager
 import com.example.vision.ScreenVisionManager
 import kotlinx.coroutines.CoroutineScope
@@ -113,10 +117,25 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
 
     val geminiEngine: GeminiInferenceEngine = GeminiInferenceEngine(appContext)
     val ollamaEngine: OllamaInferenceEngine = OllamaInferenceEngine()
+    val externalAiRepository: ExternalAiRepository = ExternalAiRepository(appContext)
+    val externalAiEngine: ExternalAiInferenceEngine = ExternalAiInferenceEngine()
+    val extensionsRepository: ExtensionsRepository = ExtensionsRepository(appContext)
+    val codingAgentEngine: CodingAgentEngine = CodingAgentEngine(
+        context = appContext,
+        externalAiRepository = externalAiRepository,
+        externalAiEngine = externalAiEngine,
+        geminiEngine = geminiEngine,
+        ollamaEngine = ollamaEngine,
+        tokenStore = secureTokenStore,
+        appUpdateManager = appUpdateManager,
+        selfEvolutionManager = selfEvolutionManager
+    )
     val networkEngineManager: NetworkEngineManager = NetworkEngineManager(
         context = appContext,
         geminiEngine = geminiEngine,
-        ollamaEngine = ollamaEngine
+        ollamaEngine = ollamaEngine,
+        externalAiEngine = externalAiEngine,
+        externalAiRepository = externalAiRepository
     )
     val offlineEngine: OfflineCommandEngine = OfflineCommandEngine(
         context = appContext,
@@ -143,6 +162,7 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
         integrationManager = integrationManager,
         deviceSettingsController = deviceSettingsController,
         screenVisionManager = screenVisionManager,
+        extensionsRepository = extensionsRepository,
         isBackgroundRunningProvider = { _voiceState.value.isBackgroundRunning },
         batteryStatusProvider = {
             _deviceControlServiceState.value.batteryStatus.takeIf { it.isKnown }

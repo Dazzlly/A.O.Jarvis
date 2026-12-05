@@ -39,7 +39,9 @@ data class NetworkEngineState(
 class NetworkEngineManager(
     context: Context,
     val geminiEngine: GeminiInferenceEngine,
-    val ollamaEngine: OllamaInferenceEngine
+    val ollamaEngine: OllamaInferenceEngine,
+    val externalAiEngine: ExternalAiInferenceEngine,
+    val externalAiRepository: ExternalAiRepository
 ) {
     private val appContext = context.applicationContext
     private val connectivityManager =
@@ -150,18 +152,69 @@ class NetworkEngineManager(
         settings: JarvisSettings,
         routingOverride: RoutingMode? = null,
         selfAwarenessContext: String = "",
-        attachedBitmap: Bitmap? = null
+        attachedBitmap: Bitmap? = null,
+        externalProviderIdOverride: String? = null,
+        systemPromptOverride: String? = null,
+        temperatureOverride: Float? = null,
+        modelOverride: String? = null
     ): Flow<InferenceStreamEvent> = flow {
         refreshNetworkState()
         val effectiveMode = routingOverride ?: settings.routingMode
         val networkSnapshot = _state.value
+        val effectiveSettings = settings.copy(
+            systemPrompt = systemPromptOverride?.takeIf { it.isNotBlank() } ?: settings.systemPrompt,
+            temperature = temperatureOverride ?: settings.temperature
+        )
 
         val hasVisionFrame = attachedBitmap != null && !attachedBitmap.isRecycled
-        val targetEngine: EngineType = when (effectiveMode) {
-            RoutingMode.OLLAMA -> EngineType.OLLAMA
-            RoutingMode.GEMINI -> EngineType.GEMINI
-            RoutingMode.AUTO -> resolveAutoEngine(settings, networkSnapshot)
-            RoutingMode.OFFLINE -> EngineType.OFFLINE
+        val targetEngine: EngineType = when {
+            externalProviderIdOverride != null && effectiveMode != RoutingMode.OFFLINE -> EngineType.EXTERNAL_API
+            effectiveMode == RoutingMode.OLLAMA -> EngineType.OLLAMA
+            effectiveMode == RoutingMode.GEMINI -> EngineType.GEMINI
+            effectiveMode == RoutingMode.EXTERNAL_API -> EngineType.EXTERNAL_API
+            effectiveMode == RoutingMode.AUTO -> resolveAutoEngine(effectiveSettings, networkSnapshot)
+            else -> EngineType.OFFLINE
+        }
+
+        if (targetEngine == EngineType.EXTERNAL_API) {
+            val provider = externalProviderIdOverride?.let { externalAiRepository.getProviderById(it) }
+                ?: externalAiRepository.getActiveProvider()
+            if (provider == null) {
+                val msg = "Nenhuma API externa (Claude, OpenAI, DeepSeek…) configurada ou ativa. Adicione um provedor em Motores → APIs Externas."
+                if (effectiveMode == RoutingMode.AUTO) {
+                    updateActiveEngine(EngineType.GEMINI, "Fallback para Gemini Cloud (sem API externa ativa)")
+                    geminiEngine.streamResponse(
+                        prompt = prompt,
+                        history = history,
+                        memories = memories,
+                        settings = effectiveSettings,
+                        selfAwarenessContext = selfAwarenessContext,
+                        attachedBitmap = attachedBitmap
+                    ).collect { emit(it) }
+                } else {
+                    emit(InferenceStreamEvent.Error(msg, EngineType.EXTERNAL_API, "API Externa", 0L))
+                }
+                return@flow
+            }
+            val apiKey = externalAiRepository.getApiKey(provider.id).orEmpty()
+            updateActiveEngine(
+                EngineType.EXTERNAL_API,
+                "${provider.name} (${modelOverride?.takeIf { it.isNotBlank() } ?: provider.model})"
+            )
+            externalAiEngine.streamChat(
+                provider = provider,
+                apiKey = apiKey,
+                prompt = prompt,
+                history = history,
+                memories = memories,
+                settings = effectiveSettings,
+                selfAwarenessContext = selfAwarenessContext,
+                attachedBitmap = attachedBitmap,
+                systemPromptOverride = systemPromptOverride,
+                temperatureOverride = temperatureOverride,
+                modelOverride = modelOverride
+            ).collect { emit(it) }
+            return@flow
         }
 
         if (targetEngine == EngineType.OLLAMA) {
@@ -278,7 +331,7 @@ class NetworkEngineManager(
                 prompt = prompt,
                 history = history,
                 memories = memories,
-                settings = settings,
+                settings = effectiveSettings,
                 selfAwarenessContext = selfAwarenessContext,
                 attachedBitmap = attachedBitmap
             ).collect { emit(it) }

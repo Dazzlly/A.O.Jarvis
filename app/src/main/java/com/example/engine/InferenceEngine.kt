@@ -3,6 +3,7 @@ package com.example.engine
 enum class EngineType(val label: String) {
     GEMINI("Gemini Cloud"),
     OLLAMA("Ollama Local"),
+    EXTERNAL_API("API Externa"),
     OFFLINE("Motor Offline"),
     GEMINI_LIVE("Gemini Live")
 }

@@ -87,6 +87,9 @@ import com.example.core.IntegrationResult
 import com.example.data.AppThemeMode
 import com.example.data.JarvisSettings
 import com.example.data.RoutingMode
+import com.example.engine.ExternalAiPlatform
+import com.example.engine.ExternalAiProbeResult
+import com.example.engine.ExternalAiProviderConfig
 import com.example.engine.GeminiApiProbeResult
 import com.example.engine.NetworkEngineState
 import com.example.engine.OllamaHealthStatus
@@ -212,6 +215,14 @@ fun EnginesScreen(
     onTestDefaultAssistantTrigger: () -> Unit,
     onUpdateThemeMode: (AppThemeMode) -> Unit,
     onUpdateCustomAccentColor: (Long) -> Unit,
+    externalProviders: List<ExternalAiProviderConfig> = emptyList(),
+    activeExternalProviderId: String? = null,
+    externalProbeResult: ExternalAiProbeResult? = null,
+    probingExternalProviderId: String? = null,
+    onSaveExternalProvider: (String?, String, ExternalAiPlatform, String, String, String?, Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    onSelectExternalProvider: (String) -> Unit = {},
+    onProbeExternalProvider: (String) -> Unit = {},
+    onDeleteExternalProvider: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -364,6 +375,21 @@ fun EnginesScreen(
                     }
                 }
             }
+        }
+
+        // 1B. External AI APIs & Tokens (Claude, OpenAI, DeepSeek, OpenRouter, Groq, Custom)
+        item {
+            ExternalAiProvidersCard(
+                providers = externalProviders,
+                activeProviderId = activeExternalProviderId,
+                probeResult = externalProbeResult,
+                probingProviderId = probingExternalProviderId,
+                onSaveProvider = onSaveExternalProvider,
+                onSelectActiveProvider = onSelectExternalProvider,
+                onProbeProvider = onProbeExternalProvider,
+                onDeleteProvider = onDeleteExternalProvider,
+                onActivateExternalRouting = { onUpdateRoutingMode(RoutingMode.EXTERNAL_API) }
+            )
         }
 
         // 2. Local PC Ollama LAN Configuration

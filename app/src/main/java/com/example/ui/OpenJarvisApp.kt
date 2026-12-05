@@ -158,6 +158,20 @@ fun OpenJarvisApp(
     val batteryOptimizationStatus by viewModel.batteryOptimizationStatus.collectAsStateWithLifecycle()
     val selfEvolutionState by viewModel.selfEvolutionState.collectAsStateWithLifecycle()
     val hasGitHubToken by viewModel.hasGitHubToken.collectAsStateWithLifecycle()
+    val externalProviders by viewModel.externalProviders.collectAsStateWithLifecycle()
+    val activeExternalProviderId by viewModel.activeExternalProviderId.collectAsStateWithLifecycle()
+    val externalProbeResult by viewModel.externalProbeResult.collectAsStateWithLifecycle()
+    val probingExternalProviderId by viewModel.probingExternalProviderId.collectAsStateWithLifecycle()
+    val agents by viewModel.agents.collectAsStateWithLifecycle()
+    val skills by viewModel.skills.collectAsStateWithLifecycle()
+    val plugins by viewModel.plugins.collectAsStateWithLifecycle()
+    val lastPluginTestResult by viewModel.lastPluginTestResult.collectAsStateWithLifecycle()
+    val codingState by viewModel.codingState.collectAsStateWithLifecycle()
+
+    val activeExternalProviderLabel = remember(externalProviders, activeExternalProviderId) {
+        externalProviders.firstOrNull { it.id == activeExternalProviderId }?.name
+            ?: externalProviders.firstOrNull { it.enabled && it.hasApiKey }?.name
+    }
 
     var internalTab by rememberSaveable { mutableStateOf(JarvisTab.CONSOLE) }
     val activeTab = currentTab ?: internalTab
@@ -170,7 +184,7 @@ fun OpenJarvisApp(
     var batteryBannerDismissed by rememberSaveable { mutableStateOf(false) }
     var isLifecycleResumed by remember { mutableStateOf(true) }
     var selectedConsoleMode by rememberSaveable { mutableIntStateOf(0) } // 0 = Native STT & Chat, 1 = Gemini Live
-    var selectedToolsTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Comandos, 1 = Memórias, 2 = Auto-Dev
+    var selectedToolsTab by rememberSaveable { mutableIntStateOf(2) } // 2 = Code Studio, 3 = Agentes & Skills, 0 = Comandos, 1 = Memórias
     var selfEvolutionDraft by rememberSaveable { mutableStateOf("") }
     var permissionRevision by remember { mutableIntStateOf(0) }
     var autoPermissionsPrompted by rememberSaveable { mutableStateOf(false) }
@@ -843,7 +857,21 @@ fun OpenJarvisApp(
                                     onClearChat = { viewModel.clearChat() },
                                     onDismissStreamError = { viewModel.dismissStreamError() },
                                     onClearVoiceError = { viewModel.clearVoiceError() },
-                                    onClearLiveError = { viewModel.clearLiveError() }
+                                    onClearLiveError = { viewModel.clearLiveError() },
+                                    agents = agents,
+                                    externalProviders = externalProviders,
+                                    activeExternalProviderId = activeExternalProviderId,
+                                    onSelectAgent = { viewModel.selectActiveAgent(it) },
+                                    onSelectRoutingMode = { viewModel.updateRoutingMode(it) },
+                                    onSelectExternalProvider = { viewModel.selectActiveExternalProvider(it) },
+                                    onOpenCodingStudio = {
+                                        selectedToolsTab = 2
+                                        setActiveTab(JarvisTab.TOOLS)
+                                    },
+                                    onOpenExtensionsHub = {
+                                        selectedToolsTab = 3
+                                        setActiveTab(JarvisTab.TOOLS)
+                                    }
                                 )
 
                                 JarvisTab.ENGINES -> EnginesScreen(
@@ -1024,7 +1052,17 @@ fun OpenJarvisApp(
                                         }
                                     },
                                     onUpdateThemeMode = { viewModel.updateThemeMode(it) },
-                                    onUpdateCustomAccentColor = { viewModel.updateCustomAccentColor(it) }
+                                    onUpdateCustomAccentColor = { viewModel.updateCustomAccentColor(it) },
+                                    externalProviders = externalProviders,
+                                    activeExternalProviderId = activeExternalProviderId,
+                                    externalProbeResult = externalProbeResult,
+                                    probingExternalProviderId = probingExternalProviderId,
+                                    onSaveExternalProvider = { id, name, platform, baseUrl, model, apiKey, setActive ->
+                                        viewModel.saveExternalProvider(id, name, platform, baseUrl, model, apiKey, setActive)
+                                    },
+                                    onSelectExternalProvider = { viewModel.selectActiveExternalProvider(it) },
+                                    onProbeExternalProvider = { viewModel.probeExternalProvider(it) },
+                                    onDeleteExternalProvider = { viewModel.deleteExternalProvider(it) }
                                 )
 
                                 JarvisTab.TOOLS -> ToolsMemoryScreen(
@@ -1061,7 +1099,43 @@ fun OpenJarvisApp(
                                     onAddMemory = { key, content, category ->
                                         viewModel.addMemory(key, content, category)
                                     },
-                                    onDeleteMemory = { viewModel.deleteMemory(it) }
+                                    onDeleteMemory = { viewModel.deleteMemory(it) },
+                                    agents = agents,
+                                    activeAgentId = settings.activeAgentId,
+                                    skills = skills,
+                                    plugins = plugins,
+                                    externalProviders = externalProviders,
+                                    activeExternalProviderLabel = activeExternalProviderLabel,
+                                    lastPluginTestResult = lastPluginTestResult,
+                                    onSelectActiveAgent = { viewModel.selectActiveAgent(it) },
+                                    onSaveAgent = { id, name, role, prompt, routing, extId, model, temp, skillIds, pluginIds, isCoder ->
+                                        viewModel.saveAgent(id, name, role, prompt, routing, extId, model, temp, skillIds, pluginIds, isCoder)
+                                    },
+                                    onDeleteAgent = { viewModel.deleteAgent(it) },
+                                    onSaveSkill = { id, name, desc, trigger, instructions, category ->
+                                        viewModel.saveSkill(id, name, desc, trigger, instructions, category)
+                                    },
+                                    onToggleSkill = { viewModel.toggleSkill(it) },
+                                    onDeleteSkill = { viewModel.deleteSkill(it) },
+                                    onSavePlugin = { id, name, desc, trigger, url, method, header, token, body ->
+                                        viewModel.savePlugin(id, name, desc, trigger, url, method, header, token, body)
+                                    },
+                                    onTogglePlugin = { viewModel.togglePlugin(it) },
+                                    onTestPlugin = { id, sample -> viewModel.testPlugin(id, sample) },
+                                    onDeletePlugin = { viewModel.deletePlugin(it) },
+                                    codingState = codingState,
+                                    onSetCodingWorkspaceMode = { viewModel.setCodingWorkspaceMode(it) },
+                                    onSetCodingEngineChoice = { viewModel.setCodingEngineChoice(it) },
+                                    onSetCodingAutoApply = { viewModel.setCodingAutoApply(it) },
+                                    onSelectCodingLocalProject = { viewModel.selectCodingLocalProject(it) },
+                                    onOpenCodingLocalFile = { viewModel.openCodingLocalFile(it) },
+                                    onCreateCodingLocalFile = { path, content -> viewModel.createCodingLocalFile(path, content) },
+                                    onRefreshCodingGitHubFiles = { viewModel.refreshCodingGitHubFiles() },
+                                    onRunCodingTask = { viewModel.runCodingTask(it) },
+                                    onApplyCodingLocalPatches = { viewModel.applyCodingLocalPatches() },
+                                    onUndoCodingLocalApply = { viewModel.undoCodingLocalApply() },
+                                    onPublishCodingPatchesAsPr = { viewModel.publishCodingPatchesAsPr(it) },
+                                    onClearCodingSession = { viewModel.clearCodingSession() }
                                 )
 
                                 JarvisTab.TELEMETRY -> TelemetryScreen(

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.OfflineBolt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -178,6 +179,13 @@ fun EngineBadge(
             MaterialTheme.colorScheme.onPrimaryContainer,
             Icons.Rounded.GraphicEq,
             "Gemini Live"
+        )
+
+        EngineType.EXTERNAL_API -> Quadruple(
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer,
+            Icons.Rounded.Hub,
+            "API Externa"
         )
 
         else -> Quadruple(

@@ -52,13 +52,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Terminal
 import com.example.R
+import com.example.coding.CodingEngineChoice
+import com.example.coding.CodingSessionState
+import com.example.coding.CodingWorkspaceMode
 import com.example.core.EvolutionProposal
 import com.example.core.SelfEvolutionState
 import com.example.data.MemoryEntity
 import com.example.data.OfflineVoiceCommandEntity
+import com.example.data.RoutingMode
 import com.example.data.VoiceCommandEntity
+import com.example.engine.ExternalAiProviderConfig
 import com.example.engine.OfflineCommandEngine
+import com.example.extensions.JarvisAgent
+import com.example.extensions.JarvisPlugin
+import com.example.extensions.JarvisSkill
+import com.example.extensions.PluginExecutionResult
+import com.example.extensions.PluginHttpMethod
 
 @Composable
 fun ToolsMemoryScreen(
@@ -87,11 +101,44 @@ fun ToolsMemoryScreen(
     onRunCommandNow: (String) -> Unit,
     onAddMemory: (String, String, String) -> Unit,
     onDeleteMemory: (Long) -> Unit,
+    // Agents, Skills & Plugins
+    agents: List<JarvisAgent> = emptyList(),
+    activeAgentId: String = "agent_default",
+    skills: List<JarvisSkill> = emptyList(),
+    plugins: List<JarvisPlugin> = emptyList(),
+    externalProviders: List<ExternalAiProviderConfig> = emptyList(),
+    activeExternalProviderLabel: String? = null,
+    lastPluginTestResult: PluginExecutionResult? = null,
+    onSelectActiveAgent: (String) -> Unit = {},
+    onSaveAgent: (String?, String, String, String, RoutingMode?, String?, String, Float, List<String>, List<String>, Boolean) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> },
+    onDeleteAgent: (String) -> Unit = {},
+    onSaveSkill: (String?, String, String, String, String, String) -> Unit = { _, _, _, _, _, _ -> },
+    onToggleSkill: (String) -> Unit = {},
+    onDeleteSkill: (String) -> Unit = {},
+    onSavePlugin: (String?, String, String, String, String, PluginHttpMethod, String, String?, String) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onTogglePlugin: (String) -> Unit = {},
+    onTestPlugin: (String, String) -> Unit = { _, _ -> },
+    onDeletePlugin: (String) -> Unit = {},
+    // ClaudeCode / Codex Autonomous Coding Studio
+    codingState: CodingSessionState = CodingSessionState(),
+    onSetCodingWorkspaceMode: (CodingWorkspaceMode) -> Unit = {},
+    onSetCodingEngineChoice: (CodingEngineChoice) -> Unit = {},
+    onSetCodingAutoApply: (Boolean) -> Unit = {},
+    onSelectCodingLocalProject: (String) -> Unit = {},
+    onOpenCodingLocalFile: (String) -> Unit = {},
+    onCreateCodingLocalFile: (String, String) -> Unit = { _, _ -> },
+    onRefreshCodingGitHubFiles: () -> Unit = {},
+    onRunCodingTask: (String) -> Unit = {},
+    onApplyCodingLocalPatches: () -> Unit = {},
+    onUndoCodingLocalApply: () -> Unit = {},
+    onPublishCodingPatchesAsPr: (String) -> Unit = {},
+    onClearCodingSession: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showAddCommandDialog by remember { mutableStateOf(false) }
     var showAddOfflineCommandDialog by remember { mutableStateOf(false) }
     var showAddMemoryDialog by remember { mutableStateOf(false) }
+    var showAutoDevPrView by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -99,7 +146,7 @@ fun ToolsMemoryScreen(
             .widthIn(max = 760.dp)
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -107,17 +154,17 @@ fun ToolsMemoryScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Comandos & Memória",
-                    style = MaterialTheme.typography.headlineMedium,
+                    text = "Estúdio Jarvis",
+                    style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Ferramentas locais, webhooks LAN e contexto persistente do A.O.Jarvis.",
+                    text = "Agentes, Skills, Plugins, Modo Code e memória local.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (selectedTabIndex < 2) {
+            if (selectedTabIndex == 0 || selectedTabIndex == 1) {
                 FilledTonalButton(
                     onClick = {
                         if (selectedTabIndex == 0) showAddCommandDialog = true else showAddMemoryDialog = true
@@ -128,32 +175,48 @@ fun ToolsMemoryScreen(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(if (selectedTabIndex == 0) "Comando" else "Memória")
                 }
+            } else if (selectedTabIndex == 2) {
+                TextButton(onClick = { showAutoDevPrView = !showAutoDevPrView }) {
+                    Text(if (showAutoDevPrView) "Code Studio" else "Auto-Dev PR")
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            SegmentedButton(
-                selected = selectedTabIndex == 0,
-                onClick = { onSelectTabIndex(0) },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                icon = { Icon(Icons.Rounded.OfflineBolt, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text(stringResource(R.string.tools_tab_commands), maxLines = 1) }
-            )
-            SegmentedButton(
-                selected = selectedTabIndex == 1,
-                onClick = { onSelectTabIndex(1) },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                icon = { Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text("${stringResource(R.string.tools_tab_memories)} (${memories.size})", maxLines = 1) }
-            )
-            SegmentedButton(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
                 selected = selectedTabIndex == 2,
                 onClick = { onSelectTabIndex(2) },
-                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                icon = { Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text(stringResource(R.string.tools_tab_autodev), maxLines = 1) }
+                leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("Code Studio") },
+                modifier = Modifier.testTag("tools_tab_code_studio")
+            )
+            FilterChip(
+                selected = selectedTabIndex == 3,
+                onClick = { onSelectTabIndex(3) },
+                leadingIcon = { Icon(Icons.Rounded.Psychology, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("Agentes & Skills") },
+                modifier = Modifier.testTag("tools_tab_extensions")
+            )
+            FilterChip(
+                selected = selectedTabIndex == 0,
+                onClick = { onSelectTabIndex(0) },
+                leadingIcon = { Icon(Icons.Rounded.OfflineBolt, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text(stringResource(R.string.tools_tab_commands)) },
+                modifier = Modifier.testTag("tools_tab_commands_chip")
+            )
+            FilterChip(
+                selected = selectedTabIndex == 1,
+                onClick = { onSelectTabIndex(1) },
+                leadingIcon = { Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("${stringResource(R.string.tools_tab_memories)} (${memories.size})") },
+                modifier = Modifier.testTag("tools_tab_memories_chip")
             )
         }
 
@@ -348,20 +411,62 @@ fun ToolsMemoryScreen(
                     }
                 }
             }
-        } else {
-            SelfEvolutionPanel(
-                githubRepo = githubRepo,
-                hasGitHubToken = hasGitHubToken,
-                evolutionState = selfEvolutionState,
-                initialDraftRequest = selfEvolutionDraft,
-                onSaveGitHubToken = onSaveGitHubToken,
-                onClearGitHubToken = onClearGitHubToken,
-                onGenerateProposal = onGenerateSelfEvolution,
-                onApproveProposal = onApproveSelfEvolution,
-                onResetEvolution = onResetSelfEvolution,
-                onOpenGitHubUrl = onOpenGitHubUrl,
-                onGoToEnginesRepoConfig = onGoToEnginesRepoConfig
+        } else if (selectedTabIndex == 3) {
+            ExtensionsHubPanel(
+                agents = agents,
+                activeAgentId = activeAgentId,
+                skills = skills,
+                plugins = plugins,
+                externalProviders = externalProviders,
+                lastPluginTestResult = lastPluginTestResult,
+                onSelectActiveAgent = onSelectActiveAgent,
+                onSaveAgent = onSaveAgent,
+                onDeleteAgent = onDeleteAgent,
+                onSaveSkill = onSaveSkill,
+                onToggleSkill = onToggleSkill,
+                onDeleteSkill = onDeleteSkill,
+                onSavePlugin = onSavePlugin,
+                onTogglePlugin = onTogglePlugin,
+                onTestPlugin = onTestPlugin,
+                onDeletePlugin = onDeletePlugin
             )
+        } else {
+            if (showAutoDevPrView) {
+                SelfEvolutionPanel(
+                    githubRepo = githubRepo,
+                    hasGitHubToken = hasGitHubToken,
+                    evolutionState = selfEvolutionState,
+                    initialDraftRequest = selfEvolutionDraft,
+                    onSaveGitHubToken = onSaveGitHubToken,
+                    onClearGitHubToken = onClearGitHubToken,
+                    onGenerateProposal = onGenerateSelfEvolution,
+                    onApproveProposal = onApproveSelfEvolution,
+                    onResetEvolution = onResetSelfEvolution,
+                    onOpenGitHubUrl = onOpenGitHubUrl,
+                    onGoToEnginesRepoConfig = onGoToEnginesRepoConfig
+                )
+            } else {
+                CodingStudioPanel(
+                    state = codingState,
+                    activeExternalProviderLabel = activeExternalProviderLabel,
+                    githubRepo = githubRepo,
+                    hasGitHubToken = hasGitHubToken,
+                    onSetWorkspaceMode = onSetCodingWorkspaceMode,
+                    onSetEngineChoice = onSetCodingEngineChoice,
+                    onSetAutoApply = onSetCodingAutoApply,
+                    onSelectProject = onSelectCodingLocalProject,
+                    onOpenLocalFile = onOpenCodingLocalFile,
+                    onCreateLocalFile = onCreateCodingLocalFile,
+                    onRefreshGitHubFiles = onRefreshCodingGitHubFiles,
+                    onRunTask = onRunCodingTask,
+                    onApplyLocalPatches = onApplyCodingLocalPatches,
+                    onUndoLocalApply = onUndoCodingLocalApply,
+                    onPublishGitHubPr = onPublishCodingPatchesAsPr,
+                    onClearSession = onClearCodingSession,
+                    onOpenGitHubUrl = onOpenGitHubUrl,
+                    onGoToEnginesConfig = onGoToEnginesRepoConfig
+                )
+            }
         }
     }
 

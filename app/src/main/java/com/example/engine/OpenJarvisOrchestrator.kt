@@ -13,6 +13,7 @@ import com.example.data.RoutingMode
 import com.example.data.SettingsDataStore
 import com.example.data.TraceEntity
 import com.example.data.VoiceCommandEntity
+import com.example.extensions.ExtensionsRepository
 import com.example.vision.ScreenVisionManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -27,6 +28,7 @@ class OpenJarvisOrchestrator(
     val integrationManager: AppIntegrationManager,
     val deviceSettingsController: DeviceSettingsController,
     val screenVisionManager: ScreenVisionManager,
+    val extensionsRepository: ExtensionsRepository,
     private val isBackgroundRunningProvider: () -> Boolean = { false },
     private val batteryStatusProvider: () -> BatteryStatusSnapshot? = { null }
 ) {
@@ -56,6 +58,39 @@ class OpenJarvisOrchestrator(
                 engineType = sourceTag
             )
         )
+
+        // 0. Direct /plugin <trigger> [input] slash command
+        if (trimmed.startsWith("/plugin ", ignoreCase = true)) {
+            val rest = trimmed.removePrefix("/plugin ").removePrefix("/PLUGIN ").trim()
+            val triggerKey = rest.substringBefore(" ").trim()
+            val pluginInput = rest.substringAfter(" ", "").trim()
+            val result = extensionsRepository.executePlugin(triggerKey, pluginInput)
+            val reply = if (result.success) {
+                "Plugin ${result.pluginName} (${result.latencyMs}ms):\n${result.output}"
+            } else {
+                "Falha no plugin ${result.pluginName}: ${result.output}"
+            }
+            recordAssistantAndTrace(
+                sessionId = sessionId,
+                text = reply,
+                engineType = EngineType.EXTERNAL_API,
+                modelName = "plugin:${result.triggerKey}",
+                promptPreview = trimmed,
+                latencyMs = result.latencyMs,
+                tokensPerSec = 0.0,
+                success = result.success,
+                errorMessage = if (result.success) null else result.output
+            )
+            emit(
+                InferenceStreamEvent.Completed(
+                    fullText = reply,
+                    engineType = EngineType.EXTERNAL_API,
+                    modelName = "plugin:${result.triggerKey}",
+                    latencyMs = result.latencyMs
+                )
+            )
+            return@flow
+        }
 
         // 1. Always evaluate Offline Commands, App Integrations & Self-Navigation first
         val offlineMatch = offlineEngine.tryHandle(trimmed)
@@ -134,24 +169,44 @@ class OpenJarvisOrchestrator(
             screenVisionManager.markAnalyzing(true)
         }
 
-        val selfAwarenessContext = appSelfController.buildSelfAwarenessPrompt(
-            settings = settings,
-            isBackgroundRunning = isBackgroundRunningProvider(),
-            isScreenSharing = isScreenSharing,
-            lastVisualSummary = screenState.lastVisualSummary,
-            batteryStatus = batteryStatusProvider(),
-            deviceSettings = deviceSettingsController.readSnapshot()
+        val activeAgent = extensionsRepository.getAgentById(settings.activeAgentId)
+        val extensionsAddendum = extensionsRepository.buildExtensionsSystemAddendum(
+            activeAgentId = settings.activeAgentId,
+            userPrompt = effectivePrompt
         )
 
-        // 3. Delegate routing between Local Ollama (Wi-Fi) and Gemini API (Firebase AI Logic + Vision)
+        val selfAwarenessContext = buildString {
+            append(
+                appSelfController.buildSelfAwarenessPrompt(
+                    settings = settings,
+                    isBackgroundRunning = isBackgroundRunningProvider(),
+                    isScreenSharing = isScreenSharing,
+                    lastVisualSummary = screenState.lastVisualSummary,
+                    batteryStatus = batteryStatusProvider(),
+                    deviceSettings = deviceSettingsController.readSnapshot()
+                )
+            )
+            if (extensionsAddendum.isNotBlank()) {
+                append("\n\n")
+                append(extensionsAddendum)
+            }
+        }
+
+        val resolvedRoutingOverride = routingOverride ?: activeAgent?.preferredRoutingMode
+
+        // 3. Delegate routing across Local Ollama, External AI APIs (Claude/OpenAI), and Gemini Cloud
         networkEngineManager.streamInference(
             prompt = effectivePrompt,
             history = history,
             memories = memories,
             settings = settings,
-            routingOverride = routingOverride,
+            routingOverride = resolvedRoutingOverride,
             selfAwarenessContext = selfAwarenessContext,
-            attachedBitmap = effectiveBitmap
+            attachedBitmap = effectiveBitmap,
+            externalProviderIdOverride = activeAgent?.preferredExternalProviderId,
+            systemPromptOverride = activeAgent?.takeIf { it.id != ExtensionsRepository.DEFAULT_AGENT_ID }?.systemPrompt,
+            temperatureOverride = activeAgent?.takeIf { it.id != ExtensionsRepository.DEFAULT_AGENT_ID }?.temperature,
+            modelOverride = activeAgent?.preferredModel?.takeIf { it.isNotBlank() }
         ).collect { event ->
             when (event) {
                 is InferenceStreamEvent.Chunk -> emit(event)
@@ -177,8 +232,27 @@ class OpenJarvisOrchestrator(
                     } else {
                         emptyList()
                     }
-                    val finalReplyText = parsed.cleanText.ifBlank {
-                        executedNotes.joinToString(" ").ifBlank { "Ação executada." }
+                    // Intercept & execute any [[PLUGIN:trigger|input]] tags
+                    val parsedPlugins = ExtensionsRepository.parsePluginInvocations(parsed.cleanText)
+                    val pluginNotes = parsedPlugins.invocations.map { inv ->
+                        val res = extensionsRepository.executePlugin(inv.triggerKey, inv.input)
+                        if (res.success) {
+                            "[Plugin ${res.pluginName}]: ${res.output.take(500)}"
+                        } else {
+                            "[Plugin ${res.pluginName} erro]: ${res.output.take(200)}"
+                        }
+                    }
+
+                    val baseReply = parsedPlugins.cleanText.ifBlank {
+                        executedNotes.joinToString(" ")
+                    }
+                    val finalReplyText = buildString {
+                        if (baseReply.isNotBlank()) append(baseReply)
+                        if (pluginNotes.isNotEmpty()) {
+                            if (isNotBlank()) append("\n\n")
+                            append(pluginNotes.joinToString("\n"))
+                        }
+                        if (isBlank()) append("Ação executada.")
                     }
                     if (effectiveBitmap != null) {
                         screenVisionManager.recordVisualInterpretation(
