@@ -150,8 +150,8 @@ android {
     applicationId = "com.aistudio.openjarvis.vkmqrx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 16
-    versionName = "1.5.1"
+    versionCode = 17
+    versionName = "1.6.0"
 
     buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${packageOAuthInfo.projectId}\"")
     buildConfigField("String", "GOOGLE_OAUTH_WEB_CLIENT_ID", "\"${packageOAuthInfo.webClientId}\"")

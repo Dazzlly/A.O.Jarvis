@@ -232,6 +232,8 @@ fun EnginesScreen(
     onRequestOverlayPermission: () -> Unit = {},
     onExpandFloatingHudNow: () -> Unit = {},
     onUpdateFloatingHudOpacity: (Float) -> Unit = {},
+    onUpdateFloatingBubbleOpacity: (Float) -> Unit = {},
+    onUpdateFloatingBubbleSizeDp: (Int) -> Unit = {},
     onUpdateFloatingHudQuickActions: (List<HudQuickAction>) -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -299,6 +301,8 @@ fun EnginesScreen(
             FloatingHudSettingsCard(
                 hudEnabled = settings.floatingHudEnabled,
                 hudOpacity = settings.floatingHudOpacity,
+                bubbleOpacity = settings.floatingBubbleOpacity,
+                bubbleSizeDp = settings.floatingBubbleSizeDp,
                 quickActionIds = settings.floatingHudQuickActionIds,
                 hasOverlayPermission = hasOverlayPermission,
                 hudState = floatingHudState,
@@ -307,6 +311,8 @@ fun EnginesScreen(
                 onRequestOverlayPermission = onRequestOverlayPermission,
                 onOpenHudNow = onExpandFloatingHudNow,
                 onUpdateHudOpacity = onUpdateFloatingHudOpacity,
+                onUpdateBubbleOpacity = onUpdateFloatingBubbleOpacity,
+                onUpdateBubbleSizeDp = onUpdateFloatingBubbleSizeDp,
                 onUpdateQuickActions = onUpdateFloatingHudQuickActions
             )
         }

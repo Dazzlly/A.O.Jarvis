@@ -23,6 +23,14 @@ const val HUD_MIN_OPACITY = 0.35f
 const val HUD_MAX_OPACITY = 1.0f
 const val DEFAULT_HUD_OPACITY = 0.86f
 
+// Botão disco flutuante: 40% translúcido (= 60% de transparência) por padrão, com tamanho ajustável
+const val BUBBLE_MIN_OPACITY = 0.15f
+const val BUBBLE_MAX_OPACITY = 1.0f
+const val DEFAULT_BUBBLE_OPACITY = 0.40f
+const val BUBBLE_MIN_SIZE_DP = 42
+const val BUBBLE_MAX_SIZE_DP = 96
+const val DEFAULT_BUBBLE_SIZE_DP = 60
+
 /**
  * Ações reais estilo AssistiveTouch disponíveis para a fileira superior do HUD flutuante.
  */
@@ -174,6 +182,20 @@ object FloatingHudConfigHelper {
         val safePercent = percent.coerceIn(0, 65)
         return clampOpacity(1f - (safePercent / 100f))
     }
+
+    fun clampBubbleOpacity(raw: Float): Float = raw.coerceIn(BUBBLE_MIN_OPACITY, BUBBLE_MAX_OPACITY)
+
+    fun bubbleTransparencyPercent(opacity: Float): Int {
+        val clamped = clampBubbleOpacity(opacity)
+        return ((1f - clamped) * 100f).toInt().coerceIn(0, 85)
+    }
+
+    fun bubbleOpacityFromTransparencyPercent(percent: Int): Float {
+        val safePercent = percent.coerceIn(0, 85)
+        return clampBubbleOpacity(1f - (safePercent / 100f))
+    }
+
+    fun clampBubbleSizeDp(rawDp: Int): Int = rawDp.coerceIn(BUBBLE_MIN_SIZE_DP, BUBBLE_MAX_SIZE_DP)
 
     fun normalizeQuickActions(rawIds: List<String>): List<HudQuickAction> {
         val resolved = rawIds

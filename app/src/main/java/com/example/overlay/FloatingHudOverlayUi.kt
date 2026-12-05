@@ -4,9 +4,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,16 +52,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.core.DeviceSettingsSnapshot
 import com.example.data.AppThemeMode
 import com.example.engine.LiveVoiceState
@@ -67,44 +76,36 @@ import com.example.vision.ScreenShareState
 import com.example.voice.VoiceRuntimeState
 
 /**
- * Botão flutuante estilo AssistiveTouch que permanece acessível sobre qualquer app
- * quando o A.O.Jarvis está em segundo plano. Arrastável e reativo ao tema e opacidade.
+ * Botão flutuante em formato de disco luminoso vazado (logo oficial do A.O.Jarvis):
+ * - Mantém o furo central 100% transparente (vazado) sem fundo opaco atrás do disco
+ * - Brilho anelar suave ao redor da borda luminosa seguindo o tema/status ativo
+ * - Padrão 40% translúcido (= 60% de transparência) com tamanho e transparência ajustáveis
  */
 @Composable
 fun FloatingAssistiveBubble(
     opacity: Float,
+    sizeDp: Int = DEFAULT_BUBBLE_SIZE_DP,
     isListening: Boolean,
     isLiveActive: Boolean,
     isScreenSharing: Boolean,
     onTap: () -> Unit,
     onDragDelta: (dx: Float, dy: Float) -> Unit,
     onDragFinished: () -> Unit,
+    enableGestures: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val safeOpacity = FloatingHudConfigHelper.clampOpacity(opacity)
+    val safeOpacity = FloatingHudConfigHelper.clampBubbleOpacity(opacity)
+    val safeSize = FloatingHudConfigHelper.clampBubbleSizeDp(sizeDp).dp
     val accent = when {
         isListening -> MaterialTheme.colorScheme.error
         isLiveActive -> MaterialTheme.colorScheme.primary
         isScreenSharing -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.primary
     }
-    val bubbleIcon = when {
-        isListening -> Icons.Rounded.Mic
-        isLiveActive -> Icons.Rounded.GraphicEq
-        isScreenSharing -> Icons.Rounded.ScreenShare
-        else -> Icons.Rounded.AutoAwesome
-    }
+    val hasActiveSignal = isListening || isLiveActive || isScreenSharing
 
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = safeOpacity),
-        border = BorderStroke(
-            width = if (isListening || isLiveActive || isScreenSharing) 2.dp else 1.4.dp,
-            color = accent.copy(alpha = 0.85f)
-        ),
-        shadowElevation = 8.dp,
-        modifier = modifier
-            .size(56.dp)
+    val gestureMod = if (enableGestures) {
+        Modifier
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragEnd = { onDragFinished() },
@@ -115,34 +116,63 @@ fun FloatingAssistiveBubble(
                     }
                 )
             }
-            .clickable(onClick = onTap)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onTap
+            )
+    } else {
+        Modifier
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(safeSize + 10.dp)
+            .then(gestureMod)
             .testTag("floating_assistive_bubble")
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        // Anel de glow externo e interno vazado (centro permanece totalmente furado/transparente)
+        Canvas(modifier = Modifier.size(safeSize + 8.dp)) {
+            val outerRadius = (size.minDimension / 2f) - 2.dp.toPx()
+            val innerRingRadius = outerRadius * 0.42f
+            val glowAlpha = (safeOpacity * if (hasActiveSignal) 0.95f else 0.72f).coerceIn(0.14f, 0.92f)
+            drawCircle(
+                color = accent.copy(alpha = glowAlpha * 0.28f),
+                radius = outerRadius,
+                style = Stroke(width = 6.dp.toPx())
+            )
+            drawCircle(
+                color = accent.copy(alpha = glowAlpha * 0.65f),
+                radius = outerRadius - 1.5.dp.toPx(),
+                style = Stroke(width = 2.dp.toPx())
+            )
+            drawCircle(
+                color = accent.copy(alpha = glowAlpha * 0.45f),
+                radius = innerRingRadius,
+                style = Stroke(width = 1.6.dp.toPx())
+            )
+        }
+
+        // Logo Tron Data Disc vazada no centro com transparência configurável
+        Image(
+            painter = painterResource(id = R.drawable.tron_data_disc_transparent),
+            contentDescription = "Abrir HUD flutuante do A.O.Jarvis",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .size(safeSize)
+                .alpha(safeOpacity)
+        )
+
+        if (hasActiveSignal) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(9.dp)
                     .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = bubbleIcon,
-                    contentDescription = "Abrir HUD flutuante do A.O.Jarvis",
-                    tint = accent,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            if (isListening || isLiveActive || isScreenSharing) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(accent)
-                )
-            }
+                    .background(accent)
+            )
         }
     }
 }
@@ -225,18 +255,11 @@ fun FloatingJarvisHudCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    voiceState.isListening -> MaterialTheme.colorScheme.error
-                                    isLiveActive -> MaterialTheme.colorScheme.primary
-                                    screenShareState.isSharing -> MaterialTheme.colorScheme.tertiary
-                                    else -> MaterialTheme.colorScheme.primary
-                                }
-                            )
+                    Image(
+                        painter = painterResource(id = R.drawable.tron_data_disc_transparent),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(20.dp)
                     )
                     Text(
                         text = "A.O.Jarvis HUD",

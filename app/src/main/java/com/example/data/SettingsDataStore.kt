@@ -113,6 +113,8 @@ data class JarvisSettings(
     val activeAgentId: String = "agent_default",
     val floatingHudEnabled: Boolean = false,
     val floatingHudOpacity: Float = com.example.overlay.DEFAULT_HUD_OPACITY,
+    val floatingBubbleOpacity: Float = com.example.overlay.DEFAULT_BUBBLE_OPACITY,
+    val floatingBubbleSizeDp: Int = com.example.overlay.DEFAULT_BUBBLE_SIZE_DP,
     val floatingHudQuickActionIds: List<String> = com.example.overlay.HudQuickAction.DEFAULT_IDS
 )
 
@@ -150,6 +152,8 @@ class SettingsDataStore(private val context: Context) {
         val ACTIVE_AGENT_ID = stringPreferencesKey("active_agent_id")
         val FLOATING_HUD_ENABLED = booleanPreferencesKey("floating_hud_enabled")
         val FLOATING_HUD_OPACITY = floatPreferencesKey("floating_hud_opacity")
+        val FLOATING_BUBBLE_OPACITY = floatPreferencesKey("floating_bubble_opacity")
+        val FLOATING_BUBBLE_SIZE_DP = intPreferencesKey("floating_bubble_size_dp")
         val FLOATING_HUD_QUICK_ACTIONS = stringPreferencesKey("floating_hud_quick_actions")
     }
 
@@ -201,6 +205,12 @@ class SettingsDataStore(private val context: Context) {
             floatingHudEnabled = prefs[Keys.FLOATING_HUD_ENABLED] ?: false,
             floatingHudOpacity = com.example.overlay.FloatingHudConfigHelper.clampOpacity(
                 prefs[Keys.FLOATING_HUD_OPACITY] ?: com.example.overlay.DEFAULT_HUD_OPACITY
+            ),
+            floatingBubbleOpacity = com.example.overlay.FloatingHudConfigHelper.clampBubbleOpacity(
+                prefs[Keys.FLOATING_BUBBLE_OPACITY] ?: com.example.overlay.DEFAULT_BUBBLE_OPACITY
+            ),
+            floatingBubbleSizeDp = com.example.overlay.FloatingHudConfigHelper.clampBubbleSizeDp(
+                prefs[Keys.FLOATING_BUBBLE_SIZE_DP] ?: com.example.overlay.DEFAULT_BUBBLE_SIZE_DP
             ),
             floatingHudQuickActionIds = hudQuickActions
         )
@@ -366,6 +376,18 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateFloatingHudOpacity(opacity: Float) {
         context.jarvisDataStore.edit {
             it[Keys.FLOATING_HUD_OPACITY] = com.example.overlay.FloatingHudConfigHelper.clampOpacity(opacity)
+        }
+    }
+
+    suspend fun updateFloatingBubbleOpacity(opacity: Float) {
+        context.jarvisDataStore.edit {
+            it[Keys.FLOATING_BUBBLE_OPACITY] = com.example.overlay.FloatingHudConfigHelper.clampBubbleOpacity(opacity)
+        }
+    }
+
+    suspend fun updateFloatingBubbleSizeDp(sizeDp: Int) {
+        context.jarvisDataStore.edit {
+            it[Keys.FLOATING_BUBBLE_SIZE_DP] = com.example.overlay.FloatingHudConfigHelper.clampBubbleSizeDp(sizeDp)
         }
     }
 

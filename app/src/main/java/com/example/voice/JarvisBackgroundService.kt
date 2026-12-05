@@ -88,6 +88,35 @@ class JarvisBackgroundService : Service() {
             onTriggerReceived = { req -> handleLanTrigger(req) },
             onSyncPullRequested = { sinceMs -> buildDesktopSyncPullJson(sinceMs) },
             onSyncPushReceived = { payload, senderDeviceId -> handleDesktopSyncPush(payload, senderDeviceId) },
+            onMetaWebhookVerify = { incomingToken ->
+                val expected = coordinator.automationRepository.whatsAppConfig.value.verifyToken
+                !incomingToken.isNullOrBlank() && expected.isNotBlank() &&
+                    java.security.MessageDigest.isEqual(
+                        incomingToken.toByteArray(Charsets.UTF_8),
+                        expected.toByteArray(Charsets.UTF_8)
+                    )
+            },
+            onMetaWebhookEvent = { rawJson ->
+                coordinator.automationEngine.ingestMetaWebhookPayload(rawJson)
+            },
+            onAutomationWebhookTrigger = { filterTag, rawJson ->
+                val webhookFlows = coordinator.automationRepository.flows.value.filter { flow ->
+                    flow.enabled && flow.triggerType == com.example.automation.FlowTriggerType.WEBHOOK &&
+                        (flow.triggerFilter.isBlank() ||
+                            filterTag.equals(flow.triggerFilter, ignoreCase = true) ||
+                            rawJson.contains(flow.triggerFilter, ignoreCase = true))
+                }
+                webhookFlows.forEach { flow ->
+                    serviceScope.launch(Dispatchers.IO) {
+                        coordinator.automationEngine.runFlow(
+                            flowId = flow.id,
+                            initialInput = rawJson.take(1600),
+                            senderLabel = "lan_webhook"
+                        )
+                    }
+                }
+                webhookFlows.size
+            },
             securityManager = coordinator.desktopBridgeSecurityManager
         )
         createNotificationChannel()

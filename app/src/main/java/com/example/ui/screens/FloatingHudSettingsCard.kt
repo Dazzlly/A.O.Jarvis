@@ -57,6 +57,11 @@ import androidx.compose.ui.unit.dp
 import com.example.core.DeviceSettingsSnapshot
 import com.example.data.AppThemeMode
 import com.example.engine.LiveVoiceState
+import com.example.overlay.BUBBLE_MAX_SIZE_DP
+import com.example.overlay.BUBBLE_MIN_SIZE_DP
+import com.example.overlay.DEFAULT_BUBBLE_OPACITY
+import com.example.overlay.DEFAULT_BUBBLE_SIZE_DP
+import com.example.overlay.FloatingAssistiveBubble
 import com.example.overlay.FloatingHudConfigHelper
 import com.example.overlay.FloatingHudRuntimeState
 import com.example.overlay.FloatingJarvisHudCard
@@ -79,6 +84,8 @@ import kotlin.math.roundToInt
 fun FloatingHudSettingsCard(
     hudEnabled: Boolean,
     hudOpacity: Float,
+    bubbleOpacity: Float = DEFAULT_BUBBLE_OPACITY,
+    bubbleSizeDp: Int = DEFAULT_BUBBLE_SIZE_DP,
     quickActionIds: List<String>,
     hasOverlayPermission: Boolean,
     hudState: FloatingHudRuntimeState,
@@ -87,6 +94,8 @@ fun FloatingHudSettingsCard(
     onRequestOverlayPermission: () -> Unit,
     onOpenHudNow: () -> Unit,
     onUpdateHudOpacity: (Float) -> Unit,
+    onUpdateBubbleOpacity: (Float) -> Unit = {},
+    onUpdateBubbleSizeDp: (Int) -> Unit = {},
     onUpdateQuickActions: (List<HudQuickAction>) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -99,6 +108,13 @@ fun FloatingHudSettingsCard(
     }
     val transparencyPercent = remember(hudOpacity) {
         FloatingHudConfigHelper.transparencyPercent(hudOpacity)
+    }
+    val bubbleTransparencyPercent = remember(bubbleOpacity) {
+        FloatingHudConfigHelper.bubbleTransparencyPercent(bubbleOpacity)
+    }
+    val bubbleTranslucentPercent = 100 - bubbleTransparencyPercent
+    val safeBubbleSize = remember(bubbleSizeDp) {
+        FloatingHudConfigHelper.clampBubbleSizeDp(bubbleSizeDp)
     }
     var swapSlotIndex by remember { mutableStateOf<Int?>(null) }
 
@@ -227,18 +243,77 @@ fun FloatingHudSettingsCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 2. Transparency Slider (0% = sólido, 65% = bem translúcido)
+            // 2. Floating Disc Logo (Hollow Glow) Size & Transparency
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Transparência do HUD",
+                    text = "Transparência do Disco Flutuante",
                     style = MaterialTheme.typography.titleSmall
                 )
                 Text(
-                    text = "$transparencyPercent% translúcido",
+                    text = "$bubbleTransparencyPercent% transp. ($bubbleTranslucentPercent% visível)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Slider(
+                value = bubbleTransparencyPercent.toFloat(),
+                onValueChange = { pct ->
+                    onUpdateBubbleOpacity(
+                        FloatingHudConfigHelper.bubbleOpacityFromTransparencyPercent(pct.roundToInt())
+                    )
+                },
+                valueRange = 0f..85f,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("floating_bubble_transparency_slider")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Tamanho do Disco Flutuante",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    text = "${safeBubbleSize} dp",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Slider(
+                value = safeBubbleSize.toFloat(),
+                onValueChange = { sizeVal ->
+                    onUpdateBubbleSizeDp(sizeVal.roundToInt())
+                },
+                valueRange = BUBBLE_MIN_SIZE_DP.toFloat()..BUBBLE_MAX_SIZE_DP.toFloat(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("floating_bubble_size_slider")
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // 2B. Expanded HUD Transparency Slider (0% = sólido, 65% = bem translúcido)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Transparência do HUD Expandido",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    text = "$transparencyPercent% transparente",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
@@ -257,42 +332,76 @@ fun FloatingHudSettingsCard(
                     .testTag("hud_transparency_slider")
             )
 
-            // 3. Live Visual Preview against a subtle themed backdrop so transparency is visibly clear
+            // 3. Live Visual Preview against a subtle themed backdrop so disc hollow center & transparency are clearly visible
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
                         brush = Brush.horizontalGradient(
                             colors = listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f),
-                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f)
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.24f),
+                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)
                             )
                         ),
                         shape = RoundedCornerShape(20.dp)
                     )
-                    .padding(10.dp),
+                    .padding(12.dp),
                 contentAlignment = Alignment.Center
             ) {
-                FloatingJarvisHudCard(
-                    quickActions = activeActions,
-                    opacity = hudOpacity,
-                    deviceSnapshot = deviceSnapshot,
-                    voiceState = VoiceRuntimeState(),
-                    liveVoiceState = LiveVoiceState.Idle,
-                    screenShareState = ScreenShareState(),
-                    hudState = FloatingHudRuntimeState(),
-                    onQuickActionClick = {},
-                    onSendPrompt = {},
-                    onMicClick = {},
-                    onLiveToggle = {},
-                    onScreenShareToggle = {},
-                    onAnalyzeScreenNow = {},
-                    onOpenFullApp = {},
-                    onCollapse = {},
-                    onDismissFeedback = {},
-                    previewMode = true
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        FloatingAssistiveBubble(
+                            isListening = false,
+                            isLiveActive = false,
+                            isScreenSharing = false,
+                            opacity = bubbleOpacity,
+                            sizeDp = safeBubbleSize,
+                            enableGestures = false,
+                            onTap = {},
+                            onDragDelta = { _, _ -> },
+                            onDragFinished = {}
+                        )
+                        Column {
+                            Text(
+                                text = "Prévia do Disco Flutuante",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Centro vazado + glow luminoso · padrão 60% transparente",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    FloatingJarvisHudCard(
+                        quickActions = activeActions,
+                        opacity = hudOpacity,
+                        deviceSnapshot = deviceSnapshot,
+                        voiceState = VoiceRuntimeState(),
+                        liveVoiceState = LiveVoiceState.Idle,
+                        screenShareState = ScreenShareState(),
+                        hudState = FloatingHudRuntimeState(),
+                        onQuickActionClick = {},
+                        onSendPrompt = {},
+                        onMicClick = {},
+                        onLiveToggle = {},
+                        onScreenShareToggle = {},
+                        onAnalyzeScreenNow = {},
+                        onOpenFullApp = {},
+                        onCollapse = {},
+                        onDismissFeedback = {},
+                        previewMode = true
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))

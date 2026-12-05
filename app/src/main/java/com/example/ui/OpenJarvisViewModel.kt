@@ -13,6 +13,19 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.assistant.DefaultAssistantManager
 import com.example.assistant.DefaultAssistantStatus
+import com.example.automation.AiAutomationRuntimeState
+import com.example.automation.AppApiConnector
+import com.example.automation.AppApiProvider
+import com.example.automation.AutomationFlow
+import com.example.automation.AutomationWebhook
+import com.example.automation.FlowRunLog
+import com.example.automation.ScheduledAiAutomation
+import com.example.automation.SmartHomeDevice
+import com.example.automation.SmartHomePlatform
+import com.example.automation.SmartHomeRoutine
+import com.example.automation.WebhookHttpMethod
+import com.example.automation.WhatsAppCloudConfig
+import com.example.automation.WhatsAppInboxMessage
 import com.example.cloud.CloudMemory
 import com.example.cloud.CloudSession
 import com.example.cloud.CloudSyncSummary
@@ -132,9 +145,26 @@ class OpenJarvisViewModel(
     private val externalAiEngine = coordinator.externalAiEngine
     private val extensionsRepository = coordinator.extensionsRepository
     private val codingAgentEngine = coordinator.codingAgentEngine
+    private val automationRepository = coordinator.automationRepository
+    private val automationEngine = coordinator.automationEngine
     private val batteryOptimizationManager = coordinator.batteryOptimizationManager
     private val wakeWordDetector = coordinator.wakeWordDetector
     private val defaultAssistantManager = DefaultAssistantManager(application.applicationContext)
+
+    val smartHomeDevices: StateFlow<List<SmartHomeDevice>> = automationRepository.smartHomeDevices
+    val smartHomeRoutines: StateFlow<List<SmartHomeRoutine>> = automationRepository.routines
+    val scheduledAiAutomations: StateFlow<List<ScheduledAiAutomation>> = automationRepository.aiAutomations
+    val aiAutomationRuntimeState: StateFlow<AiAutomationRuntimeState> = automationEngine.aiRuntimeState
+    val automationWebhooks: StateFlow<List<AutomationWebhook>> = automationRepository.webhooks
+    val automationFlows: StateFlow<List<AutomationFlow>> = automationRepository.flows
+    val automationFlowRunLogs: StateFlow<List<FlowRunLog>> = automationRepository.flowRunLogs
+    val isExecutingAutomationFlow: StateFlow<Boolean> = automationEngine.isExecutingFlow
+    val whatsAppCloudConfig: StateFlow<WhatsAppCloudConfig> = automationRepository.whatsAppConfig
+    val whatsAppInboxMessages: StateFlow<List<WhatsAppInboxMessage>> = automationRepository.whatsAppMessages
+    val appApiConnectors: StateFlow<List<AppApiConnector>> = automationRepository.appApiConnectors
+
+    private val _lastAutomationActionBanner = MutableStateFlow<String?>(null)
+    val lastAutomationActionBanner: StateFlow<String?> = _lastAutomationActionBanner.asStateFlow()
 
     private val _defaultAssistantStatus = MutableStateFlow(defaultAssistantManager.readStatus())
     val defaultAssistantStatus: StateFlow<DefaultAssistantStatus> = _defaultAssistantStatus.asStateFlow()
@@ -1832,8 +1862,236 @@ class OpenJarvisViewModel(
         settingsDataStore.updateFloatingHudOpacity(opacity)
     }
 
+    fun updateFloatingBubbleOpacity(opacity: Float) = viewModelScope.launch {
+        settingsDataStore.updateFloatingBubbleOpacity(opacity)
+    }
+
+    fun updateFloatingBubbleSizeDp(sizeDp: Int) = viewModelScope.launch {
+        settingsDataStore.updateFloatingBubbleSizeDp(sizeDp)
+    }
+
     fun updateFloatingHudQuickActions(actions: List<HudQuickAction>) = viewModelScope.launch {
         settingsDataStore.updateFloatingHudQuickActions(actions)
+    }
+
+    // -----------------------------------------------------------------------
+    // Automações: Smart Home, Rotinas, IA Contínua, Webhooks, n8n, Meta WhatsApp & APIs
+    // -----------------------------------------------------------------------
+
+    fun dismissAutomationActionBanner() {
+        _lastAutomationActionBanner.value = null
+    }
+
+    fun saveSmartHomeDevice(
+        id: String?,
+        name: String,
+        room: String,
+        platform: SmartHomePlatform,
+        endpointUrl: String,
+        entityId: String,
+        onPayload: String,
+        offPayload: String,
+        appPackageName: String,
+        authHeaderName: String,
+        authTokenInput: String?
+    ) {
+        automationRepository.saveSmartHomeDevice(
+            id = id,
+            name = name,
+            room = room,
+            platform = platform,
+            endpointUrl = endpointUrl,
+            entityId = entityId,
+            onPayload = onPayload,
+            offPayload = offPayload,
+            appPackageName = appPackageName,
+            authHeaderName = authHeaderName,
+            authTokenInput = authTokenInput
+        )
+        _lastAutomationActionBanner.value = "Dispositivo '$name' salvo."
+    }
+
+    fun controlSmartHomeDevice(deviceId: String, turnOn: Boolean?) = viewModelScope.launch {
+        val res = automationEngine.controlSmartHomeDevice(deviceId, turnOn)
+        _lastAutomationActionBanner.value = res.message
+    }
+
+    fun deleteSmartHomeDevice(deviceId: String) {
+        automationRepository.deleteSmartHomeDevice(deviceId)
+    }
+
+    fun saveSmartHomeRoutine(routine: SmartHomeRoutine) {
+        automationRepository.saveRoutine(routine)
+        _lastAutomationActionBanner.value = "Rotina '${routine.name}' salva."
+    }
+
+    fun runSmartHomeRoutine(routineId: String) = viewModelScope.launch {
+        _lastAutomationActionBanner.value = "Executando rotina…"
+        val res = automationEngine.runRoutine(routineId)
+        _lastAutomationActionBanner.value = res.message
+    }
+
+    fun deleteSmartHomeRoutine(routineId: String) {
+        automationRepository.deleteRoutine(routineId)
+    }
+
+    fun saveScheduledAiAutomation(automation: ScheduledAiAutomation) {
+        automationRepository.saveAiAutomation(automation)
+        _lastAutomationActionBanner.value = "Automação de IA '${automation.name}' salva."
+    }
+
+    fun startScheduledAiAutomation(automationId: String) {
+        automationEngine.startAiAutomation(automationId)
+    }
+
+    fun stopScheduledAiAutomation(automationId: String) {
+        automationEngine.stopAiAutomation(automationId)
+    }
+
+    fun stopAllScheduledAiAutomations() {
+        automationEngine.stopAllAiAutomations()
+    }
+
+    fun runScheduledAiAutomationOnce(automationId: String) = viewModelScope.launch {
+        _lastAutomationActionBanner.value = "Executando prompt de IA…"
+        val res = automationEngine.runAiAutomationOnce(automationId)
+        _lastAutomationActionBanner.value = res.output.ifBlank { res.message }.take(220)
+    }
+
+    fun deleteScheduledAiAutomation(automationId: String) {
+        automationEngine.stopAiAutomation(automationId)
+        automationRepository.deleteAiAutomation(automationId)
+    }
+
+    fun saveAutomationWebhook(
+        id: String?,
+        name: String,
+        url: String,
+        method: WebhookHttpMethod,
+        headersJson: String,
+        bodyTemplate: String,
+        authHeaderName: String,
+        authTokenInput: String?
+    ) {
+        automationRepository.saveWebhook(
+            id = id,
+            name = name,
+            url = url,
+            method = method,
+            headersJson = headersJson,
+            bodyTemplate = bodyTemplate,
+            authHeaderName = authHeaderName,
+            authTokenInput = authTokenInput
+        )
+        _lastAutomationActionBanner.value = "Webhook '$name' salvo."
+    }
+
+    fun triggerAutomationWebhook(webhookId: String, inputValue: String) = viewModelScope.launch {
+        _lastAutomationActionBanner.value = "Disparando webhook…"
+        val res = automationEngine.triggerWebhook(webhookId, inputValue)
+        _lastAutomationActionBanner.value = "${res.message}${if (res.output.isNotBlank()) " · ${res.output.take(120)}" else ""}"
+    }
+
+    fun deleteAutomationWebhook(webhookId: String) {
+        automationRepository.deleteWebhook(webhookId)
+    }
+
+    fun saveAutomationFlow(flow: AutomationFlow) {
+        automationRepository.saveFlow(flow)
+        _lastAutomationActionBanner.value = "Fluxo '${flow.name}' salvo."
+    }
+
+    fun toggleAutomationFlowEnabled(flowId: String) {
+        automationRepository.toggleFlowEnabled(flowId)
+    }
+
+    fun runAutomationFlow(flowId: String, initialInput: String) = viewModelScope.launch {
+        val log = automationEngine.runFlow(flowId, initialInput)
+        _lastAutomationActionBanner.value = log.summary
+    }
+
+    fun deleteAutomationFlow(flowId: String) {
+        automationRepository.deleteFlow(flowId)
+    }
+
+    fun saveWhatsAppCloudConfig(
+        phoneNumberId: String,
+        wabaId: String,
+        verifyToken: String,
+        relayInboxUrl: String,
+        accessTokenInput: String?,
+        enabled: Boolean,
+        autoTriggerFlows: Boolean
+    ) {
+        automationRepository.saveWhatsAppConfig(
+            phoneNumberId = phoneNumberId,
+            wabaId = wabaId,
+            verifyToken = verifyToken,
+            relayInboxUrl = relayInboxUrl,
+            accessTokenInput = accessTokenInput,
+            enabled = enabled,
+            autoTriggerFlows = autoTriggerFlows
+        )
+    }
+
+    fun verifyWhatsAppConnection() = viewModelScope.launch {
+        _lastAutomationActionBanner.value = "Verificando Meta WhatsApp Cloud API…"
+        val res = automationEngine.verifyWhatsAppConnection()
+        _lastAutomationActionBanner.value = res.message
+    }
+
+    fun sendWhatsAppMessage(toPhone: String, body: String) = viewModelScope.launch {
+        _lastAutomationActionBanner.value = "Enviando WhatsApp via Meta Cloud API…"
+        val res = automationEngine.sendWhatsAppTextMessage(toPhone, body)
+        _lastAutomationActionBanner.value = res.message
+    }
+
+    fun syncWhatsAppInbox() = viewModelScope.launch {
+        val res = automationEngine.syncWhatsAppInboxFromRelay()
+        _lastAutomationActionBanner.value = res.message
+    }
+
+    fun summarizeWhatsAppInbox() = viewModelScope.launch {
+        _lastAutomationActionBanner.value = "Resumindo mensagens do WhatsApp com IA…"
+        val res = automationEngine.summarizeWhatsAppInboxWithAi()
+        _lastAutomationActionBanner.value = res.output.ifBlank { res.message }.take(260)
+    }
+
+    fun clearWhatsAppMessages() {
+        automationRepository.clearWhatsAppMessages()
+    }
+
+    fun saveAppApiConnector(
+        id: String?,
+        name: String,
+        provider: AppApiProvider,
+        baseUrl: String,
+        authHeaderName: String,
+        authPrefix: String,
+        testPath: String,
+        apiKeyInput: String?
+    ) {
+        automationRepository.saveAppApiConnector(
+            id = id,
+            name = name,
+            provider = provider,
+            baseUrl = baseUrl,
+            authHeaderName = authHeaderName,
+            authPrefix = authPrefix,
+            testPath = testPath,
+            apiKeyInput = apiKeyInput
+        )
+        _lastAutomationActionBanner.value = "API '$name' salva com chave criptografada."
+    }
+
+    fun probeAppApiConnector(connectorId: String) = viewModelScope.launch {
+        _lastAutomationActionBanner.value = "Testando conexão da API…"
+        val res = automationEngine.probeAppApiConnector(connectorId)
+        _lastAutomationActionBanner.value = res.message
+    }
+
+    fun deleteAppApiConnector(connectorId: String) {
+        automationRepository.deleteAppApiConnector(connectorId)
     }
 
     override fun onCleared() {

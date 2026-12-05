@@ -1,0 +1,6 @@
+v1.6.0:
+- New Automations tab with n8n-style visual workflows (Trigger -> IF Condition -> AI -> HTTP/Webhook -> Smart Home -> WhatsApp -> Output) and per-node execution traces.
+- Smart Home & Routines supporting Home Assistant REST API, Philips Hue Bridge, Tuya/IFTTT webhooks, ESPHome/Tasmota HTTP devices, and third-party smart home app launchers.
+- Scheduled AI Automations & Auto-Continuity loop mode with real stop conditions (response keyword match, minimum battery %, Wi-Fi only, charging only, max cycles, and instant Stop).
+- Incoming/Outgoing Webhooks + official Meta WhatsApp Cloud API v21.0 integration (verify, send, read incoming messages via webhook/relay, AI inbox summary) + Open App API connectors (Telegram, Notion, Discord, Slack, Spotify, GitHub, Custom REST).
+- Official glowing hollow-center Tron Data Disc logo in the side navigation drawer and floating assistive button (default 40% translucent / 60% transparent) with adjustable size and transparency in Settings.

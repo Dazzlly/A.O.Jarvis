@@ -199,9 +199,10 @@ class JarvisFloatingHudService : Service(), LifecycleOwner, ViewModelStoreOwner,
                     customAccentArgb = settings.customAccentColor
                 ) {
                     if (!expanded) {
-                        Box(modifier = Modifier.padding(4.dp)) {
+                        Box(modifier = Modifier.padding(2.dp)) {
                             FloatingAssistiveBubble(
-                                opacity = settings.floatingHudOpacity,
+                                opacity = settings.floatingBubbleOpacity,
+                                sizeDp = settings.floatingBubbleSizeDp,
                                 isListening = voiceState.isListening,
                                 isLiveActive = liveVoiceState is LiveVoiceState.Active ||
                                     liveVoiceState is LiveVoiceState.Connecting,

@@ -60,6 +60,12 @@ data class LanServerState(
 
     val eventsUrl: String
         get() = "$baseUrl/v1/events"
+
+    val whatsAppWebhookUrl: String
+        get() = "$baseUrl/webhooks/meta/whatsapp"
+
+    val flowWebhookUrl: String
+        get() = "$baseUrl/v1/automations/webhook"
 }
 
 data class LanTriggerRequest(
@@ -98,6 +104,9 @@ class LocalNetworkTriggerServer(
     private val onSyncPushReceived: suspend (JSONObject, String?) -> LanTriggerResponse = { _, _ ->
         LanTriggerResponse(200, JSONObject().put("status", "ok"))
     },
+    private val onMetaWebhookVerify: (verifyToken: String?) -> Boolean = { false },
+    private val onMetaWebhookEvent: suspend (rawJson: String) -> Int = { 0 },
+    private val onAutomationWebhookTrigger: suspend (filterTag: String, rawJson: String) -> Int = { _, _ -> 0 },
     val securityManager: DesktopBridgeSecurityManager = DesktopBridgeSecurityManager()
 ) {
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -293,6 +302,35 @@ class LocalNetworkTriggerServer(
                         .put("auth_methods", JSONArray().put("hmac-sha256-session").put("x-jarvis-token"))
                 )
                 return
+            }
+
+            // 1B) Official Meta WhatsApp Cloud API Webhook verification (GET) & event ingestion (POST)
+            if (path == "/webhooks/meta/whatsapp") {
+                if (securityManager.isRateLimited(remoteIp)) {
+                    writeJsonResponse(output, 429, JSONObject().put("error", "Rate limit excedido."))
+                    return
+                }
+                if (method == "GET") {
+                    val mode = queryParams["hub.mode"]
+                    val token = queryParams["hub.verify_token"]
+                    val challenge = queryParams["hub.challenge"].orEmpty()
+                    if (mode == "subscribe" && challenge.isNotBlank() && onMetaWebhookVerify(token)) {
+                        writePlainTextResponse(output, 200, challenge)
+                    } else {
+                        writeJsonResponse(output, 403, JSONObject().put("error", "Verify token Meta inválido."))
+                    }
+                    return
+                }
+                if (method == "POST") {
+                    val bodyStr = readJsonBodyOrRespondError(input, output, headers, MAX_SYNC_BODY_BYTES) ?: return
+                    val added = onMetaWebhookEvent(bodyStr)
+                    writeJsonResponse(
+                        output,
+                        200,
+                        JSONObject().put("status", "received").put("messages_ingested", added)
+                    )
+                    return
+                }
             }
 
             // 2) Public rate-limited HMAC challenge-response pairing endpoints
@@ -518,6 +556,19 @@ class LocalNetworkTriggerServer(
                     writeJsonResponse(output, response.statusCode, response.body)
                 }
 
+                method == "POST" && (path == "/v1/automations/webhook" || path == "/webhooks/flow") -> {
+                    val bodyStr = readJsonBodyOrRespondError(input, output, headers, MAX_SYNC_BODY_BYTES) ?: return
+                    val filterTag = queryParams["tag"].orEmpty()
+                    val triggeredCount = onAutomationWebhookTrigger(filterTag, bodyStr)
+                    writeJsonResponse(
+                        output,
+                        200,
+                        JSONObject()
+                            .put("status", "ok")
+                            .put("flows_triggered", triggeredCount)
+                    )
+                }
+
                 else -> {
                     writeJsonResponse(
                         output,
@@ -736,6 +787,23 @@ class LocalNetworkTriggerServer(
             append("Connection: close\r\n\r\n")
         }.toByteArray(StandardCharsets.UTF_8)
 
+        runCatching {
+            output.write(headers)
+            output.write(bodyBytes)
+            output.flush()
+        }
+    }
+
+    private fun writePlainTextResponse(output: OutputStream, statusCode: Int, text: String) {
+        val statusText = if (statusCode == 200) "OK" else "Error"
+        val bodyBytes = text.toByteArray(StandardCharsets.UTF_8)
+        val headers = buildString {
+            append("HTTP/1.1 $statusCode $statusText\r\n")
+            append("Content-Type: text/plain; charset=utf-8\r\n")
+            append("Content-Length: ${bodyBytes.size}\r\n")
+            append("X-Content-Type-Options: nosniff\r\n")
+            append("Connection: close\r\n\r\n")
+        }.toByteArray(StandardCharsets.UTF_8)
         runCatching {
             output.write(headers)
             output.write(bodyBytes)

@@ -3,6 +3,7 @@
     <string name="nav_console">Início</string>
     <string name="nav_engines">Configurações</string>
     <string name="nav_tools">AutoCode</string>
+    <string name="nav_automations">Automações</string>
     <string name="nav_telemetry">Histórico</string>
     <string name="cd_open_navigation_drawer">Abrir menu lateral</string>
 

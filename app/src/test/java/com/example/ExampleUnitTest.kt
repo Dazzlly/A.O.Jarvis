@@ -201,5 +201,91 @@ class ExampleUnitTest {
         assertEquals(0.70f, opacity, 0.001f)
         assertEquals(30, FloatingHudConfigHelper.transparencyPercent(opacity))
         assertEquals(0.35f, FloatingHudConfigHelper.clampOpacity(0.10f), 0.001f)
+
+        // Hollow floating disc logo defaults: 40% translucent (= 60% transparent) & adjustable size
+        assertEquals(60, FloatingHudConfigHelper.bubbleTransparencyPercent(com.example.overlay.DEFAULT_BUBBLE_OPACITY))
+        assertEquals(0.40f, FloatingHudConfigHelper.bubbleOpacityFromTransparencyPercent(60), 0.001f)
+        assertEquals(42, FloatingHudConfigHelper.clampBubbleSizeDp(10))
+        assertEquals(96, FloatingHudConfigHelper.clampBubbleSizeDp(180))
+    }
+
+    @Test
+    fun automationEvaluator_interpolatesAndChecksStopConditions() {
+        val interpolated = com.example.automation.AutomationEvaluator.interpolateTemplate(
+            "Msg={{input}} Bat={{battery}}%",
+            mapOf("input" to "Alerta", "battery" to "82")
+        )
+        assertEquals("Msg=Alerta Bat=82%", interpolated)
+
+        val condOk = com.example.automation.AutomationEvaluator.evaluateCondition(
+            operator = com.example.automation.FlowConditionOperator.CONTAINS,
+            expectedValue = "urgente",
+            currentOutput = "Chamado URGENTE na sala",
+            batteryPercent = 80,
+            isWifiConnected = true
+        )
+        assertTrue(condOk.passed)
+
+        val stopByKeyword = com.example.automation.AutomationEvaluator.evaluateAiStopConditions(
+            conditions = com.example.automation.AiAutomationConditions(
+                stopIfResponseContains = "CONCLUIDO",
+                stopIfBatteryBelowPercent = 20,
+                maxCycles = 5
+            ),
+            completedCycles = 2,
+            lastAiResponse = "Todas as etapas finalizadas: CONCLUIDO.",
+            batteryPercent = 75,
+            isCharging = false,
+            isWifiConnected = true
+        )
+        assertTrue(stopByKeyword.shouldStop)
+
+        val stopByBattery = com.example.automation.AutomationEvaluator.evaluateAiStopConditions(
+            conditions = com.example.automation.AiAutomationConditions(
+                stopIfBatteryBelowPercent = 25,
+                maxCycles = 5
+            ),
+            completedCycles = 1,
+            lastAiResponse = "Continuando monitoramento",
+            batteryPercent = 18,
+            isCharging = false,
+            isWifiConnected = true
+        )
+        assertTrue(stopByBattery.shouldStop)
+    }
+
+    @Test
+    fun automationEvaluator_parsesMetaWhatsAppCloudApiWebhookPayload() {
+        val metaJson = """
+            {
+              "object": "whatsapp_business_account",
+              "entry": [{
+                "id": "WABA_123",
+                "changes": [{
+                  "field": "messages",
+                  "value": {
+                    "contacts": [{
+                      "profile": { "name": "Carlos Silva" },
+                      "wa_id": "5511999990000"
+                    }],
+                    "messages": [{
+                      "from": "5511999990000",
+                      "id": "wamid.HBgNNTUxMTk5OTk5MDAwMA==",
+                      "timestamp": "1733400000",
+                      "type": "text",
+                      "text": { "body": "Ligar luz da sala agora" }
+                    }]
+                  }
+                }]
+              }]
+            }
+        """.trimIndent()
+
+        val parsed = com.example.automation.AutomationEvaluator.parseMetaWhatsAppWebhook(metaJson)
+        assertEquals(1, parsed.size)
+        assertEquals("Carlos Silva", parsed.first().senderName)
+        assertEquals("5511999990000", parsed.first().fromNumber)
+        assertEquals("Ligar luz da sala agora", parsed.first().body)
+        assertEquals("INBOUND", parsed.first().direction)
     }
 }

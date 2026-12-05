@@ -27,6 +27,11 @@ enum class AppDestination(val key: String, val displayName: String, val summary:
         displayName = "AutoCode",
         summary = "Code Studio autônomo, Agentes, Skills, Plugins, comandos offline e memórias locais"
     ),
+    AUTOMATIONS(
+        key = "AUTOMATIONS",
+        displayName = "Automações",
+        summary = "Fluxos visuais estilo n8n, Casa Inteligente e rotinas, IA agendada com modo continuidade e condições de parada, Webhooks, Meta WhatsApp Cloud API e APIs abertas"
+    ),
     TELEMETRY(
         key = "TELEMETRY",
         displayName = "Histórico",
@@ -79,25 +84,31 @@ private val DEFAULT_TOUR_STEPS = listOf(
     GuidedTourStep(
         index = 0,
         destination = AppDestination.CONSOLE,
-        title = "1/4 · Início & Chat",
+        title = "1/5 · Início & Chat",
         narration = "Estamos no Início. Use o botão # no canto superior esquerdo para abrir o menu lateral, ou converse comigo por texto, voz e Gemini Live."
     ),
     GuidedTourStep(
         index = 1,
-        destination = AppDestination.ENGINES,
-        title = "2/4 · Configurações & HUD Flutuante",
-        narration = "Em Configurações você ativa o botão flutuante HUD com transparência ajustável e botões AssistiveTouch, configura APIs externas, Gemini, Ollama, temas e permissões."
-    ),
-    GuidedTourStep(
-        index = 2,
         destination = AppDestination.TOOLS,
-        title = "3/4 · AutoCode, Agentes & Skills",
+        title = "2/5 · AutoCode, Agentes & Skills",
         narration = "No AutoCode você usa o Code Studio estilo ClaudeCode/Codex, cria Agentes, Skills e Plugins, atalhos offline e gerencia suas memórias persistentes."
     ),
     GuidedTourStep(
+        index = 2,
+        destination = AppDestination.AUTOMATIONS,
+        title = "3/5 · Automações, Casa & n8n",
+        narration = "Em Automações você monta fluxos estilo n8n, controla dispositivos de Casa Inteligente e rotinas, agenda comandos de IA em modo continuidade com condições de parada e integra Webhooks, WhatsApp Meta e APIs abertas."
+    ),
+    GuidedTourStep(
         index = 3,
+        destination = AppDestination.ENGINES,
+        title = "4/5 · Configurações & Disco Flutuante",
+        narration = "Em Configurações você ajusta o tamanho e transparência do Disco Flutuante vazado, personaliza o HUD AssistiveTouch, configura APIs externas, Gemini, Ollama, temas e permissões."
+    ),
+    GuidedTourStep(
+        index = 4,
         destination = AppDestination.TELEMETRY,
-        title = "4/4 · Histórico & Telemetria",
+        title = "5/5 · Histórico & Telemetria",
         narration = "Por fim, no Histórico você acompanha seus comandos de voz, latência por motor e velocidade de tokens. Tour concluído!"
     )
 )
@@ -187,7 +198,7 @@ class AppSelfController(private val appContext: Context) {
             }
             append("$permsSummary.\n")
             append("Quando o usuário pedir para navegar no app, alterar configurações do celular (brilho, volume, Wi-Fi, Bluetooth, lanterna, rotação, não perturbe, tempo de tela, economia de bateria), compartilhar tela, evoluir o próprio código no GitHub ou abrir apps externos, responda em português e adicione ao final a tag correspondente (o sistema executa e oculta a tag):\n")
-            append("- [[ACTION:NAVIGATE:CONSOLE|ENGINES|TOOLS|TELEMETRY]] (navega para uma aba do app)\n")
+            append("- [[ACTION:NAVIGATE:CONSOLE|TOOLS|AUTOMATIONS|ENGINES|TELEMETRY]] (navega para uma aba do app)\n")
             append("- [[ACTION:OPEN_MODE:GEMINI_LIVE|NATIVE]] (alterna entre Voz Nativa e Gemini Live)\n")
             append("- [[ACTION:SET_THEME:TRON|OBSIDIAN|LIGHT|CUSTOM]] (troca o tema do app entre Tron Legacy, Obsidian Pro, Claro ou Custom)\n")
             append("- [[ACTION:SET_ROUTING:AUTO|GEMINI|OLLAMA|OFFLINE]] (troca o motor de IA)\n")

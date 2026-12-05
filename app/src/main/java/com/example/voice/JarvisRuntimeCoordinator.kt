@@ -3,6 +3,8 @@ package com.example.voice
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import com.example.automation.AutomationEngine
+import com.example.automation.AutomationRepository
 import com.example.core.AppIntegrationManager
 import com.example.core.AppSelfController
 import com.example.core.AppUpdateManager
@@ -178,6 +180,16 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
         voiceCommandHistoryRepository = voiceCommandHistoryRepository
     )
     val geminiLiveManager: GeminiLiveManager = GeminiLiveManager(appContext)
+    val automationRepository: AutomationRepository = AutomationRepository(appContext)
+    val automationEngine: AutomationEngine = AutomationEngine(
+        context = appContext,
+        repository = automationRepository,
+        conversationStateManager = conversationStateManager,
+        deviceSettingsController = deviceSettingsController,
+        networkEngineManager = networkEngineManager,
+        speechController = speechController,
+        database = database
+    )
 
     fun updateVoiceState(transform: (VoiceRuntimeState) -> VoiceRuntimeState) {
         _voiceState.update(transform)

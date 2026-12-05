@@ -11,6 +11,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,10 +29,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Settings
@@ -69,9 +73,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -92,6 +99,7 @@ import com.example.core.AppUpdateState
 import com.example.core.GuidedTourStep
 import com.example.core.PermissionsManager
 import com.example.data.AppThemeMode
+import com.example.ui.screens.AutomationsScreen
 import com.example.ui.screens.BatteryOptimizationPromptDialog
 import com.example.ui.screens.BatteryOptimizationWarningBanner
 import com.example.ui.screens.ConsoleScreen
@@ -113,6 +121,7 @@ enum class JarvisTab(
 ) {
     CONSOLE(AppDestination.CONSOLE, R.string.nav_console, Icons.Filled.GraphicEq, Icons.Outlined.GraphicEq, "nav_console"),
     TOOLS(AppDestination.TOOLS, R.string.nav_tools, Icons.Filled.Terminal, Icons.Outlined.Terminal, "nav_tools"),
+    AUTOMATIONS(AppDestination.AUTOMATIONS, R.string.nav_automations, Icons.Filled.AccountTree, Icons.Outlined.AccountTree, "nav_automations"),
     ENGINES(AppDestination.ENGINES, R.string.nav_engines, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_engines"),
     TELEMETRY(AppDestination.TELEMETRY, R.string.nav_telemetry, Icons.Filled.Insights, Icons.Outlined.Insights, "nav_telemetry")
 }
@@ -176,6 +185,18 @@ fun OpenJarvisApp(
     val lastPluginTestResult by viewModel.lastPluginTestResult.collectAsStateWithLifecycle()
     val codingState by viewModel.codingState.collectAsStateWithLifecycle()
     val floatingHudState by viewModel.floatingHudState.collectAsStateWithLifecycle()
+    val smartHomeDevices by viewModel.smartHomeDevices.collectAsStateWithLifecycle()
+    val smartHomeRoutines by viewModel.smartHomeRoutines.collectAsStateWithLifecycle()
+    val scheduledAiAutomations by viewModel.scheduledAiAutomations.collectAsStateWithLifecycle()
+    val aiAutomationRuntimeState by viewModel.aiAutomationRuntimeState.collectAsStateWithLifecycle()
+    val automationWebhooks by viewModel.automationWebhooks.collectAsStateWithLifecycle()
+    val automationFlows by viewModel.automationFlows.collectAsStateWithLifecycle()
+    val automationFlowRunLogs by viewModel.automationFlowRunLogs.collectAsStateWithLifecycle()
+    val isExecutingAutomationFlow by viewModel.isExecutingAutomationFlow.collectAsStateWithLifecycle()
+    val whatsAppCloudConfig by viewModel.whatsAppCloudConfig.collectAsStateWithLifecycle()
+    val whatsAppInboxMessages by viewModel.whatsAppInboxMessages.collectAsStateWithLifecycle()
+    val appApiConnectors by viewModel.appApiConnectors.collectAsStateWithLifecycle()
+    val lastAutomationActionBanner by viewModel.lastAutomationActionBanner.collectAsStateWithLifecycle()
 
     val activeExternalProviderLabel = remember(externalProviders, activeExternalProviderId) {
         externalProviders.firstOrNull { it.id == activeExternalProviderId }?.name
@@ -717,19 +738,27 @@ fun OpenJarvisApp(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier.size(38.dp)
+                                val primaryGlow = MaterialTheme.colorScheme.primary
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .testTag("drawer_brand_logo"),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Tag,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val r = size.minDimension / 2f
+                                        drawCircle(
+                                            color = primaryGlow.copy(alpha = 0.28f),
+                                            radius = r - 1.dp.toPx(),
+                                            style = Stroke(width = 4.dp.toPx())
                                         )
                                     }
+                                    Image(
+                                        painter = painterResource(id = R.drawable.tron_data_disc_transparent),
+                                        contentDescription = stringResource(R.string.app_name),
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.size(38.dp)
+                                    )
                                 }
                                 Column {
                                     Text(
@@ -1211,6 +1240,8 @@ fun OpenJarvisApp(
                                     onRequestOverlayPermission = { launchOverlayPermissionFlow() },
                                     onExpandFloatingHudNow = { viewModel.expandFloatingHudNow() },
                                     onUpdateFloatingHudOpacity = { viewModel.updateFloatingHudOpacity(it) },
+                                    onUpdateFloatingBubbleOpacity = { viewModel.updateFloatingBubbleOpacity(it) },
+                                    onUpdateFloatingBubbleSizeDp = { viewModel.updateFloatingBubbleSizeDp(it) },
                                     onUpdateFloatingHudQuickActions = { viewModel.updateFloatingHudQuickActions(it) },
                                     onOpenDrawer = openDrawer
                                 )
@@ -1286,6 +1317,60 @@ fun OpenJarvisApp(
                                     onUndoCodingLocalApply = { viewModel.undoCodingLocalApply() },
                                     onPublishCodingPatchesAsPr = { viewModel.publishCodingPatchesAsPr(it) },
                                     onClearCodingSession = { viewModel.clearCodingSession() },
+                                    onOpenDrawer = openDrawer
+                                )
+
+                                JarvisTab.AUTOMATIONS -> AutomationsScreen(
+                                    smartHomeDevices = smartHomeDevices,
+                                    routines = smartHomeRoutines,
+                                    aiAutomations = scheduledAiAutomations,
+                                    aiRuntimeState = aiAutomationRuntimeState,
+                                    webhooks = automationWebhooks,
+                                    flows = automationFlows,
+                                    flowRunLogs = automationFlowRunLogs,
+                                    isExecutingFlow = isExecutingAutomationFlow,
+                                    whatsAppConfig = whatsAppCloudConfig,
+                                    whatsAppMessages = whatsAppInboxMessages,
+                                    appApiConnectors = appApiConnectors,
+                                    lanServerState = lanServerState,
+                                    lastActionBanner = lastAutomationActionBanner,
+                                    onDismissActionBanner = { viewModel.dismissAutomationActionBanner() },
+                                    onSaveSmartHomeDevice = { id, name, room, platform, url, entity, onP, offP, pkg, authH, token ->
+                                        viewModel.saveSmartHomeDevice(id, name, room, platform, url, entity, onP, offP, pkg, authH, token)
+                                    },
+                                    onControlSmartHomeDevice = { id, turnOn -> viewModel.controlSmartHomeDevice(id, turnOn) },
+                                    onDeleteSmartHomeDevice = { viewModel.deleteSmartHomeDevice(it) },
+                                    onSaveRoutine = { viewModel.saveSmartHomeRoutine(it) },
+                                    onRunRoutine = { viewModel.runSmartHomeRoutine(it) },
+                                    onDeleteRoutine = { viewModel.deleteSmartHomeRoutine(it) },
+                                    onSaveAiAutomation = { viewModel.saveScheduledAiAutomation(it) },
+                                    onStartAiAutomation = { viewModel.startScheduledAiAutomation(it) },
+                                    onStopAiAutomation = { viewModel.stopScheduledAiAutomation(it) },
+                                    onStopAllAiAutomations = { viewModel.stopAllScheduledAiAutomations() },
+                                    onRunAiAutomationOnce = { viewModel.runScheduledAiAutomationOnce(it) },
+                                    onDeleteAiAutomation = { viewModel.deleteScheduledAiAutomation(it) },
+                                    onSaveWebhook = { id, name, url, method, headers, body, authH, token ->
+                                        viewModel.saveAutomationWebhook(id, name, url, method, headers, body, authH, token)
+                                    },
+                                    onTriggerWebhook = { id, input -> viewModel.triggerAutomationWebhook(id, input) },
+                                    onDeleteWebhook = { viewModel.deleteAutomationWebhook(it) },
+                                    onSaveFlow = { viewModel.saveAutomationFlow(it) },
+                                    onToggleFlowEnabled = { viewModel.toggleAutomationFlowEnabled(it) },
+                                    onRunFlow = { id, input -> viewModel.runAutomationFlow(id, input) },
+                                    onDeleteFlow = { viewModel.deleteAutomationFlow(it) },
+                                    onSaveWhatsAppConfig = { phoneId, waba, verify, relay, token, enabled, autoTrigger ->
+                                        viewModel.saveWhatsAppCloudConfig(phoneId, waba, verify, relay, token, enabled, autoTrigger)
+                                    },
+                                    onVerifyWhatsApp = { viewModel.verifyWhatsAppConnection() },
+                                    onSendWhatsAppMessage = { to, body -> viewModel.sendWhatsAppMessage(to, body) },
+                                    onSyncWhatsAppInbox = { viewModel.syncWhatsAppInbox() },
+                                    onSummarizeWhatsAppInbox = { viewModel.summarizeWhatsAppInbox() },
+                                    onClearWhatsAppMessages = { viewModel.clearWhatsAppMessages() },
+                                    onSaveAppApiConnector = { id, name, provider, base, authH, prefix, testPath, key ->
+                                        viewModel.saveAppApiConnector(id, name, provider, base, authH, prefix, testPath, key)
+                                    },
+                                    onProbeAppApiConnector = { viewModel.probeAppApiConnector(it) },
+                                    onDeleteAppApiConnector = { viewModel.deleteAppApiConnector(it) },
                                     onOpenDrawer = openDrawer
                                 )
 
