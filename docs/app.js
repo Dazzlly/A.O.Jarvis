@@ -1,8 +1,8 @@
 (function () {
-  const VALID_TABS = ['manual', 'desenvolvedores', 'objetivo', 'download'];
+  const VALID_TABS = ['inicio', 'manual', 'desenvolvedores', 'objetivo', 'privacidade', 'download'];
 
   function activateTab(tabId, updateHash) {
-    const target = VALID_TABS.includes(tabId) ? tabId : 'manual';
+    const target = VALID_TABS.includes(tabId) ? tabId : 'inicio';
 
     document.querySelectorAll('.nav-tab[data-tab]').forEach((btn) => {
       const isMatch = btn.getAttribute('data-tab') === target;
@@ -22,11 +22,14 @@
 
   function resolveTabFromHash() {
     const raw = (window.location.hash || '').replace('#', '').trim().toLowerCase();
+    if (!raw || raw.startsWith('ini') || raw.startsWith('apres') || raw.startsWith('home')) return 'inicio';
     if (VALID_TABS.includes(raw)) return raw;
+    if (raw.startsWith('man') || raw.startsWith('guia')) return 'manual';
     if (raw.startsWith('dev')) return 'desenvolvedores';
     if (raw.startsWith('obj')) return 'objetivo';
-    if (raw.startsWith('fdroid') || raw.startsWith('down')) return 'download';
-    return 'manual';
+    if (raw.startsWith('priv') || raw.startsWith('lgpd') || raw.startsWith('segur')) return 'privacidade';
+    if (raw.startsWith('fdroid') || raw.startsWith('down') || raw.startsWith('vers') || raw.startsWith('change')) return 'download';
+    return 'inicio';
   }
 
   function setupNavigation() {
@@ -130,6 +133,10 @@
       if (meta.fingerprint && fingerprintEl) fingerprintEl.textContent = meta.fingerprint;
       if (meta.fdroidRawLink && rawBtn) rawBtn.setAttribute('href', meta.fdroidRawLink);
       if (meta.fdroidPagesLink && pagesBtn) pagesBtn.setAttribute('href', meta.fdroidPagesLink);
+      const whatsNewEl = document.getElementById('live-whats-new');
+      if (meta.whatsNewPtBr && whatsNewEl) {
+        whatsNewEl.textContent = meta.whatsNewPtBr;
+      }
       if (fdroidStatus && meta.versionName) {
         fdroidStatus.textContent = `Última release publicada automaticamente no F-Droid: v${meta.versionName} (build ${meta.versionCode}).`;
       }

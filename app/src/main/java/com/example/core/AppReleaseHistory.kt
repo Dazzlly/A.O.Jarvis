@@ -1,0 +1,148 @@
+package com.example.core
+
+/**
+ * Histórico estruturado de versões e builds do A.O.Jarvis exibido dentro do aplicativo
+ * ("Sobre o App -> O que mudou") e validado em testes unitários para garantir que toda
+ * versão compilada possua descrição clara do que foi adicionado ou alterado.
+ */
+data class AppReleaseEntry(
+    val versionName: String,
+    val versionCode: Int,
+    val headline: String,
+    val changes: List<String>
+)
+
+object AppReleaseHistory {
+
+    val entries: List<AppReleaseEntry> = listOf(
+        AppReleaseEntry(
+            versionName = "1.10.0",
+            versionCode = 21,
+            headline = "Privacidade, LGPD, Exportação/Exclusão de Dados & Notas por Build",
+            changes = listOf(
+                "Nova guia Privacidade e Segurança com transparência de todos os dados compartilhados e inventário em tempo real.",
+                "Botão Baixar Meus Dados (JSON) via SAF (sem permissões amplas de armazenamento) com omissão automática de API Keys e tokens.",
+                "Exclusão seletiva por categoria e exclusão total (Local + Cloud Firestore) com confirmação explícita.",
+                "Documentação completa de conformidade LGPD (Lei nº 13.709/2018), Marco Civil, GDPR, LICENSE (MIT), PRIVACY.md, SECURITY.md e THIRD_PARTY_LICENSES.md.",
+                "Descrição automática das alterações em todas as Builds, GitHub Releases, F-Droid, GitHub Pages e dentro do app em Sobre o App."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.9.0",
+            versionCode = 20,
+            headline = "Guia Sobre o App & Portal Oficial no GitHub Pages",
+            changes = listOf(
+                "Nova guia Sobre o App na última posição do menu lateral com link direto ao repositório oficial (Dazzlly/A.O.Jarvis), Issues e Releases.",
+                "Portal oficial no GitHub Pages (tema TRON) com Manual Completo, Área para Desenvolvedores, Objetivo do App e Agradecimentos.",
+                "Publicação integrada de docs/ no gh-pages mantendo o repositório F-Droid intacto."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.8.0",
+            versionCode = 19,
+            headline = "Correções nos Modelos Locais, Botão Apagar & Cérebro Unificado",
+            changes = listOf(
+                "Correções no download, cancelamento imediato e execução de modelos locais (Ollama local/LAN e arquivos .gguf offline).",
+                "Botão dinâmico Apagar ao concluir o download de cada modelo para liberar espaço com confirmação.",
+                "Pesquisa na internet em tempo real (WebResearchEngine + Google Search) integrada a todos os motores de IA.",
+                "Cérebro de IA unificado com acesso integrado a Casa Inteligente, fluxos n8n, Webhooks, WhatsApp Meta, agenda, GPS e HUD."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.7.0",
+            versionCode = 18,
+            headline = "Nova Aba Modelos Locais & Catálogo Ollama/Offline",
+            changes = listOf(
+                "Nova aba Modelos Locais abaixo de Configurações com roteamento entre Nuvem, Rede/LAN, Local e Offline Puro.",
+                "Catálogo otimizado com Gemma 3n E2B/E4B e Gemma 4 E2B/E4B (recomendados), Qwen3.5, Llama 3.2, Moondream 2, Phi-4 Mini, SmolLM3 e modelo personalizado.",
+                "Opção imediata de definir o modelo baixado como padrão e guia multimodal / Modo Live Offline."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.6.0",
+            versionCode = 17,
+            headline = "Aba Automações, Fluxos n8n, Casa Inteligente & WhatsApp Meta",
+            changes = listOf(
+                "Fluxos visuais estilo n8n com nós de gatilho, condição IF, IA, HTTP/Webhook, Casa Inteligente e WhatsApp.",
+                "Casa Inteligente & Rotinas com Home Assistant, Philips Hue Bridge, Tuya/ESPHome/Tasmota e apps de terceiros.",
+                "Automações de IA agendadas e Modo Continuidade Automática com condições de parada.",
+                "Meta WhatsApp Cloud API v21.0, conectores de APIs abertas e logo oficial do disco Tron no menu lateral e botão flutuante."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.5.1",
+            versionCode = 16,
+            headline = "Menu Lateral Moderno & Botão Flutuante HUD AssistiveTouch",
+            changes = listOf(
+                "Substituição da barra inferior por menu lateral acionado pelo ícone # e renomeação para Configurações e AutoCode.",
+                "Botão Flutuante AssistiveTouch com mini-chat, Microfone, Modo Live, Compartilhar Tela e 4 a 6 atalhos personalizáveis.",
+                "Transparência configurável e aderência ao tema ativo do aplicativo."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.5.0",
+            versionCode = 15,
+            headline = "APIs Externas, Hub de Agentes/Skills/Plugins & Code Studio",
+            changes = listOf(
+                "Integração com Claude (Anthropic), OpenAI, DeepSeek, Groq, OpenRouter e endpoints OpenAI-compatíveis via Android Keystore.",
+                "Hub de Agentes, Skills e Plugins HTTP integrado ao orquestrador.",
+                "Jarvis Code Studio (estilo ClaudeCode/Codex) com diffs unificados, workspace e Pull Requests no GitHub.",
+                "Tela inicial repaginada e minimalista com Central de Controle retrátil."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.4.4",
+            versionCode = 14,
+            headline = "Correção do Login Google & Guia App Check Debug Token",
+            changes = listOf(
+                "Estado da conta Google conectada (nome, e-mail e botão Sair/Logoff) refletido imediatamente após autenticação.",
+                "Instrução direta de onde cadastrar o App Check Debug Token no Firebase Console."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.4.3",
+            versionCode = 13,
+            headline = "Correção Pós-Build CI (apksigner)",
+            changes = listOf(
+                "Extração segura de certificados SHA-1/SHA-256 via apksigner verify em Python eliminando falhas exit code 1 no CI."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.4.2",
+            versionCode = 12,
+            headline = "Pipeline GitHub Actions Estabilizado",
+            changes = listOf(
+                "Validação prévia de keystore/alias, localização de APK via output-metadata.json e controle de concorrência no workflow."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.4.0",
+            versionCode = 10,
+            headline = "Ponte Desktop LAN Bridge v2 & Contraste WCAG",
+            changes = listOf(
+                "LAN Bridge v2 com pareamento HMAC-SHA256, SSE, mDNS e cliente Python 3.",
+                "Contraste dinâmico WCAG nos temas claro, escuro e personalizado."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.3.0",
+            versionCode = 4,
+            headline = "Detecção Leve 'Hey Jarvis' (AudioRecord)",
+            changes = listOf(
+                "Detecção de palavra-chave Hey Jarvis em PCM 16 kHz com VAD adaptativo integrada ao Foreground Service."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.0.0",
+            versionCode = 1,
+            headline = "Lançamento Inicial do A.O.Jarvis",
+            changes = listOf(
+                "Base inicial com Gemini Cloud, Gemini Live, Ollama via Wi-Fi, escuta contínua e atualizações via GitHub Releases e F-Droid."
+            )
+        )
+    )
+
+    fun findForVersionCode(versionCode: Int): AppReleaseEntry {
+        return entries.firstOrNull { it.versionCode == versionCode } ?: entries.first()
+    }
+}

@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Tag opcional da Release (vazio = usa v<versionName> do app/build.gradle.kts, ex: v1.9.0)'
+        description: 'Tag opcional da Release (vazio = usa v<versionName> do app/build.gradle.kts, ex: v1.10.0)'
         required: false
         default: ''
       purge_old_apks:
@@ -343,15 +343,150 @@ jobs:
           echo "apk_sha1=${APK_SHA1:-}" >> "$GITHUB_OUTPUT"
           echo "apk_sha256=${APK_SHA256:-}" >> "$GITHUB_OUTPUT"
 
-      - name: Publicar GitHub Release com APK
+          # Gera descrição obrigatória do que foi alterado/adicionado para esta Build, Versão e Release
+          APK_FILE_SHA256=$(sha256sum "$FINAL_APK" | awk '{print $1}')
+          APK_FILE_SIZE=$(du -h "$FINAL_APK" | awk '{print $1}')
+          echo "apk_file_sha256=$APK_FILE_SHA256" >> "$GITHUB_OUTPUT"
+
+          python3 - "$VERSION_NAME" "$VERSION_CODE" "$TAG_NAME" "$BUILD_TYPE" "$FINAL_APK" "$APK_FILE_SIZE" "$APK_FILE_SHA256" "${APK_SHA1:-}" "${APK_SHA256:-}" <<'PYNOTES'
+          import json, os, re, subprocess, sys
+
+          vname, vcode, tag, btype, apk_name, apk_size, apk_file_sha256, cert_sha1, cert_sha256 = sys.argv[1:10]
+
+          def read_file(path):
+              if os.path.isfile(path):
+                  with open(path, "r", encoding="utf-8") as f:
+                      return f.read().strip()
+              return ""
+
+          pt_fastlane = read_file(f"fastlane/metadata/android/pt-BR/changelogs/{vcode}.txt")
+          en_fastlane = read_file(f"fastlane/metadata/android/en-US/changelogs/{vcode}.txt")
+          changelog_raw = read_file("CHANGELOG.md")
+
+          changelog_section = ""
+          if changelog_raw:
+              pattern = re.compile(
+                  rf"^##\s+\[?v?{re.escape(vname)}\]?[^\n]*\n(.*?)(?=^##\s+|\Z)",
+                  re.MULTILINE | re.DOTALL,
+              )
+              m = pattern.search(changelog_raw)
+              if not m:
+                  pattern_vc = re.compile(
+                      rf"^##\s+[^\n]*Build\s+{re.escape(vcode)}\b[^\n]*\n(.*?)(?=^##\s+|\Z)",
+                      re.MULTILINE | re.DOTALL | re.IGNORECASE,
+                  )
+                  m = pattern_vc.search(changelog_raw)
+              if m:
+                  changelog_section = m.group(1).strip()
+
+          recent_commits = ""
+          try:
+              recent_commits = subprocess.check_output(
+                  ["git", "log", "-n", "8", "--pretty=format:- %s (%h)"],
+                  text=True,
+                  stderr=subprocess.DEVNULL,
+              ).strip()
+          except Exception:
+              pass
+
+          primary_pt = changelog_section or pt_fastlane or (
+              f"### Alterações desta build\n{recent_commits}" if recent_commits else f"- Compilação A.O.Jarvis {tag} (build {vcode})."
+          )
+
+          summary_lines = []
+          for line in (pt_fastlane or changelog_section or recent_commits).splitlines():
+              cleaned = line.strip()
+              if not cleaned or cleaned.startswith("#"):
+                  continue
+              summary_lines.append(cleaned)
+          short_summary_pt = "\n".join(summary_lines[:12]) if summary_lines else f"Atualização A.O.Jarvis {tag} (build {vcode})."
+
+          md_parts = [
+              f"## A.O.Jarvis {tag} (Build {vcode})",
+              "",
+              f"> **Versão:** `{vname}` · **Build (`versionCode`):** `{vcode}` · **Variante:** `{btype}` · **Arquivo:** `{apk_name}` ({apk_size})",
+              "",
+              "### O que foi adicionado / alterado nesta versão (PT-BR)",
+              "",
+              primary_pt,
+          ]
+
+          if en_fastlane:
+              md_parts += [
+                  "",
+                  "### What's New (EN-US)",
+                  "",
+                  en_fastlane,
+              ]
+
+          md_parts += [
+              "",
+              "---",
+              "### Integridade & Verificação da Build",
+              f"- **Arquivo APK:** `{apk_name}` ({apk_size})",
+              f"- **SHA-256 do arquivo APK:** `{apk_file_sha256}`",
+              f"- **SHA-1 do certificado de assinatura:** `{cert_sha1 or 'indisponível'}`",
+              f"- **SHA-256 do certificado de assinatura:** `{cert_sha256 or 'indisponível'}`",
+              "",
+              "### Links Oficiais",
+              "- 🌐 [Manual Completo, Documentação & Privacidade/LGPD (GitHub Pages)](https://dazzlly.github.io/A.O.Jarvis/)",
+              "- 📋 [Histórico Completo de Versões (CHANGELOG.md)](https://github.com/Dazzlly/A.O.Jarvis/blob/main/CHANGELOG.md)",
+              "- 🛡️ [Política de Privacidade & LGPD (PRIVACY.md)](https://github.com/Dazzlly/A.O.Jarvis/blob/main/PRIVACY.md)",
+          ]
+
+          release_notes_md = "\n".join(md_parts).strip() + "\n"
+          with open("RELEASE_NOTES.md", "w", encoding="utf-8") as f:
+              f.write(release_notes_md)
+
+          txt_content = (
+              f"A.O.Jarvis {tag} (Build {vcode} | {btype})\n"
+              f"APK: {apk_name} ({apk_size})\n"
+              f"SHA-256: {apk_file_sha256}\n"
+              f"{'=' * 60}\n\n"
+              f"O QUE MUDOU (PT-BR):\n{pt_fastlane or primary_pt}\n\n"
+              + (f"WHAT'S NEW (EN-US):\n{en_fastlane}\n\n" if en_fastlane else "")
+          )
+          with open("RELEASE_NOTES.txt", "w", encoding="utf-8") as f:
+              f.write(txt_content)
+
+          meta_notes = {
+              "versionName": vname,
+              "versionCode": int(vcode),
+              "tagName": tag,
+              "buildType": btype,
+              "apkFile": apk_name,
+              "apkSize": apk_size,
+              "apkFileSha256": apk_file_sha256,
+              "whatsNewPtBr": pt_fastlane or short_summary_pt,
+              "whatsNewEnUs": en_fastlane or "",
+          }
+          with open("release-notes-meta.json", "w", encoding="utf-8") as f:
+              json.dump(meta_notes, f, ensure_ascii=False, indent=2)
+          PYNOTES
+
+          cat RELEASE_NOTES.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Anexar artefato da Build com APK e Descrição das Alterações
+        uses: actions/upload-artifact@v4
+        with:
+          name: A.O.Jarvis-${{ steps.build_apk.outputs.tag_name }}-build-${{ steps.build_apk.outputs.version_code }}
+          path: |
+            ${{ steps.build_apk.outputs.apk_file }}
+            RELEASE_NOTES.txt
+            RELEASE_NOTES.md
+          retention-days: 30
+
+      - name: Publicar GitHub Release com APK e Notas da Versão
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.build_apk.outputs.tag_name }}
-          name: "A.O.Jarvis ${{ steps.build_apk.outputs.tag_name }}"
+          name: "A.O.Jarvis ${{ steps.build_apk.outputs.tag_name }} (Build ${{ steps.build_apk.outputs.version_code }})"
+          body_path: RELEASE_NOTES.md
           make_latest: true
-          generate_release_notes: true
+          generate_release_notes: false
           files: |
             ${{ steps.build_apk.outputs.apk_file }}
+            RELEASE_NOTES.txt
 
       - name: Gerar repositório estático F-Droid válido e íntegro
         id: build_fdroid
@@ -506,11 +641,12 @@ jobs:
           Categories:
             - System
             - Internet
-          License: Apache-2.0
+          License: MIT
           AuthorName: A.O.Jarvis
           Name: A.O.Jarvis
           SourceCode: https://github.com/${GITHUB_REPOSITORY}
           IssueTracker: https://github.com/${GITHUB_REPOSITORY}/issues
+          Changelog: https://github.com/${GITHUB_REPOSITORY}/blob/main/CHANGELOG.md
           AutoUpdateMode: None
           UpdateCheckMode: None
           CurrentVersion: "${APP_VERSION_NAME}"
@@ -669,54 +805,84 @@ jobs:
           touch "$GITHUB_WORKSPACE/fdroid-site/.nojekyll"
 
           # Copia o portal oficial do GitHub Pages (docs/) para a raiz do gh-pages sem sobrescrever fdroid/repo
-          if [ -d "$GITHUB_WORKSPACE/docs" ]; then
-            cp -R "$GITHUB_WORKSPACE/docs/." "$GITHUB_WORKSPACE/fdroid-site/"
+          if [ ! -f "$GITHUB_WORKSPACE/docs/index.html" ]; then
+            echo "Erro fatal: docs/index.html não encontrado para publicação no GitHub Pages!"
+            exit 1
           fi
+          cp -R "$GITHUB_WORKSPACE/docs/." "$GITHUB_WORKSPACE/fdroid-site/"
+          if [ ! -s "$GITHUB_WORKSPACE/fdroid-site/index.html" ] || [ ! -s "$GITHUB_WORKSPACE/fdroid-site/styles.css" ]; then
+            echo "Erro fatal: portal oficial (index.html / styles.css) não foi copiado corretamente para fdroid-site/!"
+            exit 1
+          fi
+          echo "[GITHUB PAGES OK] Portal oficial copiado de docs/ para fdroid-site/index.html"
 
-          # Página auxiliar F-Droid + metadados JSON consumidos pelo portal oficial
+          # Página auxiliar F-Droid + metadados JSON (incluindo notas da versão) consumidos pelo portal oficial
           FDROID_RAW_LINK="fdroidrepos://raw.githubusercontent.com/${GITHUB_REPOSITORY}/gh-pages/fdroid/repo?fingerprint=${FINGERPRINT}"
           FDROID_PAGES_LINK="fdroidrepos://${REPO_OWNER_LOWER}.github.io/${REPO_NAME}/fdroid/repo?fingerprint=${FINGERPRINT}"
 
-          cat > "$GITHUB_WORKSPACE/fdroid-site/fdroid-meta.json" <<EOF
-          {
-            "versionName": "${APP_VERSION_NAME}",
-            "versionCode": ${APP_VERSION_CODE},
-            "rawRepoUrl": "${RAW_REPO_URL}",
-            "pagesRepoUrl": "${PAGES_REPO_URL}",
-            "fdroidRawLink": "${FDROID_RAW_LINK}",
-            "fdroidPagesLink": "${FDROID_PAGES_LINK}",
-            "fingerprint": "${FINGERPRINT}"
-          }
-          EOF
+          python3 - "$GITHUB_WORKSPACE" "$APP_VERSION_NAME" "$APP_VERSION_CODE" "$RAW_REPO_URL" "$PAGES_REPO_URL" "$FDROID_RAW_LINK" "$FDROID_PAGES_LINK" "$FINGERPRINT" <<'PYFDROIDMETA'
+          import html, json, os, sys
 
-          cat > "$GITHUB_WORKSPACE/fdroid-site/fdroid.html" <<EOF
-          <!DOCTYPE html>
+          ws, vname, vcode, raw_url, pages_url, raw_link, pages_link, fp = sys.argv[1:9]
+          notes_path = os.path.join(ws, "release-notes-meta.json")
+          notes_meta = {}
+          if os.path.isfile(notes_path):
+              with open(notes_path, "r", encoding="utf-8") as f:
+                  notes_meta = json.load(f)
+
+          whats_new_pt = notes_meta.get("whatsNewPtBr", f"Atualização A.O.Jarvis v{vname} (build {vcode}).")
+          whats_new_en = notes_meta.get("whatsNewEnUs", "")
+
+          meta = {
+              "versionName": vname,
+              "versionCode": int(vcode),
+              "rawRepoUrl": raw_url,
+              "pagesRepoUrl": pages_url,
+              "fdroidRawLink": raw_link,
+              "fdroidPagesLink": pages_link,
+              "fingerprint": fp,
+              "whatsNewPtBr": whats_new_pt,
+              "whatsNewEnUs": whats_new_en,
+          }
+          out_meta = os.path.join(ws, "fdroid-site", "fdroid-meta.json")
+          with open(out_meta, "w", encoding="utf-8") as f:
+              json.dump(meta, f, ensure_ascii=False, indent=2)
+
+          fdroid_html = f"""<!DOCTYPE html>
           <html lang="pt-BR">
           <head>
             <meta charset="utf-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1" />
             <title>A.O.Jarvis — Repositório F-Droid</title>
             <style>
-              body { font-family: system-ui, sans-serif; background: #02050B; color: #ECFCFF; padding: 32px; max-width: 720px; margin: auto; }
-              a.btn { display: inline-block; background: #00F0FF; color: #001C24; font-weight: 700; padding: 12px 20px; border-radius: 10px; text-decoration: none; margin: 8px 8px 0 0; }
-              code { display: block; background: #060E1A; border: 1px solid #0B3F52; color: #8BF9FF; padding: 10px 12px; border-radius: 8px; word-break: break-all; margin: 8px 0; }
+              body {{ font-family: system-ui, sans-serif; background: #02050B; color: #ECFCFF; padding: 32px; max-width: 760px; margin: auto; line-height: 1.55; }}
+              a.btn {{ display: inline-block; background: #00F0FF; color: #001C24; font-weight: 700; padding: 12px 20px; border-radius: 10px; text-decoration: none; margin: 8px 8px 0 0; }}
+              code, pre {{ display: block; background: #060E1A; border: 1px solid #0B3F52; color: #8BF9FF; padding: 12px 14px; border-radius: 8px; word-break: break-word; white-space: pre-wrap; margin: 8px 0; }}
+              .notes {{ background: #071324; border: 1px solid #134E6F; border-radius: 12px; padding: 16px; margin: 18px 0; }}
             </style>
           </head>
           <body>
             <p><a href="./index.html" style="color:#00F0FF;">← Voltar para a Documentação Oficial do A.O.Jarvis</a></p>
             <h1>A.O.Jarvis — Repositório F-Droid</h1>
-            <p>Versão atual publicada: <strong>v${APP_VERSION_NAME} (build ${APP_VERSION_CODE})</strong></p>
+            <p>Versão atual publicada: <strong>v{html.escape(vname)} (build {html.escape(str(vcode))})</strong></p>
+            <div class="notes">
+              <h3 style="margin-top:0;color:#00FFB2;">O que mudou nesta versão (v{html.escape(vname)})</h3>
+              <pre>{html.escape(whats_new_pt)}</pre>
+            </div>
             <h3>URL Recomendada — GitHub Raw (sempre atualizada)</h3>
-            <code>${RAW_REPO_URL}</code>
-            <a class="btn" href="${FDROID_RAW_LINK}">Abrir no F-Droid (Raw)</a>
+            <code>{html.escape(raw_url)}</code>
+            <a class="btn" href="{html.escape(raw_link)}">Abrir no F-Droid (Raw)</a>
             <h3>Opção Alternativa — GitHub Pages</h3>
-            <code>${PAGES_REPO_URL}</code>
-            <a class="btn" href="${FDROID_PAGES_LINK}">Abrir no F-Droid (Pages)</a>
+            <code>{html.escape(pages_url)}</code>
+            <a class="btn" href="{html.escape(pages_link)}">Abrir no F-Droid (Pages)</a>
             <h3>Fingerprint SHA-256</h3>
-            <code>${FINGERPRINT}</code>
+            <code>{html.escape(fp)}</code>
           </body>
           </html>
-          EOF
+          """
+          with open(os.path.join(ws, "fdroid-site", "fdroid.html"), "w", encoding="utf-8") as f:
+              f.write(fdroid_html)
+          PYFDROIDMETA
 
           {
             echo "## Repositório F-Droid Publicado — A.O.Jarvis v${APP_VERSION_NAME} (build ${APP_VERSION_CODE})"

@@ -42,6 +42,11 @@ enum class AppDestination(val key: String, val displayName: String, val summary:
         displayName = "Histórico",
         summary = "Histórico de comandos de voz, execuções, latência por motor e velocidade de tokens"
     ),
+    PRIVACY(
+        key = "PRIVACY",
+        displayName = "Privacidade e Segurança",
+        summary = "Transparência de dados compartilhados, conformidade LGPD/GDPR, exportação portátil em JSON, exclusão seletiva ou total (local e nuvem) e licenças"
+    ),
     ABOUT(
         key = "ABOUT",
         displayName = "Sobre o App",
@@ -277,7 +282,7 @@ class AppSelfController(private val appContext: Context) {
             append("- [[ACTION:RESEARCH_WEB:<consulta objetiva>]] (pesquisa ao vivo na internet e retorna os resultados para você responder com dados atualizados — use sempre que precisar de fatos atuais, notícias, preços, clima ou pesquisa na rede)\n")
             append("- [[ACTION:FETCH_URL:<https://...>]] (lê o conteúdo real de uma página web na internet)\n")
             append("- [[ACTION:WEB_SEARCH:<consulta>]] (abre o resultado de pesquisa no navegador do celular)\n")
-            append("- [[ACTION:NAVIGATE:CONSOLE|TOOLS|AUTOMATIONS|ENGINES|LOCAL_MODELS|TELEMETRY|ABOUT]] (abre qualquer aba do app)\n")
+            append("- [[ACTION:NAVIGATE:CONSOLE|TOOLS|AUTOMATIONS|ENGINES|LOCAL_MODELS|TELEMETRY|PRIVACY|ABOUT]] (abre qualquer aba do app)\n")
             append("- [[ACTION:OPEN_MODE:GEMINI_LIVE|NATIVE]] (alterna entre Voz Nativa e Gemini Live)\n")
             append("- [[ACTION:SET_THEME:TRON|OBSIDIAN|LIGHT|CUSTOM]] (troca o tema visual do app)\n")
             append("- [[ACTION:SET_ROUTING:AUTO|GEMINI|EXTERNAL_API|OLLAMA|OFFLINE]] (troca o motor de IA)\n")

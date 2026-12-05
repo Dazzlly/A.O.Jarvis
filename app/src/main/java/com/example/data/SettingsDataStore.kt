@@ -397,6 +397,10 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun clearAllSettings() {
+        context.jarvisDataStore.edit { it.clear() }
+    }
+
     private fun generateSecureToken(): String {
         val bytes = ByteArray(24)
         SecureRandom().nextBytes(bytes)

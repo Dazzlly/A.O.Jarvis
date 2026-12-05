@@ -155,6 +155,26 @@ class OpenJarvisViewModel(
     private val batteryOptimizationManager = coordinator.batteryOptimizationManager
     private val wakeWordDetector = coordinator.wakeWordDetector
     private val defaultAssistantManager = DefaultAssistantManager(application.applicationContext)
+    private val privacyDataManager = com.example.core.PrivacyDataManager(
+        context = application.applicationContext,
+        database = database,
+        settingsDataStore = settingsDataStore,
+        secureTokenStore = coordinator.secureTokenStore,
+        externalAiRepository = externalAiRepository,
+        extensionsRepository = extensionsRepository,
+        automationRepository = automationRepository,
+        localModelDownloadManager = localModelDownloadManager,
+        cloudRepositoryProvider = { cloudRepository }
+    )
+
+    private val _privacyInventory = MutableStateFlow(com.example.core.PrivacyDataInventory())
+    val privacyInventory: StateFlow<com.example.core.PrivacyDataInventory> = _privacyInventory.asStateFlow()
+
+    private val _isPrivacyBusy = MutableStateFlow(false)
+    val isPrivacyBusy: StateFlow<Boolean> = _isPrivacyBusy.asStateFlow()
+
+    private val _privacyStatusBanner = MutableStateFlow<String?>(null)
+    val privacyStatusBanner: StateFlow<String?> = _privacyStatusBanner.asStateFlow()
 
     val customLocalModels: StateFlow<List<LocalModelSpec>> = localModelDownloadManager.customModels
     val downloadedLocalModelFiles: StateFlow<List<DownloadedLocalModelFile>> = localModelDownloadManager.downloadedFiles
@@ -2216,6 +2236,108 @@ class OpenJarvisViewModel(
         }
         if (matched != null) {
             settingsDataStore.updateActiveAgentId(matched.id)
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Privacidade, Segurança & LGPD (Inventário, Exportação SAF e Eliminação)
+    // -----------------------------------------------------------------------
+
+    fun dismissPrivacyStatusBanner() {
+        _privacyStatusBanner.value = null
+    }
+
+    fun refreshPrivacyInventory() = viewModelScope.launch {
+        val email = com.example.cloud.getFirebaseAuthOrNull(getApplication())?.currentUser?.email
+        _privacyInventory.value = privacyDataManager.collectInventory(
+            isCloudSignedIn = isCloudAuthenticated,
+            cloudAccountEmail = email
+        )
+    }
+
+    fun exportUserDataToUri(destinationUri: android.net.Uri) = viewModelScope.launch {
+        _isPrivacyBusy.value = true
+        val email = com.example.cloud.getFirebaseAuthOrNull(getApplication())?.currentUser?.email
+        val res = privacyDataManager.exportAllUserDataToUri(
+            destinationUri = destinationUri,
+            isCloudSignedIn = isCloudAuthenticated,
+            cloudAccountEmail = email
+        )
+        _isPrivacyBusy.value = false
+        res.onSuccess { summary ->
+            val kb = (summary.byteSize / 1024L).coerceAtLeast(1L)
+            _privacyStatusBanner.value = "Dados exportados com sucesso (${summary.totalRecords} registros · ${kb} KB em JSON). Segredos/API keys foram omitidos por segurança."
+        }.onFailure { err ->
+            _privacyStatusBanner.value = "Falha ao exportar dados: ${err.localizedMessage ?: "erro ao gravar arquivo"}"
+        }
+    }
+
+    fun deletePrivacyConversationsAndHistory() = viewModelScope.launch {
+        _isPrivacyBusy.value = true
+        val removed = privacyDataManager.deleteConversationsAndHistory()
+        createNewSession()
+        refreshPrivacyInventory()
+        _isPrivacyBusy.value = false
+        _privacyStatusBanner.value = "$removed registro(s) de conversas, histórico de voz e telemetria apagados."
+    }
+
+    fun deletePrivacyMemories() = viewModelScope.launch {
+        _isPrivacyBusy.value = true
+        val removed = privacyDataManager.deleteAllMemories()
+        refreshPrivacyInventory()
+        _isPrivacyBusy.value = false
+        _privacyStatusBanner.value = "$removed memória(s) local(is) apagada(s)."
+    }
+
+    fun deletePrivacySecretsAndKeys() = viewModelScope.launch {
+        _isPrivacyBusy.value = true
+        val removed = privacyDataManager.deleteAllSecretsAndApiKeys()
+        selfEvolutionManager.clearGitHubToken()
+        refreshPrivacyInventory()
+        _isPrivacyBusy.value = false
+        _privacyStatusBanner.value = "$removed credencial(is) e chave(s) criptografada(s) removida(s) do Android Keystore."
+    }
+
+    fun deletePrivacyAutomations() = viewModelScope.launch {
+        _isPrivacyBusy.value = true
+        automationEngine.stopAllAiAutomations()
+        val removed = privacyDataManager.deleteAllAutomationsAndWhatsApp()
+        refreshPrivacyInventory()
+        _isPrivacyBusy.value = false
+        _privacyStatusBanner.value = "$removed registro(s) de automações, Casa Inteligente e WhatsApp removidos."
+    }
+
+    fun deletePrivacyCloudBackup() = viewModelScope.launch {
+        _isPrivacyBusy.value = true
+        val res = privacyDataManager.deleteCloudBackupData()
+        refreshPrivacyInventory()
+        _isPrivacyBusy.value = false
+        res.onSuccess { deleted ->
+            _privacyStatusBanner.value = "Backup em nuvem apagado permanentemente ($deleted documento(s) no Cloud Firestore)."
+        }.onFailure { err ->
+            _privacyStatusBanner.value = "Não foi possível apagar na nuvem: ${err.localizedMessage ?: "verifique sua conexão"}."
+        }
+    }
+
+    fun deleteAllPrivacyUserData(includeCloudBackup: Boolean) = viewModelScope.launch {
+        _isPrivacyBusy.value = true
+        automationEngine.stopAllAiAutomations()
+        val summary = privacyDataManager.deleteAllUserData(includeCloudBackup = includeCloudBackup)
+        selfEvolutionManager.clearGitHubToken()
+        createNewSession()
+        refreshPrivacyInventory()
+        _isPrivacyBusy.value = false
+        _privacyStatusBanner.value = buildString {
+            append("Eliminação concluída (LGPD Art. 18, VI): ${summary.localItemsCleared} itens locais removidos")
+            if (includeCloudBackup) {
+                if (summary.cloudErrorMessage == null) {
+                    append(" e ${summary.cloudDocumentsDeleted} documento(s) apagados no Firestore.")
+                } else {
+                    append(". Aviso nuvem: ${summary.cloudErrorMessage}")
+                }
+            } else {
+                append(".")
+            }
         }
     }
 

@@ -1,0 +1,183 @@
+# Changelog — Histórico de Versões e Releases do A.O.Jarvis
+
+Todas as alterações relevantes, novos recursos, correções e melhorias de cada versão e build do **A.O.Jarvis** (`com.aistudio.openjarvis.vkmqrx`) são documentadas abaixo em ordem cronológica reversa.
+
+Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Releases**, o resumo de cada **Build no GitHub Actions**, o **repositório F-Droid** e o **portal oficial no GitHub Pages**.
+
+---
+
+## [1.10.0] - Build 21
+### Adicionado
+- **Nova guia "Privacidade e Segurança"** no menu lateral (acima de *Sobre o App*) com inventário em tempo real de todos os dados armazenados e compartilhados pelo aplicativo.
+- **Exportação completa de dados ("Baixar Meus Dados (JSON)")** via Android Storage Access Framework (zero permissões amplas de armazenamento), incluindo sessões, mensagens, memórias, histórico de voz, automações e preferências, com omissão automática de API Keys e tokens sensíveis por segurança.
+- **Exclusão seletiva e total de dados**: remoção individual de Conversas & Logs, Memórias, Chaves & Tokens, Automações & WhatsApp, Backup na Nuvem (Cloud Firestore) e opção de exclusão completa (*Local + Nuvem*) com confirmação explícita.
+- **Conformidade detalhada com a LGPD (Lei nº 13.709/2018)**, Marco Civil da Internet (Lei nº 12.965/2014), GDPR e Google Play Data Safety, explicando finalidades, bases legais (Arts. 7º, 9º, 18 e 46) e direitos do titular.
+- **Documentação legal e de privacidade completa no repositório e no GitHub Pages**: novos arquivos `LICENSE` (MIT), `PRIVACY.md`, `SECURITY.md`, `THIRD_PARTY_LICENSES.md`, `CHANGELOG.md` e nova aba **Privacidade & LGPD (`#privacidade`)** no portal oficial.
+- **Notas de alteração em todas as Builds, Versões e Releases**:
+  - Card **"O que mudou / Histórico de Versões"** dentro do app em *Sobre o App* exibindo os detalhes da versão instalada e o histórico expansível de builds anteriores;
+  - Aba/seção de **Histórico de Versões** no GitHub Pages (`#versoes`) e metadados em `fdroid-meta.json` / `fdroid.html`;
+  - Pipeline CI/CD (`.github/workflows/release-fdroid.yml`) atualizado para extrair automaticamente a descrição da versão (`fastlane` + `CHANGELOG.md`), publicá-la no corpo da **GitHub Release**, anexar `RELEASE_NOTES.txt` na release/artefato de build e exibi-la no resumo do job (`$GITHUB_STEP_SUMMARY`).
+
+### Alterado
+- Guia *Sobre o App* atualizada com atalhos diretos para *Privacidade & LGPD* e histórico de versões no GitHub Pages.
+- Atalhos de navegação por voz/offline expandidos para abrir *Privacidade e Segurança* (`"abrir privacidade"`, `"lgpd"`, `"meus dados"`).
+
+---
+
+## [1.9.0] - Build 20
+### Adicionado
+- **Nova guia "Sobre o App"** na última posição do menu lateral com acesso direto ao repositório oficial no GitHub (`Dazzlly/A.O.Jarvis`), informações da build instalada, links para reportar bugs e releases.
+- **Portal oficial no GitHub Pages (`docs/`)** no tema visual TRON com:
+  - **Manual Completo** pesquisável de configuração e extração de chaves/integrações;
+  - **Área para Desenvolvedores** com mapa de pacotes Kotlin/Compose, protocolo `[[ACTION:...]]` e guia de contribuição;
+  - **Objetivo do App** em layout moderno e centralizado;
+  - **Rodapé de Agradecimentos** às plataformas utilizadas (Google AI Studio, GitHub, Firebase, Android/Compose, Ollama e F-Droid).
+- Publicação automática de `docs/` no branch `gh-pages` preservando integralmente o repositório F-Droid.
+
+---
+
+## [1.8.0] - Build 19
+### Corrigido
+- Correções completas no download, cancelamento imediato e execução de modelos locais (Ollama local/LAN via `/api/pull` e arquivos `.gguf` offline).
+
+### Adicionado
+- **Botão dinâmico "Apagar"** exibido automaticamente ao concluir o download de cada modelo local para liberar espaço em disco com confirmação.
+- **Pesquisa na internet e leitura de páginas web em tempo real** (`WebResearchEngine` + `Tool.googleSearch()`) integradas a todos os motores de IA (Gemini Cloud, APIs externas e Ollama local).
+- **Cérebro de IA unificado** operando como peça única com acesso integrado a Casa Inteligente, fluxos n8n, Webhooks, Meta WhatsApp Cloud API, agenda, GPS, controles de hardware, memórias, HUD flutuante e Gemini Live.
+
+---
+
+## [1.7.0] - Build 18
+### Adicionado
+- **Nova aba "Modelos Locais"** posicionada abaixo de *Configurações* no menu lateral.
+- Roteamento rápido entre **Online/Cloud**, **Rede/LAN (Ollama PC)**, **Local no aparelho**, **Automático** e **Offline Puro**.
+- Catálogo otimizado para celulares com pouca RAM e aparelhos avançados: **Gemma 3n E2B/E4B** e **Gemma 4 E2B/E4B** (recomendados com áudio/visão/vídeo/texto), Qwen3.5 0.8B/2B, Gemma 3 1B/4B, Qwen3 1.7B, Llama 3.2 1B/3B, Gemma 2 2B, Moondream 2, Phi-4 Mini, SmolLM3 3B e opção de modelo personalizado.
+- Opção imediata para definir como modelo padrão ao concluir o download e guia integrado de capacidades multimodais e Modo Live Offline.
+
+---
+
+## [1.6.0] - Build 17
+### Adicionado
+- **Nova aba "Automações"** contendo:
+  - **Fluxos visuais estilo n8n** (Gatilho → Condição IF → IA → HTTP/Webhook → Casa Inteligente → WhatsApp → Saída) com histórico de execução por nó;
+  - **Casa Inteligente & Rotinas** com suporte a Home Assistant, Philips Hue Bridge, Tuya/IFTTT, ESPHome/Tasmota, dispositivos HTTP e apps de terceiros;
+  - **Automações de IA agendadas e Modo Continuidade Automática** com condições de parada (palavra-chave, bateria mínima, Wi-Fi, carregamento, limite de ciclos e botão Parar);
+  - **Webhooks HTTP** e integração oficial **Meta WhatsApp Cloud API v21.0** + conectores para APIs abertas (Telegram, Notion, Discord, Slack, Spotify, GitHub).
+- Logo oficial do **disco Tron** no menu lateral ao lado de `A.O.Jarvis` e no botão flutuante com centro vazado, glow luminoso, 60% de transparência padrão (40% translúcido) e sliders de tamanho e transparência em Configurações.
+
+---
+
+## [1.5.1] - Build 16
+### Alterado
+- Substituição da barra inferior por **navegação lateral moderna** acionada pelo botão `#` no canto superior esquerdo.
+- Abas renomeadas para **Configurações** (antes *Motores*) e **AutoCode** (antes *Estúdio*).
+
+### Adicionado
+- **Botão Flutuante estilo AssistiveTouch** para acionar o A.O.Jarvis em segundo plano sobre qualquer aplicativo.
+- **HUD flutuante agrupado e minimalista** com barra de chat rápida, Microfone, Modo Live, Compartilhar/Ler Tela e fileira superior com 4 a 6 botões personalizáveis de controle do aparelho, transparência ajustável e aderência ao tema do app.
+
+---
+
+## [1.5.0] - Build 15
+### Adicionado
+- Suporte a **APIs externas de IA** com chaves próprias (Claude/Anthropic, OpenAI, DeepSeek, OpenRouter, Groq e endpoints OpenAI-compatíveis) protegidas via Android Keystore.
+- **Hub de Agentes, Skills e Plugins HTTP** personalizáveis integrados ao orquestrador (incluindo comandos `/plugin` e tags `[[PLUGIN:...]]`).
+- **Jarvis Code Studio** (estilo ClaudeCode / Codex) com loop agêntico multi-etapa, diffs unificados coloridos, workspace local com desfazer e criação de Pull Requests no GitHub.
+- Repaginação minimalista da **Tela Inicial** com Central de Controle em painel retrátil.
+
+---
+
+## [1.4.4] - Build 14
+### Corrigido
+- Correção crítica do estado da conta Google conectada após login: nome, e-mail e botão **Sair/Logoff** agora aparecem imediatamente mesmo com `google-services.json` importado em runtime ou erro de inicialização do Firestore.
+- Preservação da aba ativa ao conectar/desconectar conta Google.
+
+### Adicionado
+- Instrução direta no painel de diagnóstico sobre onde cadastrar o **App Check Debug Token** no Firebase Console e opção de atualizar `google-services.json` mesmo conectado.
+
+---
+
+## [1.4.3] - Build 13
+### Corrigido
+- Correção definitiva do erro pós-build (`exit code 1`) no GitHub Actions substituindo `keytool -printcert -jarfile` por extração segura via `apksigner verify --print-certs` com fallback em Python.
+- Remoção do aviso de depreciação `gradle-home-cache-cleanup` e proteção contra SIGPIPE na extração do fingerprint F-Droid.
+
+---
+
+## [1.4.2] - Build 12
+### Corrigido
+- Correção do pipeline GitHub Actions para evitar erro *"APK não encontrado após o build"*, com validação prévia de keystore/alias, execução explícita de `:app:packageRelease` / `:app:packageDebug`, leitura via `output-metadata.json` e fallback seguro para `debug.keystore`.
+- Adição de controle de concorrência no workflow e sincronização automática da tag de release com `versionName`.
+
+---
+
+## [1.4.1] - Build 11
+### Corrigido
+- Ordem de inicialização do Firebase App Check no `MainActivity` para entrega correta do debug token e funcionamento do Firebase AI Logic.
+- Suporte a múltiplos certificados SHA-1/SHA-256 no `google-services.json` com detecção de pacote divergente.
+- Migração automática de modelos Gemini legados salvos localmente e atualização das regras do Cloud Firestore.
+
+---
+
+## [1.4.0] - Build 10
+### Adicionado
+- Utilitário dinâmico `OAuthClientIdLoader` para leitura do `GOOGLE_OAUTH_WEB_CLIENT_ID` diretamente do `BuildConfig`.
+- Contraste automático WCAG nos temas claro, escuro e personalizado.
+- **Ponte Desktop / LAN Bridge v2** (HMAC-SHA256, SSE em tempo real, descoberta mDNS `_aojarvis._tcp.` e cliente Python 3 em `desktop_bridge/`).
+
+---
+
+## [1.3.5] - Build 9
+### Corrigido & Adicionado
+- Leitura precisa do `client_id` OAuth para o pacote `com.aistudio.openjarvis.vkmqrx` no `google-services.json`.
+- Integração do **Firebase Crashlytics** e verificação em tempo real do SHA-1 do APK.
+
+---
+
+## [1.3.4] - Build 8
+### Corrigido & Adicionado
+- Revisão completa do ciclo de `AudioFocus` no TTS e reset limpo do `SpeechRecognizer` após o término da fala.
+- Diagnóstico Firebase + botão **Testar API Gemini** com cópia em 1 toque do SHA-1 e App Check Debug Token.
+
+---
+
+## [1.3.3] - Build 7
+### Corrigido & Adicionado
+- Contraste dos títulos nos temas escuros e execução confiável da chamada **"Hey Jarvis"** e transcrições STT.
+- Suporte à importação direta de `google-services.json` dentro do app e via secret `GOOGLE_SERVICES_JSON` no CI.
+
+---
+
+## [1.3.2] - Build 6
+### Corrigido
+- Blindagem completa contra fechamento imediato no boot quando compilado sem `google-services.json` e proteção de `Canvas`/`RadialGradient` no Android 14–16.
+
+---
+
+## [1.3.1] - Build 5
+### Corrigido
+- Entrega de atualizações no F-Droid corrigida com APKs content-addressed (SHA-256), chave persistente do repositório, remoção de versões duplicadas e unificação do ícone oficial **Tron Data Disc**.
+
+---
+
+## [1.3.0] - Build 4
+### Adicionado
+- Detecção leve da palavra-chave **"Hey Jarvis"** via `AudioRecord` (PCM 16 kHz com VAD adaptativo) integrada à barra de standby e ao Foreground Service em segundo plano.
+
+---
+
+## [1.2.0] - Build 3
+### Adicionado
+- Verificação/solicitação de isenção da Otimização de Bateria (Doze) e tela dedicada de **Configurações de Voz (TTS)** com velocidade, tom e prévia em tempo real.
+
+---
+
+## [1.1.0] - Build 2
+### Adicionado
+- Foreground Service persistente com WakeLock seguro, visualização **Waveform** ao vivo, histórico local SQLite de comandos de voz e opção **Modo Local sem conta**.
+
+---
+
+## [1.0.0] - Build 1
+### Adicionado
+- Versão inicial do **A.O.Jarvis Android** com Gemini Cloud, Gemini Live, Ollama local via Wi-Fi, escuta contínua em segundo plano, controle do aparelho e atualizações via GitHub Releases e F-Droid.

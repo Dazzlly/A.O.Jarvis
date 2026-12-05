@@ -193,6 +193,15 @@ class ExtensionsRepository(context: Context) {
         persistAgents(_agents.value.filterNot { it.id == agentId })
     }
 
+    fun clearAllCustomData(): Int {
+        val removed = _skills.value.size + _plugins.value.size + _agents.value.count { !it.isBuiltIn }
+        prefs.edit().clear().apply()
+        _skills.value = emptyList()
+        _plugins.value = emptyList()
+        _agents.value = _agents.value.filter { it.isBuiltIn }
+        return removed
+    }
+
     /**
      * Executa uma chamada HTTP real de um plugin validando esquema/URL e substituindo `{{input}}`.
      */

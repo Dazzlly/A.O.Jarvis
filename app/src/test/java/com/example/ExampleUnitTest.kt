@@ -418,6 +418,42 @@ class ExampleUnitTest {
         assertTrue(com.example.ui.screens.AboutProjectLinks.GITHUB_PAGES_MANUAL_URL.endsWith("#manual"))
         assertTrue(com.example.ui.screens.AboutProjectLinks.GITHUB_PAGES_DEV_URL.endsWith("#desenvolvedores"))
         assertTrue(com.example.ui.screens.AboutProjectLinks.GITHUB_PAGES_OBJECTIVE_URL.endsWith("#objetivo"))
+        assertTrue(com.example.ui.screens.AboutProjectLinks.GITHUB_PAGES_PRIVACY_URL.endsWith("#privacidade"))
+        assertTrue(com.example.ui.screens.AboutProjectLinks.GITHUB_CHANGELOG_URL.endsWith("CHANGELOG.md"))
+        assertTrue(com.example.ui.screens.AboutProjectLinks.GITHUB_PRIVACY_MD_URL.endsWith("PRIVACY.md"))
+        assertTrue(com.example.ui.screens.AboutProjectLinks.GITHUB_SECURITY_MD_URL.endsWith("SECURITY.md"))
+        assertTrue(com.example.ui.screens.AboutProjectLinks.GITHUB_LICENSE_URL.endsWith("LICENSE"))
+    }
+
+    @Test
+    fun privacySectionLgpdCategoriesAndReleaseHistoryMatchCurrentBuild() {
+        val destinations = com.example.core.AppDestination.entries
+        val privacyIndex = destinations.indexOf(com.example.core.AppDestination.PRIVACY)
+        val aboutIndex = destinations.indexOf(com.example.core.AppDestination.ABOUT)
+        assertTrue("PRIVACY must exist", privacyIndex >= 0)
+        assertEquals("PRIVACY must be immediately before ABOUT", aboutIndex - 1, privacyIndex)
+        assertEquals("ABOUT must remain last", destinations.lastIndex, aboutIndex)
+
+        val categories = com.example.core.PrivacyExportFormatter.DATA_CATEGORIES
+        assertEquals(8, categories.size)
+        categories.forEach { cat ->
+            assertTrue(cat.title.isNotBlank())
+            assertTrue(cat.destination.isNotBlank())
+            assertTrue(cat.purpose.isNotBlank())
+            assertTrue(cat.lgpdLegalBasis.contains("Art."))
+            assertTrue(cat.retention.isNotBlank())
+        }
+
+        val suggestedName = com.example.core.PrivacyExportFormatter.suggestedExportFileName(1764940800000L)
+        assertTrue(suggestedName.startsWith("aojarvis_meus_dados_"))
+        assertTrue(suggestedName.endsWith(".json"))
+
+        // Guarantees every compiled build/version has a matching release description
+        val currentRelease = com.example.core.AppReleaseHistory.findForVersionCode(BuildConfig.VERSION_CODE)
+        assertEquals(BuildConfig.VERSION_CODE, currentRelease.versionCode)
+        assertEquals(BuildConfig.VERSION_NAME, currentRelease.versionName)
+        assertTrue(currentRelease.headline.isNotBlank())
+        assertTrue(currentRelease.changes.isNotEmpty())
     }
 }
 

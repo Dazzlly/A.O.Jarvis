@@ -6,6 +6,7 @@
     <string name="nav_tools">AutoCode</string>
     <string name="nav_automations">Automações</string>
     <string name="nav_telemetry">Histórico</string>
+    <string name="nav_privacy">Privacidade</string>
     <string name="nav_about">Sobre o App</string>
     <string name="cd_open_navigation_drawer">Abrir menu lateral</string>
 

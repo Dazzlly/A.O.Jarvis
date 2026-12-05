@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.outlined.AccountTree
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -112,6 +114,7 @@ import com.example.ui.screens.BatteryOptimizationWarningBanner
 import com.example.ui.screens.ConsoleScreen
 import com.example.ui.screens.EnginesScreen
 import com.example.ui.screens.LocalModelsScreen
+import com.example.ui.screens.PrivacySecurityScreen
 import com.example.ui.screens.TelemetryScreen
 import com.example.ui.screens.ToolsMemoryScreen
 import com.example.ui.screens.TtsSettingsScreen
@@ -133,6 +136,7 @@ enum class JarvisTab(
     ENGINES(AppDestination.ENGINES, R.string.nav_engines, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_engines"),
     LOCAL_MODELS(AppDestination.LOCAL_MODELS, R.string.nav_local_models, Icons.Filled.Memory, Icons.Outlined.Memory, "nav_local_models"),
     TELEMETRY(AppDestination.TELEMETRY, R.string.nav_telemetry, Icons.Filled.Insights, Icons.Outlined.Insights, "nav_telemetry"),
+    PRIVACY(AppDestination.PRIVACY, R.string.nav_privacy, Icons.Filled.Security, Icons.Outlined.Security, "nav_privacy"),
     ABOUT(AppDestination.ABOUT, R.string.nav_about, Icons.Filled.Info, Icons.Outlined.Info, "nav_about")
 }
 
@@ -214,6 +218,9 @@ fun OpenJarvisApp(
     val localModelStatusBanner by viewModel.localModelStatusBanner.collectAsStateWithLifecycle()
     val deviceRamSnapshot by viewModel.deviceRamSnapshot.collectAsStateWithLifecycle()
     val freeLocalStorageBytes by viewModel.freeLocalStorageBytes.collectAsStateWithLifecycle()
+    val privacyInventory by viewModel.privacyInventory.collectAsStateWithLifecycle()
+    val isPrivacyBusy by viewModel.isPrivacyBusy.collectAsStateWithLifecycle()
+    val privacyStatusBanner by viewModel.privacyStatusBanner.collectAsStateWithLifecycle()
 
     val activeExternalProviderLabel = remember(externalProviders, activeExternalProviderId) {
         externalProviders.firstOrNull { it.id == activeExternalProviderId }?.name
@@ -1479,6 +1486,22 @@ fun OpenJarvisApp(
                                     },
                                     onSpeakLogResponse = { reply -> viewModel.speakText(reply) },
                                     onClearTraces = { viewModel.clearTraces() },
+                                    onOpenDrawer = openDrawer
+                                )
+
+                                JarvisTab.PRIVACY -> PrivacySecurityScreen(
+                                    inventory = privacyInventory,
+                                    isBusy = isPrivacyBusy,
+                                    statusBanner = privacyStatusBanner,
+                                    onRefreshInventory = { viewModel.refreshPrivacyInventory() },
+                                    onDismissStatusBanner = { viewModel.dismissPrivacyStatusBanner() },
+                                    onExportDataToUri = { uri -> viewModel.exportUserDataToUri(uri) },
+                                    onDeleteConversations = { viewModel.deletePrivacyConversationsAndHistory() },
+                                    onDeleteMemories = { viewModel.deletePrivacyMemories() },
+                                    onDeleteSecrets = { viewModel.deletePrivacySecretsAndKeys() },
+                                    onDeleteAutomations = { viewModel.deletePrivacyAutomations() },
+                                    onDeleteCloudBackup = { viewModel.deletePrivacyCloudBackup() },
+                                    onDeleteAllData = { includeCloud -> viewModel.deleteAllPrivacyUserData(includeCloud) },
                                     onOpenDrawer = openDrawer
                                 )
 

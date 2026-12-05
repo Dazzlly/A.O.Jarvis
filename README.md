@@ -1,42 +1,160 @@
-# A.O.Jarvis Android
+<div align="center">
+  <img src="docs/assets/tron-disc.svg" alt="A.O.Jarvis Logo" width="128" height="128" />
 
-Assistente pessoal de voz Android com processamento via **Gemini (Firebase AI Logic)**, redirecionamento para **Ollama local na rede Wi-Fi**, **detecção leve "Hey Jarvis" (AudioRecord)**, **Speech-to-Text nativo**, **TTS configurável**, **Foreground Service contínuo** (voz + monitor de bateria + gatilhos LAN autenticados), **compartilhamento de tela em tempo real**, **controle de configurações do dispositivo**, **Auto-Dev via Pull Requests** e **atualizações remotas via GitHub Releases + F-Droid**.
+  <h1>A.O.Jarvis Android</h1>
 
----
+  <p>
+    <strong>Assistente pessoal de IA em código aberto, multimodal, soberano e conectado a todo o seu ecossistema Android.</strong>
+  </p>
 
-## 1. Como publicar no seu GitHub e ativar o repositório F-Droid
+  <p>
+    <a href="https://dazzlly.github.io/A.O.Jarvis/"><img src="https://img.shields.io/badge/Portal_Oficial-GitHub_Pages-00F0FF?style=for-the-badge&logo=githubpages&logoColor=02050B" alt="GitHub Pages" /></a>
+    <a href="https://github.com/Dazzlly/A.O.Jarvis/releases/latest"><img src="https://img.shields.io/badge/Releases-APK_Oficial-00FFB2?style=for-the-badge&logo=android&logoColor=02050B" alt="GitHub Releases" /></a>
+    <a href="https://dazzlly.github.io/A.O.Jarvis/#privacidade"><img src="https://img.shields.io/badge/Privacidade-LGPD_Compliant-FF7A00?style=for-the-badge&logo=shield&logoColor=white" alt="LGPD Compliant" /></a>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-7C5CFF?style=for-the-badge" alt="MIT License" /></a>
+  </p>
 
-1. Envie o projeto para um repositório **Público** no seu GitHub (ex.: `seu-usuario/A.O.Jarvis`).
-   > **Importante:** o repositório precisa ser **Público** para que o aplicativo F-Droid consiga baixar o índice e os APKs sem erro `0 bytes` / `404`.
-2. Assim que o push cair em `main` (ou quando você rodar manualmente em **Actions → Build APK, GitHub Release & F-Droid Repo → Run workflow**), o GitHub Actions vai:
-   - Compilar o APK com chave estável;
-   - Publicar a GitHub Release (`v<versionName>`) com o APK anexado;
-   - Sanitizar e deduplicar versões anteriores (removendo nomes/ícones legados e assinaturas incompatíveis);
-   - Gerar, assinar com chave persistente e validar integralmente os hashes SHA-256 do índice F-Droid (`entry.jar`, `index-v1.jar`, `index-v2.json`) no branch `gh-pages`;
-   - Exibir a URL oficial e o **Fingerprint SHA-256** no resumo do job na aba **Actions**.
-3. **Sem precisar configurar GitHub Pages**, o seu repositório F-Droid fica online em:
-   ```text
-   https://raw.githubusercontent.com/<seu-usuario>/<seu-repositorio>/gh-pages/fdroid/repo
-   ```
-
----
-
-## 2. Como adicionar ou atualizar no aplicativo F-Droid
-
-1. Aguarde o workflow na aba **Actions** do GitHub concluir com sucesso (✅).
-2. No app **A.O.Jarvis**, abra **Motores → Atualizações Remotas (GitHub & F-Droid)**.
-3. Informe `seu-usuario/seu-repositorio` e toque em **URL Raw (Sem Pages)** — o app testa automaticamente se `entry.jar` / `index-v1.jar` está online antes de abrir o F-Droid.
-4. Quando aparecer **Repositório F-Droid online e válido**, toque em **Abrir no F-Droid** (ou cole a URL `https://raw.githubusercontent.com/.../gh-pages/fdroid/repo` no F-Droid).
-
-> **Se você já tinha o repositório antigo adicionado no F-Droid:**
-> Remova o repositório antigo no F-Droid e adicione-o novamente uma única vez após o novo workflow concluir. Isso limpa o cache antigo de chave/hash que causava `IOException: Hash not matching` e versões `1.0` duplicadas.
+  <p>
+    <a href="https://dazzlly.github.io/A.O.Jarvis/#manual">Manual Completo</a> ·
+    <a href="https://dazzlly.github.io/A.O.Jarvis/#desenvolvedores">Desenvolvedores</a> ·
+    <a href="https://dazzlly.github.io/A.O.Jarvis/#objetivo">Objetivo do App</a> ·
+    <a href="https://dazzlly.github.io/A.O.Jarvis/#privacidade">Privacidade &amp; LGPD</a> ·
+    <a href="./CHANGELOG.md">Histórico de Versões</a>
+  </p>
+</div>
 
 ---
 
-## 3. Como lançar novas versões (Versionamento)
+## O que é o A.O.Jarvis?
 
-1. Incremente `versionCode` (ex.: `5` → `6`) e atualize `versionName` em `app/build.gradle.kts`, além de adicionar o changelog em `fastlane/metadata/android/pt-BR/changelogs/<versionCode>.txt`.
-2. Faça push em `main` ou crie uma tag `v*` (ex.: `v1.3.1`).
-3. Para garantia permanente de assinatura mesmo após períodos longos sem builds, configure os secrets em **Settings → Secrets and variables → Actions**:
-   - `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD` (chave de release `alias = upload`);
-   - `FDROID_KEYSTORE_BASE64`, `FDROID_KEYSTORE_PASS`, `FDROID_KEY_PASS` (keystore `.p12` do repositório F-Droid).
+O **A.O.Jarvis** (`com.aistudio.openjarvis.vkmqrx`) é um **sistema operacional pessoal de inteligência artificial para Android**, construído em **Kotlin + Jetpack Compose + Material Design 3**.
+
+Em vez de ficar preso a um único fornecedor ou a um aplicativo de chat isolado, o A.O.Jarvis reúne **modelos de IA em nuvem, APIs externas e modelos locais/offline** em um **único cérebro unificado** — capaz de conversar por voz em tempo real, enxergar a tela quando autorizado, pesquisar na internet ao vivo, programar código com diffs e Pull Requests, controlar Casa Inteligente, executar fluxos estilo **n8n**, integrar **Meta WhatsApp Cloud API** e operar sobre qualquer aplicativo por meio de um **Botão Flutuante HUD AssistiveTouch**.
+
+---
+
+## Objetivo do Projeto
+
+> **Colocar um assistente de IA soberano, multimodal, transparente e totalmente integrado nas mãos do usuário — sem aprisionamento tecnológico.**
+
+- **Cérebro Único & Internet Livre:** Chat, Voz Nativa, palavra de ativação *"Hey Jarvis"*, Gemini Live, HUD Flutuante e Automações compartilham o mesmo contexto, memórias persistentes e pesquisa na internet em tempo real.
+- **Soberania entre Nuvem, LAN e Offline:** Alterne livremente entre **Gemini Cloud**, **Claude / OpenAI / DeepSeek / Groq** e **modelos locais rodando no Ollama (LAN ou Offline no aparelho)**. Você escolhe onde seus dados são processados.
+- **Automação do Mundo Real:** Controle dispositivos de Casa Inteligente, dispare fluxos visuais estilo n8n, conecte Webhooks HTTP, leia e envie mensagens via Meta WhatsApp Cloud API e integre APIs abertas.
+- **Código Aberto, Privacidade & LGPD:** Código auditável no GitHub, chaves salvas em cofre criptografado (Android Keystore AES-256-GCM), conformidade transparente com a **LGPD (Lei nº 13.709/2018)** e ferramentas nativas para **baixar ou excluir todos os seus dados**.
+
+---
+
+## Principais Recursos
+
+| Módulo | O que oferece |
+|---|---|
+| **Início, Voz & Gemini Live** | Interface minimalista no tema **Tron Legacy** (mais *Obsidian*, *Daylight* e *Personalizado*), detecção leve *"Hey Jarvis"* via `AudioRecord`, Speech-to-Text nativo com Waveform ao vivo, TTS configurável e conversação bidirecional **Gemini Live**. |
+| **Botão Flutuante HUD (AssistiveTouch)** | Disco vazado luminoso (40% translúcido / 60% transparente por padrão, tamanho e transparência ajustáveis) com mini-chat, Microfone, Modo Live, Compartilhar/Ler Tela e 4 a 6 atalhos personalizáveis de controle do aparelho. |
+| **Multi-IA & APIs Externas** | **Firebase AI Logic (Gemini Cloud com Google Search)** + suporte nativo com chaves próprias criptografadas para **Claude (Anthropic)**, **OpenAI**, **DeepSeek**, **Groq**, **OpenRouter** e servidores OpenAI-compatíveis. |
+| **Modelos Locais & Offline (Ollama/GGUF)** | Roteamento rápido entre *Nuvem*, *Rede/LAN*, *Local* e *Offline Puro*, catálogo curado (**Gemma 3n E2B/E4B** e **Gemma 4 E2B/E4B** recomendados, Qwen3.5 0.8B/2B, Gemma 3 1B/4B, Llama 3.2 1B/3B, Phi-4 Mini, SmolLM3 3B, Moondream 2 + modelo personalizado), definição imediata como padrão e botão dinâmico **Apagar** para liberar espaço. |
+| **AutoCode, Agentes, Skills & Plugins** | Estúdio estilo ClaudeCode/Codex com leitura de repositórios, diffs unificados coloridos, workspace local com desfazer, criação de Pull Requests no GitHub e hub customizável de **Agentes**, **Skills** (`/comando`) e **Plugins HTTP** (`[[PLUGIN:...]]`). |
+| **Automações, Casa Inteligente & Fluxos n8n** | Editor visual de fluxos estilo **n8n**, Casa Inteligente (**Home Assistant**, **Philips Hue**, **Tuya/ESPHome/Tasmota**, apps de terceiros), rotinas multi-etapas, **IA Agendada / Continuidade Automática** com condições de parada, Webhooks HTTP, **Meta WhatsApp Cloud API v21.0** e conectores abertos (Telegram, Notion, Discord, Slack, Spotify). |
+| **Ponte Desktop LAN Bridge v2** | Comunicação bidirecional PC ↔ Celular na rede Wi-Fi com pareamento **HMAC-SHA256**, stream SSE, descoberta mDNS (`_aojarvis._tcp.`) e CLI Python em `desktop_bridge/`. |
+| **Privacidade, Segurança & LGPD** | Inventário em tempo real dos dados compartilhados, conformidade explícita com **LGPD / Marco Civil / GDPR**, exportação completa em JSON (**Baixar Meus Dados**) sem permissões amplas de armazenamento e exclusão seletiva ou total (**Local + Cloud Firestore**). |
+
+---
+
+## Portal Oficial no GitHub Pages
+
+Toda a documentação visual do projeto — seguindo a mesma identidade gráfica TRON do aplicativo — está publicada em:
+
+👉 **https://dazzlly.github.io/A.O.Jarvis/**
+
+- **[Manual Completo (`#manual`)](https://dazzlly.github.io/A.O.Jarvis/#manual):** passo a passo pesquisável de como configurar cada módulo e de onde extrair cada chave/token (Firebase, Claude, OpenAI, Ollama, GitHub PAT, Home Assistant, Hue, n8n, Meta WhatsApp, Telegram, Notion).
+- **[Desenvolvedores (`#desenvolvedores`)](https://dazzlly.github.io/A.O.Jarvis/#desenvolvedores):** arquitetura MVVM, estrutura de pacotes Kotlin/Compose, fluxo do `OpenJarvisOrchestrator`, referência de tags `[[ACTION:...]]` e guia de contribuição.
+- **[Objetivo do App (`#objetivo`)](https://dazzlly.github.io/A.O.Jarvis/#objetivo):** missão, visão e pilares do projeto.
+- **[Privacidade & LGPD (`#privacidade`)](https://dazzlly.github.io/A.O.Jarvis/#privacidade):** tabela transparente de dados compartilhados, direitos do Art. 18 da LGPD, arquitetura de segurança e passo a passo de exportação/exclusão.
+- **[Versões & Download (`#download`)](https://dazzlly.github.io/A.O.Jarvis/#download):** histórico completo de builds/releases, APK oficial e repositório F-Droid.
+
+---
+
+## Como Baixar e Instalar
+
+### 1. GitHub Releases (APK Oficial)
+Baixe o APK assinado mais recente com a descrição completa das alterações diretamente em:
+- https://github.com/Dazzlly/A.O.Jarvis/releases/latest
+
+### 2. Atualizações Automáticas via F-Droid
+Adicione o repositório oficial do A.O.Jarvis no aplicativo **F-Droid** (ou *Droid-ify*):
+
+- **URL Recomendada (GitHub Raw — sempre atualizada):**
+  ```text
+  https://raw.githubusercontent.com/Dazzlly/A.O.Jarvis/gh-pages/fdroid/repo
+  ```
+- **URL Alternativa (GitHub Pages):**
+  ```text
+  https://dazzlly.github.io/A.O.Jarvis/fdroid/repo
+  ```
+- Dentro do app, abra **Configurações → Atualizações Remotas (GitHub & F-Droid)** para validar o índice e abrir o link diretamente no F-Droid.
+
+---
+
+## Arquitetura & Como Compilar Localmente
+
+**Requisitos:** JDK 21, Android SDK 36 (`compileSdk 36`, `minSdk 24`) e Gradle 8+/9+.
+
+```bash
+git clone https://github.com/Dazzlly/A.O.Jarvis.git
+cd A.O.Jarvis
+
+# Executar testes unitários JVM
+gradle :app:testDebugUnitTest
+
+# Compilar APK Debug
+gradle :app:assembleDebug
+```
+
+> Veja a documentação completa de pacotes e protocolo de ações em [`docs/index.html#desenvolvedores`](https://dazzlly.github.io/A.O.Jarvis/#desenvolvedores).
+
+---
+
+## Versionamento & Descrição em Todas as Builds e Releases
+
+Cada atualização do A.O.Jarvis mantém sincronizadas as notas do que foi alterado ou adicionado em **todos os canais** (App, GitHub Releases, GitHub Actions Build Summary, F-Droid e GitHub Pages):
+
+1. Incremente `versionCode` e `versionName` em `app/build.gradle.kts`.
+2. Registre as alterações em:
+   - [`CHANGELOG.md`](./CHANGELOG.md) (seção `## [<versionName>] - Build <versionCode>`);
+   - `fastlane/metadata/android/pt-BR/changelogs/<versionCode>.txt` e `en-US/changelogs/<versionCode>.txt`;
+   - `app/src/main/java/com/example/core/AppReleaseHistory.kt` (exibido dentro do app em *Sobre o App → O que mudou*).
+3. Ao fazer push em `main` ou publicar uma tag `v*`, o workflow `.github/workflows/release-fdroid.yml` automaticamente:
+   - Compila e assina o APK com validação SHA-256;
+   - Gera `RELEASE_NOTES.md` / `RELEASE_NOTES.txt` com a descrição exata da versão;
+   - Publica a **GitHub Release** com o APK + notas completas + checksums;
+   - Publica o resumo das novidades na aba **Actions** e no artefato da build;
+   - Atualiza o repositório **F-Droid** e o portal **GitHub Pages** (`gh-pages`).
+
+Para assinatura permanente entre builds no seu fork, configure os secrets em **Settings → Secrets and variables → Actions**:
+- `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD` (chave de release com `alias = upload`);
+- `FDROID_KEYSTORE_BASE64`, `FDROID_KEYSTORE_PASS`, `FDROID_KEY_PASS` (keystore `.p12` do repositório F-Droid);
+- `GOOGLE_SERVICES_JSON` ou `GOOGLE_SERVICES_JSON_BASE64` (opcional para recursos Firebase/Google Sign-In).
+
+---
+
+## Privacidade, Segurança & Licenças
+
+- **Política de Privacidade & LGPD:** [`PRIVACY.md`](./PRIVACY.md)
+- **Política de Segurança & Reporte de Vulnerabilidades:** [`SECURITY.md`](./SECURITY.md)
+- **Licença do Projeto (MIT):** [`LICENSE`](./LICENSE)
+- **Licenças de Terceiros e Modelos Locais:** [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md)
+- **Histórico Completo de Versões:** [`CHANGELOG.md`](./CHANGELOG.md)
+
+No aplicativo, abra **Menu Lateral (`#`) → Privacidade e Segurança** para consultar todos os dados usados, **baixar uma cópia em JSON** ou **apagar dados locais e da nuvem (Firestore)** a qualquer momento.
+
+---
+
+## Agradecimentos
+
+O **A.O.Jarvis** só é possível graças às plataformas e ecossistemas abertos utilizados na sua construção, compilação e distribuição:
+
+- **Google AI Studio** — ambiente de construção, prototipação e engenharia assistida;
+- **GitHub (Actions, Releases & Pages)** — hospedagem do código aberto, CI/CD Android, controle de issues e portal oficial;
+- **Firebase & Google Gemini** — Firebase AI Logic, Gemini Cloud, Gemini Live, App Check, Auth e Cloud Firestore;
+- **Android, Kotlin & Jetpack Compose** — interface moderna Material Design 3 e integrações nativas;
+- **Ollama & Comunidade de Modelos Abertos** — inferência local e offline (Gemma, Qwen, Llama, Phi, SmolLM, Moondream);
+- **F-Droid** — distribuição aberta e atualizações verificáveis.

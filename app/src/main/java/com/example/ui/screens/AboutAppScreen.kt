@@ -49,7 +49,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -68,6 +75,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
+import com.example.core.AppReleaseEntry
+import com.example.core.AppReleaseHistory
 import com.example.data.AppThemeMode
 import com.example.ui.theme.LocalAppThemeMode
 
@@ -79,6 +88,12 @@ object AboutProjectLinks {
     const val GITHUB_PAGES_MANUAL_URL = "https://dazzlly.github.io/A.O.Jarvis/#manual"
     const val GITHUB_PAGES_DEV_URL = "https://dazzlly.github.io/A.O.Jarvis/#desenvolvedores"
     const val GITHUB_PAGES_OBJECTIVE_URL = "https://dazzlly.github.io/A.O.Jarvis/#objetivo"
+    const val GITHUB_PAGES_PRIVACY_URL = "https://dazzlly.github.io/A.O.Jarvis/#privacidade"
+    const val GITHUB_PRIVACY_MD_URL = "https://github.com/Dazzlly/A.O.Jarvis/blob/main/PRIVACY.md"
+    const val GITHUB_SECURITY_MD_URL = "https://github.com/Dazzlly/A.O.Jarvis/blob/main/SECURITY.md"
+    const val GITHUB_LICENSE_URL = "https://github.com/Dazzlly/A.O.Jarvis/blob/main/LICENSE"
+    const val GITHUB_THIRD_PARTY_URL = "https://github.com/Dazzlly/A.O.Jarvis/blob/main/THIRD_PARTY_LICENSES.md"
+    const val GITHUB_CHANGELOG_URL = "https://github.com/Dazzlly/A.O.Jarvis/blob/main/CHANGELOG.md"
     const val GOOGLE_AI_STUDIO_URL = "https://aistudio.google.com/"
     const val FIREBASE_URL = "https://firebase.google.com/"
     const val OLLAMA_URL = "https://ollama.com/"
@@ -218,7 +233,16 @@ fun AboutAppScreen(
                     onOpenPortal = { openExternalUrl(context, AboutProjectLinks.GITHUB_PAGES_URL) },
                     onOpenManual = { openExternalUrl(context, AboutProjectLinks.GITHUB_PAGES_MANUAL_URL) },
                     onOpenDevs = { openExternalUrl(context, AboutProjectLinks.GITHUB_PAGES_DEV_URL) },
-                    onOpenObjective = { openExternalUrl(context, AboutProjectLinks.GITHUB_PAGES_OBJECTIVE_URL) }
+                    onOpenObjective = { openExternalUrl(context, AboutProjectLinks.GITHUB_PAGES_OBJECTIVE_URL) },
+                    onOpenPrivacy = { openExternalUrl(context, AboutProjectLinks.GITHUB_PAGES_PRIVACY_URL) }
+                )
+            }
+
+            // 2.5 RELEASE NOTES: What changed in this build & full version history
+            item {
+                ReleaseHistoryCard(
+                    borderColor = borderColor,
+                    onOpenChangelog = { openExternalUrl(context, AboutProjectLinks.GITHUB_CHANGELOG_URL) }
                 )
             }
 
@@ -412,7 +436,8 @@ private fun GitHubPagesPortalCard(
     onOpenPortal: () -> Unit,
     onOpenManual: () -> Unit,
     onOpenDevs: () -> Unit,
-    onOpenObjective: () -> Unit
+    onOpenObjective: () -> Unit,
+    onOpenPrivacy: () -> Unit
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val tertiary = MaterialTheme.colorScheme.tertiary
@@ -540,6 +565,193 @@ private fun GitHubPagesPortalCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Objetivo do App")
                 }
+                OutlinedButton(
+                    onClick = { onOpenPrivacy() },
+                    border = BorderStroke(1.dp, primary.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("about_open_pages_privacy")
+                ) {
+                    Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Privacidade & LGPD")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReleaseHistoryCard(
+    borderColor: Color,
+    onOpenChangelog: () -> Unit
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    val currentRelease = remember { AppReleaseHistory.findForVersionCode(BuildConfig.VERSION_CODE) }
+    val previousReleases = remember {
+        AppReleaseHistory.entries.filter { it.versionCode != currentRelease.versionCode }
+    }
+    var showOlderReleases by remember { mutableStateOf(false) }
+
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, borderColor),
+        tonalElevation = 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("about_release_history_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, primary.copy(alpha = 0.55f)),
+                    modifier = Modifier.size(46.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.History,
+                            contentDescription = null,
+                            tint = primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "NOVIDADES & HISTÓRICO DE BUILDS",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = primary
+                    )
+                    Text(
+                        text = "v${currentRelease.versionName} (Build ${currentRelease.versionCode})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = currentRelease.headline,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tertiary
+                    )
+                }
+            }
+
+            ReleaseNotesEntryBox(entry = currentRelease, isCurrent = true)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { showOlderReleases = !showOlderReleases },
+                    border = BorderStroke(1.dp, primary.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("about_toggle_older_releases")
+                ) {
+                    Icon(
+                        imageVector = if (showOlderReleases) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (showOlderReleases) "Ocultar anteriores" else "Ver versões anteriores (${previousReleases.size})",
+                        maxLines = 1
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenChangelog,
+                    border = BorderStroke(1.dp, tertiary.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("about_open_changelog_md")
+                ) {
+                    Text("CHANGELOG")
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+
+            if (showOlderReleases) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    previousReleases.forEach { release ->
+                        ReleaseNotesEntryBox(entry = release, isCurrent = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReleaseNotesEntryBox(
+    entry: AppReleaseEntry,
+    isCurrent: Boolean
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(
+            1.dp,
+            if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "v${entry.versionName} · Build ${entry.versionCode}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+                if (isCurrent) {
+                    Text(
+                        text = "ATUAL",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+            }
+            if (!isCurrent) {
+                Text(
+                    text = entry.headline,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            entry.changes.forEach { item ->
+                Text(
+                    text = "• $item",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
         }
     }

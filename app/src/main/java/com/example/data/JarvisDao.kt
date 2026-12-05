@@ -24,8 +24,14 @@ interface ConversationSessionDao {
     @Query("UPDATE conversation_sessions SET updatedAt = :updatedAt WHERE id = :sessionId")
     suspend fun touchSession(sessionId: String, updatedAt: Long)
 
+    @Query("SELECT * FROM conversation_sessions ORDER BY updatedAt DESC")
+    suspend fun getAllSessions(): List<ConversationSessionEntity>
+
     @Query("DELETE FROM conversation_sessions WHERE id = :sessionId")
     suspend fun deleteSession(sessionId: String)
+
+    @Query("DELETE FROM conversation_sessions")
+    suspend fun clearAll()
 }
 
 @Dao
@@ -48,6 +54,9 @@ interface ChatMessageDao {
     @Query("DELETE FROM chat_messages WHERE sessionId = :sessionId")
     suspend fun clearSession(sessionId: String)
 
+    @Query("SELECT * FROM chat_messages ORDER BY timestamp ASC, id ASC")
+    suspend fun getAllMessages(): List<ChatMessageEntity>
+
     @Query("DELETE FROM chat_messages")
     suspend fun clearAll()
 }
@@ -65,6 +74,9 @@ interface MemoryDao {
 
     @Query("DELETE FROM memories WHERE id = :id")
     suspend fun deleteMemory(id: Long)
+
+    @Query("DELETE FROM memories")
+    suspend fun clearAll()
 }
 
 @Dao
@@ -81,8 +93,14 @@ interface VoiceCommandDao {
     @Update
     suspend fun updateCommand(command: VoiceCommandEntity)
 
+    @Query("SELECT * FROM voice_commands ORDER BY createdAt DESC")
+    suspend fun getAllCommands(): List<VoiceCommandEntity>
+
     @Query("DELETE FROM voice_commands WHERE id = :id")
     suspend fun deleteCommand(id: Long)
+
+    @Query("DELETE FROM voice_commands")
+    suspend fun clearAll()
 }
 
 @Dao
@@ -120,6 +138,9 @@ interface TraceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrace(trace: TraceEntity): Long
 
+    @Query("SELECT * FROM traces ORDER BY timestamp DESC")
+    suspend fun getAllTraces(): List<TraceEntity>
+
     @Query("DELETE FROM traces")
     suspend fun clearAll()
 }
@@ -141,6 +162,9 @@ interface VoiceCommandLogDao {
 
     @Query("DELETE FROM voice_command_logs WHERE id = :id")
     suspend fun deleteLogById(id: Long)
+
+    @Query("SELECT * FROM voice_command_logs ORDER BY timestamp DESC")
+    suspend fun getAllLogs(): List<VoiceCommandLogEntity>
 
     @Query("DELETE FROM voice_command_logs")
     suspend fun clearAll()

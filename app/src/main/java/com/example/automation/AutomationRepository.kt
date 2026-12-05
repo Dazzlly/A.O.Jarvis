@@ -503,6 +503,28 @@ class AutomationRepository(context: Context) {
         persistAppApiConnectors(_appApiConnectors.value.filterNot { it.id == connectorId })
     }
 
+    fun clearAllData(): Int {
+        val count = _smartHomeDevices.value.size +
+            _routines.value.size +
+            _aiAutomations.value.size +
+            _webhooks.value.size +
+            _flows.value.size +
+            _flowRunLogs.value.size +
+            _whatsAppMessages.value.size +
+            _appApiConnectors.value.size
+        prefs.edit().clear().apply()
+        _smartHomeDevices.value = emptyList()
+        _routines.value = emptyList()
+        _aiAutomations.value = emptyList()
+        _webhooks.value = emptyList()
+        _flows.value = emptyList()
+        _flowRunLogs.value = emptyList()
+        _whatsAppConfig.value = WhatsAppCloudConfig()
+        _whatsAppMessages.value = emptyList()
+        _appApiConnectors.value = emptyList()
+        return count
+    }
+
     // -----------------------------------------------------------------------
     // Starter Templates (Real local actions only — zero fake API keys)
     // -----------------------------------------------------------------------

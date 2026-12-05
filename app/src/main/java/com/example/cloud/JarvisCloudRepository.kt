@@ -402,4 +402,41 @@ class JarvisCloudRepository(
             Result.failure(e)
         }
     }
+
+    /**
+     * Exclui permanentemente todos os documentos do usuário no Firestore (memórias, comandos de voz,
+     * sessões e perfil em `/users/{uid}`) atendendo ao Direito à Eliminação (LGPD Art. 18, VI).
+     */
+    suspend fun deleteAllUserData(): Result<Int> {
+        val currentUid = auth.currentUser?.uid
+        var docPath = "users/${currentUid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val userRef = db.collection("users").document(uid)
+            docPath = userRef.path
+            var deletedCount = 0
+
+            val subCollections = listOf("memories", "voice_commands", "sessions")
+            for (sub in subCollections) {
+                val snap = userRef.collection(sub).get().await()
+                for (doc in snap.documents) {
+                    doc.reference.delete().await()
+                    deletedCount++
+                }
+            }
+
+            val profileSnap = userRef.get().await()
+            if (profileSnap.exists()) {
+                userRef.delete().await()
+                deletedCount++
+            }
+            Result.success(deletedCount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
 }
+

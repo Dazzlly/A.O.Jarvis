@@ -146,6 +146,14 @@ class ExternalAiRepository(context: Context) {
         }
     }
 
+    fun clearAllData(): Int {
+        val count = _providers.value.size
+        prefs.edit().clear().apply()
+        _providers.value = emptyList()
+        _activeProviderId.value = null
+        return count
+    }
+
     private fun loadFromPrefs() {
         val rawJson = prefs.getString(KEY_PROVIDERS_JSON, null)
         val loaded = mutableListOf<ExternalAiProviderConfig>()

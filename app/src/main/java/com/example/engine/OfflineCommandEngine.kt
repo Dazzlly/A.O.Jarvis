@@ -332,10 +332,19 @@ class OfflineCommandEngine(
             clean in setOf(
                 "motores", "configuracoes", "telemetria", "historico", "comandos",
                 "autocode", "automacoes", "modelos locais", "memorias", "console",
-                "configuracoes do jarvis", "sobre o app", "sobre"
+                "configuracoes do jarvis", "privacidade", "privacidade e seguranca", "lgpd", "meus dados",
+                "sobre o app", "sobre"
             )
         if (wantsNav) {
             when {
+                clean.contains("privacidade") || clean.contains("lgpd") || clean.contains("meus dados") || clean.contains("seguranca") -> {
+                    appSelfController.emitCommand(AppUiCommand.NavigateTo(AppDestination.PRIVACY, "Indo para Privacidade e Segurança"))
+                    return OfflineMatchResult.Handled(
+                        responseText = "Abri Privacidade e Segurança. Aqui você consulta todos os dados compartilhados, conformidade LGPD, pode baixar seus dados em JSON ou apagar tudo.",
+                        toolName = "jarvis:auto-navegacao"
+                    )
+                }
+
                 clean.contains("sobre") || clean.contains("github") || clean.contains("documentacao") -> {
                     appSelfController.emitCommand(AppUiCommand.NavigateTo(AppDestination.ABOUT, "Indo para Sobre o App"))
                     return OfflineMatchResult.Handled(
