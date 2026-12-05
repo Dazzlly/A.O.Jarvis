@@ -162,6 +162,7 @@ class OpenJarvisViewModel(
     val pendingDefaultLocalModelPrompt: StateFlow<LocalModelSpec?> = localModelDownloadManager.pendingDefaultModelPrompt
     val localModelStatusBanner: StateFlow<String?> = localModelDownloadManager.statusBanner
     val deviceRamSnapshot: StateFlow<DeviceRamSnapshot> = localModelDownloadManager.deviceRam
+    val freeLocalStorageBytes: StateFlow<Long> = localModelDownloadManager.freeStorageBytes
 
     val smartHomeDevices: StateFlow<List<SmartHomeDevice>> = automationRepository.smartHomeDevices
     val smartHomeRoutines: StateFlow<List<SmartHomeRoutine>> = automationRepository.routines
@@ -1078,9 +1079,11 @@ class OpenJarvisViewModel(
         speechController.stopSpeaking()
 
         val currentSettings = settings.value
+        val unifiedSelfAwareness = orchestrator.buildUnifiedSelfAwarenessContext(currentSettings)
         coordinator.geminiLiveManager.startSession(
             settings = currentSettings,
             memories = memories.value,
+            selfAwarenessContext = unifiedSelfAwareness,
             onSessionEnded = { durationMs, error ->
                 viewModelScope.launch {
                     orchestrator.recordLiveTrace(durationMs, currentSettings.liveVoiceName, error)
@@ -2159,16 +2162,60 @@ class OpenJarvisViewModel(
         }
     }
 
+    fun deleteLocalModelAndFreeSpace(
+        model: LocalModelSpec,
+        ollamaUrl: String,
+        installedOllamaName: String?,
+        installedOllamaSizeBytes: Long,
+        removeCustomSpec: Boolean
+    ) = viewModelScope.launch {
+        val targetUrl = ollamaUrl.trim().ifBlank { settings.value.ollamaBaseUrl }
+        localModelDownloadManager.deleteModelAndFreeSpace(
+            model = model,
+            ollamaBaseUrl = targetUrl,
+            installedOllamaName = installedOllamaName,
+            installedOllamaSizeBytes = installedOllamaSizeBytes,
+            removeCustomSpec = removeCustomSpec
+        )
+    }
+
     fun deleteCustomLocalModel(modelId: String) = localModelDownloadManager.deleteCustomModel(modelId)
 
-    fun setLocalModelAsDefault(model: LocalModelSpec, alsoSwitchRoutingToOllama: Boolean) = viewModelScope.launch {
+    fun setLocalModelAsDefault(
+        model: LocalModelSpec,
+        ollamaUrl: String = settings.value.ollamaBaseUrl,
+        alsoSwitchRoutingToOllama: Boolean
+    ) = viewModelScope.launch {
         val current = settings.value
+        val targetUrl = ollamaUrl.trim().ifBlank { current.ollamaBaseUrl }
         settingsDataStore.updateOllamaConfig(
-            baseUrl = current.ollamaBaseUrl,
+            baseUrl = targetUrl,
             model = model.ollamaTag
         )
         if (alsoSwitchRoutingToOllama) {
             settingsDataStore.updateRoutingMode(RoutingMode.OLLAMA)
+        }
+    }
+
+    fun setLocalModelTag(modelTag: String) = viewModelScope.launch {
+        val clean = modelTag.trim()
+        if (clean.isBlank()) return@launch
+        settingsDataStore.updateOllamaConfig(
+            baseUrl = settings.value.ollamaBaseUrl,
+            model = clean
+        )
+    }
+
+    fun selectActiveAgentByQuery(query: String) = viewModelScope.launch {
+        val clean = query.trim()
+        if (clean.isBlank()) return@launch
+        val matched = extensionsRepository.agents.value.firstOrNull {
+            it.id.equals(clean, ignoreCase = true) ||
+                it.name.equals(clean, ignoreCase = true) ||
+                it.name.contains(clean, ignoreCase = true)
+        }
+        if (matched != null) {
+            settingsDataStore.updateActiveAgentId(matched.id)
         }
     }
 

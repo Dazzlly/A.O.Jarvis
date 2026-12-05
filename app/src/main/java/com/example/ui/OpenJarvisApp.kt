@@ -207,6 +207,7 @@ fun OpenJarvisApp(
     val pendingDefaultLocalModelPrompt by viewModel.pendingDefaultLocalModelPrompt.collectAsStateWithLifecycle()
     val localModelStatusBanner by viewModel.localModelStatusBanner.collectAsStateWithLifecycle()
     val deviceRamSnapshot by viewModel.deviceRamSnapshot.collectAsStateWithLifecycle()
+    val freeLocalStorageBytes by viewModel.freeLocalStorageBytes.collectAsStateWithLifecycle()
 
     val activeExternalProviderLabel = remember(externalProviders, activeExternalProviderId) {
         externalProviders.firstOrNull { it.id == activeExternalProviderId }?.name
@@ -668,6 +669,18 @@ fun OpenJarvisApp(
                     } else {
                         viewModel.stopDeviceControlService()
                     }
+                }
+
+                is AppUiCommand.ToggleFloatingHud -> {
+                    toggleFloatingHudFromUi(command.enabled)
+                }
+
+                is AppUiCommand.SetLocalModel -> {
+                    viewModel.setLocalModelTag(command.modelTag)
+                }
+
+                is AppUiCommand.SetActiveAgent -> {
+                    viewModel.selectActiveAgentByQuery(command.agentQuery)
                 }
 
                 AppUiCommand.RequestAllPermissions -> {
@@ -1395,6 +1408,7 @@ fun OpenJarvisApp(
                                     pendingDefaultPrompt = pendingDefaultLocalModelPrompt,
                                     statusBanner = localModelStatusBanner,
                                     deviceRam = deviceRamSnapshot,
+                                    freeStorageBytes = freeLocalStorageBytes,
                                     screenShareState = screenShareState,
                                     onDismissStatusBanner = { viewModel.dismissLocalModelStatusBanner() },
                                     onDismissDefaultPrompt = { viewModel.dismissPendingDefaultLocalModelPrompt() },
@@ -1405,14 +1419,21 @@ fun OpenJarvisApp(
                                     onPullOllamaModel = { model, url -> viewModel.pullOllamaLocalModel(model, url) },
                                     onDownloadDirectModelFile = { model, url -> viewModel.downloadDirectLocalModelFile(model, url) },
                                     onCancelDownload = { viewModel.cancelActiveLocalModelDownload() },
-                                    onDeleteDownloadedFile = { viewModel.deleteDownloadedLocalModelFile(it) },
-                                    onDeleteOllamaModel = { url, tag -> viewModel.deleteOllamaLocalModel(url, tag) },
+                                    onDeleteModelAndFreeSpace = { model, ollamaUrl, installedName, installedSizeBytes, removeCustomSpec ->
+                                        viewModel.deleteLocalModelAndFreeSpace(
+                                            model = model,
+                                            ollamaUrl = ollamaUrl,
+                                            installedOllamaName = installedName,
+                                            installedOllamaSizeBytes = installedSizeBytes,
+                                            removeCustomSpec = removeCustomSpec
+                                        )
+                                    },
                                     onAddCustomModel = { name, tag, url, size, audio, vision, video, downloadNow ->
                                         viewModel.addCustomLocalModel(name, tag, url, size, audio, vision, video, downloadNow)
                                     },
                                     onDeleteCustomModel = { viewModel.deleteCustomLocalModel(it) },
-                                    onSetModelAsDefault = { model, switchToOllama ->
-                                        viewModel.setLocalModelAsDefault(model, switchToOllama)
+                                    onSetModelAsDefault = { model, ollamaUrl, switchToOllama ->
+                                        viewModel.setLocalModelAsDefault(model, ollamaUrl, switchToOllama)
                                     },
                                     onToggleAutoSpeak = { enabled ->
                                         viewModel.updateVoicePreferences(

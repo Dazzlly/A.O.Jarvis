@@ -159,6 +159,7 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
                 ?: BatteryStatusMonitor.readSnapshot(appContext)
         }
     )
+    val webResearchEngine: com.example.engine.WebResearchEngine = com.example.engine.WebResearchEngine()
     val orchestrator: OpenJarvisOrchestrator = OpenJarvisOrchestrator(
         database = database,
         settingsDataStore = settingsDataStore,
@@ -169,6 +170,11 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
         deviceSettingsController = deviceSettingsController,
         screenVisionManager = screenVisionManager,
         extensionsRepository = extensionsRepository,
+        webResearchEngine = webResearchEngine,
+        externalAiRepository = externalAiRepository,
+        localModelDownloadManagerProvider = { localModelDownloadManager },
+        automationRepoProvider = { automationRepository },
+        automationEngineProvider = { automationEngine },
         isBackgroundRunningProvider = { _voiceState.value.isBackgroundRunning },
         batteryStatusProvider = {
             _deviceControlServiceState.value.batteryStatus.takeIf { it.isKnown }

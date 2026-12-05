@@ -50,6 +50,7 @@ class GeminiLiveManager(private val appContext: android.content.Context? = null)
     fun startSession(
         settings: JarvisSettings,
         memories: List<MemoryEntity>,
+        selfAwarenessContext: String = "",
         onSessionEnded: (durationMs: Long, error: String?) -> Unit = { _, _ -> }
     ) {
         if (_state.value is LiveVoiceState.Connecting || _state.value is LiveVoiceState.Active) {
@@ -57,7 +58,7 @@ class GeminiLiveManager(private val appContext: android.content.Context? = null)
         }
 
         if (appContext != null && !com.example.cloud.FirebaseRuntimeConfig.ensureFirebaseInitialized(appContext)) {
-            val msg = "Firebase não inicializado neste APK. Importe google-services.json na aba Motores."
+            val msg = "Firebase não inicializado neste APK. Importe google-services.json na aba Configurações."
             _state.value = LiveVoiceState.Error(msg)
             onSessionEnded(0L, msg)
             return
@@ -84,7 +85,7 @@ class GeminiLiveManager(private val appContext: android.content.Context? = null)
                     generationConfig = liveConfig,
                     systemInstruction = content {
                         text(
-                            "${settings.systemPrompt}\nResponda de forma natural, conversacional e breve por voz em português do Brasil.$memoryContext"
+                            "${settings.systemPrompt}\nResponda de forma natural, conversacional e breve por voz em português do Brasil.$selfAwarenessContext$memoryContext"
                         )
                     }
                 )

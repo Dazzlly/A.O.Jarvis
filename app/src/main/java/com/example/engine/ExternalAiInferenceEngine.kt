@@ -145,7 +145,7 @@ class ExternalAiInferenceEngine {
                             tokenChunks++
                             emit(
                                 InferenceStreamEvent.Chunk(
-                                    accumulatedText = accumulated.toString(),
+                                    accumulatedText = OllamaInferenceEngine.stripInternalTagsForPreview(accumulated.toString()),
                                     engineType = EngineType.EXTERNAL_API,
                                     modelName = displayModel
                                 )

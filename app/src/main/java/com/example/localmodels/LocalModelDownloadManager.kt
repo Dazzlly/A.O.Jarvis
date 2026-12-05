@@ -81,15 +81,27 @@ class LocalModelDownloadManager(
     private val _deviceRam = MutableStateFlow(readDeviceRamSnapshot())
     val deviceRam: StateFlow<DeviceRamSnapshot> = _deviceRam.asStateFlow()
 
+    private val _freeStorageBytes = MutableStateFlow(modelsDir.usableSpace)
+    val freeStorageBytes: StateFlow<Long> = _freeStorageBytes.asStateFlow()
+
     private var activeDownloadJob: Job? = null
+
+    @Volatile
+    private var activeHttpCall: okhttp3.Call? = null
 
     init {
         loadCustomModels()
         loadDownloadedFiles()
+        refreshStorageAndRam()
     }
 
     fun refreshDeviceRam() {
+        refreshStorageAndRam()
+    }
+
+    fun refreshStorageAndRam() {
         _deviceRam.value = readDeviceRamSnapshot()
+        _freeStorageBytes.value = runCatching { modelsDir.usableSpace }.getOrDefault(0L)
     }
 
     fun dismissStatusBanner() {
@@ -145,14 +157,31 @@ class LocalModelDownloadManager(
         cancelActiveDownload()
         activeDownloadJob = scope.launch {
             try {
+                val targetUrl = ollamaBaseUrl.trim().ifBlank { "http://127.0.0.1:11434" }
                 _activeDownload.value = ActiveLocalModelDownload(
                     modelId = model.id,
                     displayName = model.displayName,
                     ollamaTag = model.ollamaTag,
                     method = LocalDownloadMethod.OLLAMA_PULL,
-                    statusText = "Solicitando pull de ${model.ollamaTag} no Ollama…"
+                    statusText = "Verificando conexão com Ollama ($targetUrl)…"
                 )
-                ollamaEngine.pullModel(ollamaBaseUrl, model.ollamaTag).collect { progress ->
+                val probe = networkEngineManager.probeOllama(targetUrl)
+                if (!probe.isReachable) {
+                    _activeDownload.value = null
+                    val isLocal = targetUrl.contains("127.0.0.1") || targetUrl.contains("localhost")
+                    _statusBanner.value = if (isLocal) {
+                        "Servidor Ollama local não respondeu em $targetUrl. Inicie `ollama serve` no aparelho (ou mude para o IP do PC na LAN ou use 'Baixar peso offline .gguf')."
+                    } else {
+                        "Ollama não respondeu em $targetUrl (${probe.errorMessage ?: "sem conexão"}). Verifique o IP/Wi-Fi e `OLLAMA_HOST=0.0.0.0`."
+                    }
+                    return@launch
+                }
+
+                ollamaEngine.pullModel(
+                    rawBaseUrl = targetUrl,
+                    modelTag = model.ollamaTag,
+                    onCallCreated = { call -> activeHttpCall = call }
+                ).collect { progress ->
                     _activeDownload.value = ActiveLocalModelDownload(
                         modelId = model.id,
                         displayName = model.displayName,
@@ -164,17 +193,22 @@ class LocalModelDownloadManager(
                         totalBytes = progress.totalBytes
                     )
                 }
+                activeHttpCall = null
                 _activeDownload.value = null
-                _statusBanner.value = "Modelo '${model.displayName}' (${model.ollamaTag}) baixado no Ollama!"
+                // Refresh installed Ollama model list immediately so the card switches to "Apagar"
+                networkEngineManager.probeOllama(targetUrl)
+                refreshStorageAndRam()
+                _statusBanner.value = "Modelo '${model.displayName}' (${model.ollamaTag}) baixado no Ollama! Use o botão 'Apagar' quando quiser liberar espaço."
                 _pendingDefaultModelPrompt.value = model
-                // Refresh installed Ollama model list immediately
-                networkEngineManager.probeOllama(ollamaBaseUrl)
             } catch (e: CancellationException) {
+                activeHttpCall?.cancel()
+                activeHttpCall = null
                 _activeDownload.value = null
                 _statusBanner.value = "Download de '${model.displayName}' cancelado."
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Ollama pull failed for ${model.ollamaTag}: ${e.message}")
+                activeHttpCall = null
                 _activeDownload.value = null
                 _statusBanner.value = "Falha ao baixar '${model.ollamaTag}' no Ollama: ${e.localizedMessage ?: "verifique se o Ollama está rodando em $ollamaBaseUrl"}"
             }
@@ -189,12 +223,18 @@ class LocalModelDownloadManager(
         }
         cancelActiveDownload()
         activeDownloadJob = scope.launch {
-            val safeName = LocalModelCatalogHelper.sanitizeFileName(
-                rawUrl.substringAfterLast('/').substringBefore('?').ifBlank { "${model.id}.gguf" }
-            )
+            val baseFileName = rawUrl.substringAfterLast('/').substringBefore('?').ifBlank { "${model.id}.gguf" }
+            val safeName = LocalModelCatalogHelper.sanitizeFileName(baseFileName)
             val targetFile = File(modelsDir, safeName)
             val tempFile = File(modelsDir, "$safeName.part")
             try {
+                val estimatedBytes = (model.approxSizeGb * 1024L * 1024L * 1024L).toLong()
+                val usable = runCatching { modelsDir.usableSpace }.getOrDefault(Long.MAX_VALUE)
+                if (usable < 150L * 1024L * 1024L || (estimatedBytes > 0L && usable < estimatedBytes / 2)) {
+                    _statusBanner.value = "Espaço insuficiente no aparelho (${LocalModelCatalogHelper.formatBytes(usable)} livres). Apague algum modelo antes de baixar '${model.displayName}'."
+                    return@launch
+                }
+
                 _activeDownload.value = ActiveLocalModelDownload(
                     modelId = model.id,
                     displayName = model.displayName,
@@ -202,26 +242,43 @@ class LocalModelDownloadManager(
                     method = LocalDownloadMethod.DIRECT_FILE,
                     statusText = "Conectando ao servidor de pesos…"
                 )
-                val req = Request.Builder().url(validUrl).get().build()
-                downloadClient.newCall(req).execute().use { resp ->
+                val req = Request.Builder()
+                    .url(validUrl)
+                    .header("User-Agent", "A.O.Jarvis-Android/1.8")
+                    .get()
+                    .build()
+                val call = downloadClient.newCall(req)
+                activeHttpCall = call
+
+                call.execute().use { resp ->
                     if (!resp.isSuccessful) {
                         throw IllegalStateException("HTTP ${resp.code}: ${resp.message}")
                     }
+                    val contentType = resp.header("Content-Type").orEmpty().lowercase()
+                    if (contentType.contains("text/html")) {
+                        throw IllegalStateException("O link retornou uma página HTML em vez do arquivo de modelo (.gguf). Use um link de download direto (ex: .../resolve/main/arquivo.gguf).")
+                    }
                     val body = resp.body ?: throw IllegalStateException("Resposta vazia do servidor.")
                     val total = body.contentLength()
+                    if (total > 0L && usable < total + 64L * 1024L * 1024L) {
+                        throw IllegalStateException(
+                            "Espaço insuficiente: precisa de ${LocalModelCatalogHelper.formatBytes(total)}, disponível ${LocalModelCatalogHelper.formatBytes(usable)}."
+                        )
+                    }
+
                     var downloaded = 0L
                     var lastEmit = 0L
 
                     body.byteStream().use { input ->
                         FileOutputStream(tempFile).use { output ->
-                            val buf = ByteArray(32 * 1024)
+                            val buf = ByteArray(64 * 1024)
                             while (isActive) {
                                 val read = input.read(buf)
                                 if (read == -1) break
                                 output.write(buf, 0, read)
                                 downloaded += read
                                 val now = System.currentTimeMillis()
-                                if (now - lastEmit >= 200L) {
+                                if (now - lastEmit >= 180L) {
                                     lastEmit = now
                                     val fraction = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else -1f
                                     _activeDownload.value = ActiveLocalModelDownload(
@@ -229,22 +286,35 @@ class LocalModelDownloadManager(
                                         displayName = model.displayName,
                                         ollamaTag = model.ollamaTag,
                                         method = LocalDownloadMethod.DIRECT_FILE,
-                                        statusText = "Baixando para o aparelho (${LocalModelCatalogHelper.formatBytes(downloaded)})…",
+                                        statusText = "Baixando offline (${LocalModelCatalogHelper.formatBytes(downloaded)})…",
                                         progressFraction = fraction,
                                         downloadedBytes = downloaded,
                                         totalBytes = total.coerceAtLeast(0L)
                                     )
                                 }
                             }
+                            output.flush()
                         }
                     }
 
-                    if (!isActive) {
+                    if (!isActive || downloaded <= 0L) {
                         tempFile.delete()
+                        if (downloaded <= 0L && isActive) {
+                            throw IllegalStateException("Nenhum dado recebido do servidor.")
+                        }
                         return@launch
                     }
+                    if (total > 0L && downloaded < total) {
+                        tempFile.delete()
+                        throw IllegalStateException("Download incompleto (${LocalModelCatalogHelper.formatBytes(downloaded)} de ${LocalModelCatalogHelper.formatBytes(total)}).")
+                    }
+
                     if (targetFile.exists()) targetFile.delete()
-                    tempFile.renameTo(targetFile)
+                    val moved = tempFile.renameTo(targetFile)
+                    if (!moved) {
+                        tempFile.copyTo(targetFile, overwrite = true)
+                        tempFile.delete()
+                    }
 
                     val entry = DownloadedLocalModelFile(
                         modelId = model.id,
@@ -258,16 +328,21 @@ class LocalModelDownloadManager(
                     val updated = listOf(entry) + _downloadedFiles.value.filterNot { it.modelId == model.id }
                     persistDownloadedFiles(updated)
 
+                    activeHttpCall = null
                     _activeDownload.value = null
-                    _statusBanner.value = "Arquivo '${model.displayName}' salvo offline (${LocalModelCatalogHelper.formatBytes(entry.sizeBytes)})."
+                    refreshStorageAndRam()
+                    _statusBanner.value = "Modelo '${model.displayName}' salvo offline (${LocalModelCatalogHelper.formatBytes(entry.sizeBytes)}). Clique em 'Apagar' quando quiser liberar espaço."
                     _pendingDefaultModelPrompt.value = model
                 }
             } catch (e: CancellationException) {
+                activeHttpCall?.cancel()
+                activeHttpCall = null
                 tempFile.delete()
                 _activeDownload.value = null
                 _statusBanner.value = "Download cancelado."
                 throw e
             } catch (e: Exception) {
+                activeHttpCall = null
                 tempFile.delete()
                 _activeDownload.value = null
                 _statusBanner.value = "Erro ao baixar arquivo offline: ${e.localizedMessage ?: "falha de rede"}"
@@ -276,27 +351,77 @@ class LocalModelDownloadManager(
     }
 
     fun cancelActiveDownload() {
+        runCatching { activeHttpCall?.cancel() }
+        activeHttpCall = null
         activeDownloadJob?.cancel()
         activeDownloadJob = null
         _activeDownload.value = null
     }
 
-    fun deleteDownloadedFile(modelId: String) {
-        val existing = _downloadedFiles.value.firstOrNull { it.modelId == modelId }
-        if (existing != null) {
-            runCatching { File(existing.filePath).delete() }
-            persistDownloadedFiles(_downloadedFiles.value.filterNot { it.modelId == modelId })
-            _statusBanner.value = "Arquivo local '${existing.displayName}' removido do armazenamento."
-        }
+    fun deleteDownloadedFile(modelId: String): Long {
+        val existing = _downloadedFiles.value.firstOrNull { it.modelId == modelId } ?: return 0L
+        val file = File(existing.filePath)
+        val freed = if (file.exists()) file.length() else existing.sizeBytes
+        runCatching { file.delete() }
+        persistDownloadedFiles(_downloadedFiles.value.filterNot { it.modelId == modelId })
+        refreshStorageAndRam()
+        _statusBanner.value = "Arquivo '${existing.displayName}' apagado (${LocalModelCatalogHelper.formatBytes(freed)} liberados)."
+        return freed
     }
 
-    suspend fun deleteFromOllama(ollamaBaseUrl: String, modelTag: String) {
+    suspend fun deleteFromOllama(ollamaBaseUrl: String, modelTag: String): Result<String> {
         val res = ollamaEngine.deleteModel(ollamaBaseUrl, modelTag)
         _statusBanner.value = res.fold(
             onSuccess = { it },
-            onFailure = { it.localizedMessage ?: "Falha ao remover '$modelTag' do Ollama." }
+            onFailure = { it.localizedMessage ?: "Falha ao apagar '$modelTag' do Ollama." }
         )
         networkEngineManager.probeOllama(ollamaBaseUrl)
+        refreshStorageAndRam()
+        return res
+    }
+
+    suspend fun deleteModelAndFreeSpace(
+        model: LocalModelSpec,
+        ollamaBaseUrl: String,
+        installedOllamaName: String?,
+        installedOllamaSizeBytes: Long,
+        removeCustomSpec: Boolean = false
+    ) {
+        val notes = mutableListOf<String>()
+        var totalFreed = 0L
+
+        val localFile = _downloadedFiles.value.firstOrNull { it.modelId == model.id }
+        if (localFile != null) {
+            totalFreed += deleteDownloadedFile(model.id)
+            notes.add("arquivo offline removido")
+        }
+
+        if (!installedOllamaName.isNullOrBlank()) {
+            val res = ollamaEngine.deleteModel(ollamaBaseUrl, installedOllamaName)
+            res.fold(
+                onSuccess = {
+                    totalFreed += installedOllamaSizeBytes.coerceAtLeast(0L)
+                    notes.add("apagado do Ollama")
+                },
+                onFailure = { err ->
+                    notes.add("falha Ollama: ${err.localizedMessage ?: "erro"}")
+                }
+            )
+            networkEngineManager.probeOllama(ollamaBaseUrl)
+        }
+
+        if (removeCustomSpec && model.isCustom) {
+            deleteCustomModel(model.id)
+            notes.add("removido da lista personalizada")
+        }
+
+        refreshStorageAndRam()
+        val freedLabel = if (totalFreed > 0L) " (${LocalModelCatalogHelper.formatBytes(totalFreed)} liberados)" else ""
+        _statusBanner.value = if (notes.isNotEmpty()) {
+            "Modelo '${model.displayName}' apagado$freedLabel — ${notes.joinToString(" · ")}."
+        } else {
+            "Nenhum arquivo encontrado para apagar em '${model.displayName}'."
+        }
     }
 
     fun totalOfflineStorageBytes(): Long = _downloadedFiles.value.sumOf { it.sizeBytes }

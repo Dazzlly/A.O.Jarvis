@@ -218,9 +218,9 @@ class NetworkEngineManager(
         }
 
         if (targetEngine == EngineType.OLLAMA) {
-            val normalizedUrl = validateOllamaUrl(settings.ollamaBaseUrl).getOrNull()
+            val normalizedUrl = validateOllamaUrl(effectiveSettings.ollamaBaseUrl).getOrNull()
             if (normalizedUrl == null) {
-                val msg = "Endereço do servidor Ollama inválido: ${settings.ollamaBaseUrl}"
+                val msg = "Endereço do servidor Ollama inválido: ${effectiveSettings.ollamaBaseUrl}"
                 if (effectiveMode == RoutingMode.AUTO) {
                     updateActiveEngine(
                         EngineType.GEMINI,
@@ -230,12 +230,13 @@ class NetworkEngineManager(
                         prompt = prompt,
                         history = history,
                         memories = memories,
-                        settings = settings,
+                        settings = effectiveSettings,
                         selfAwarenessContext = selfAwarenessContext,
-                        attachedBitmap = attachedBitmap
+                        attachedBitmap = attachedBitmap,
+                        modelOverride = modelOverride
                     ).collect { emit(it) }
                 } else {
-                    emit(InferenceStreamEvent.Error(msg, EngineType.OLLAMA, settings.ollamaModel, 0L))
+                    emit(InferenceStreamEvent.Error(msg, EngineType.OLLAMA, effectiveSettings.ollamaModel, 0L))
                 }
                 return@flow
             }
@@ -250,9 +251,10 @@ class NetworkEngineManager(
                         prompt = prompt,
                         history = history,
                         memories = memories,
-                        settings = settings,
+                        settings = effectiveSettings,
                         selfAwarenessContext = selfAwarenessContext,
-                        attachedBitmap = attachedBitmap
+                        attachedBitmap = attachedBitmap,
+                        modelOverride = modelOverride
                     ).collect { emit(it) }
                     return@flow
                 } else {
@@ -262,9 +264,10 @@ class NetworkEngineManager(
                     )
                 }
             } else {
+                val targetLabel = if (isLoopbackOrEmulatorHost(normalizedUrl)) "Ollama Local" else "Ollama LAN"
                 updateActiveEngine(
                     EngineType.OLLAMA,
-                    if (hasVisionFrame) "Visão de Tela → Ollama LAN (${settings.ollamaModel})" else "Ollama LAN via ${networkSnapshot.transportLabel}"
+                    if (hasVisionFrame) "Visão de Tela → $targetLabel (${effectiveSettings.ollamaModel})" else "$targetLabel (${effectiveSettings.ollamaModel})"
                 )
             }
 
@@ -275,9 +278,10 @@ class NetworkEngineManager(
                 prompt = prompt,
                 history = history,
                 memories = memories,
-                settings = settings.copy(ollamaBaseUrl = normalizedUrl),
+                settings = effectiveSettings.copy(ollamaBaseUrl = normalizedUrl),
                 selfAwarenessContext = selfAwarenessContext,
-                attachedBitmap = attachedBitmap
+                attachedBitmap = attachedBitmap,
+                modelOverride = modelOverride
             ).collect { event ->
                 when (event) {
                     is InferenceStreamEvent.Chunk -> {
@@ -315,14 +319,15 @@ class NetworkEngineManager(
                     prompt = prompt,
                     history = history,
                     memories = memories,
-                    settings = settings,
+                    settings = effectiveSettings,
                     selfAwarenessContext = selfAwarenessContext,
-                    attachedBitmap = attachedBitmap
+                    attachedBitmap = attachedBitmap,
+                    modelOverride = modelOverride
                 ).collect { emit(it) }
             }
         } else {
             val reason = when {
-                hasVisionFrame -> "Visão de Tela Multimodal → Gemini (${settings.geminiModel})"
+                hasVisionFrame -> "Visão de Tela Multimodal → Gemini (${effectiveSettings.geminiModel})"
                 effectiveMode == RoutingMode.GEMINI -> "Modo Gemini Cloud selecionado"
                 else -> "Auto: Gemini Cloud (${networkSnapshot.transportLabel})"
             }
@@ -333,7 +338,8 @@ class NetworkEngineManager(
                 memories = memories,
                 settings = effectiveSettings,
                 selfAwarenessContext = selfAwarenessContext,
-                attachedBitmap = attachedBitmap
+                attachedBitmap = attachedBitmap,
+                modelOverride = modelOverride
             ).collect { emit(it) }
         }
     }

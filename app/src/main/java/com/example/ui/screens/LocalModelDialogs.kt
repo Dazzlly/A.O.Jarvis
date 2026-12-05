@@ -231,3 +231,44 @@ fun SetDownloadedModelDefaultDialog(
         }
     )
 }
+
+@Composable
+fun ConfirmDeleteLocalModelDialog(
+    model: LocalModelSpec,
+    freedSizeLabel: String,
+    isInstalledInOllama: Boolean,
+    hasOfflineFile: Boolean,
+    onConfirmDelete: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val whereLabel = buildList {
+        if (isInstalledInOllama) add("servidor Ollama")
+        if (hasOfflineFile) add("armazenamento offline do aparelho")
+    }.joinToString(" e ")
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Apagar ${model.displayName}?") },
+        text = {
+            Text(
+                text = "Isso vai apagar o modelo (${model.ollamaTag}) do $whereLabel${if (freedSizeLabel.isNotBlank()) " e liberar cerca de $freedSizeLabel de espaço" else ""}. Você poderá baixá-lo novamente quando quiser.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirmDelete,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) {
+                Text("Apagar e Liberar Espaço")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        }
+    )
+}
+

@@ -353,5 +353,55 @@ class ExampleUnitTest {
         assertTrue(com.example.localmodels.LocalModelCatalogHelper.matchesActiveOllamaModel(gemma3n_e2b, "GEMMA3N:E2B"))
         assertFalse(com.example.localmodels.LocalModelCatalogHelper.matchesActiveOllamaModel(gemma3n_e2b, "gemma4:e2b"))
     }
+
+    @Test
+    fun webResearchHelper_detectsIntentExtractsUrlsAndParsesHtmlResults() {
+        assertTrue(com.example.engine.WebResearchHelper.shouldAutoResearchPrompt("Jarvis, pesquise na internet a cotação do dólar hoje"))
+        assertTrue(com.example.engine.WebResearchHelper.shouldAutoResearchPrompt("Leia https://example.com/artigo e resuma"))
+        assertFalse(com.example.engine.WebResearchHelper.shouldAutoResearchPrompt("Oi"))
+
+        val urls = com.example.engine.WebResearchHelper.extractUrls("Compare https://kotlinlang.org/docs e https://developer.android.com.")
+        assertEquals(listOf("https://kotlinlang.org/docs", "https://developer.android.com"), urls)
+
+        assertEquals(
+            "cotação do dólar hoje",
+            com.example.engine.WebResearchHelper.extractSearchQuery("Jarvis, pesquise na internet sobre cotação do dólar hoje")
+        )
+
+        val sampleHtml = """
+            <html><head><title>Notícias &amp; Tech</title><style>body{color:red}</style></head>
+            <body>
+              <script>alert("ignore")</script>
+              <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fnews&rut=1">Portal de Notícias</a>
+              <a class="result__snippet">Resumo atualizado de tecnologia &amp; IA.</a>
+            </body></html>
+        """.trimIndent()
+        assertEquals("Notícias & Tech", com.example.engine.WebResearchHelper.extractHtmlTitle(sampleHtml))
+        val plain = com.example.engine.WebResearchHelper.stripHtmlToPlainText(sampleHtml)
+        assertFalse(plain.contains("alert"))
+        assertFalse(plain.contains("color:red"))
+        assertTrue(plain.contains("Portal de Notícias"))
+
+        val ddgItems = com.example.engine.WebResearchHelper.parseDuckDuckGoHtml(sampleHtml, maxResults = 3)
+        assertEquals(1, ddgItems.size)
+        assertEquals("https://example.com/news", ddgItems.first().url)
+        assertEquals("Portal de Notícias", ddgItems.first().title)
+        assertTrue(ddgItems.first().snippet.contains("tecnologia & IA"))
+    }
+
+    @Test
+    fun ollamaPreviewStripper_hidesActionAndPluginTagsWhileStreaming() {
+        val rawComplete = "Vou pesquisar agora. [[ACTION:RESEARCH_WEB:tempo em sp]] [[PLUGIN:clima|SP]]"
+        assertEquals(
+            "Vou pesquisar agora.",
+            com.example.engine.OllamaInferenceEngine.stripInternalTagsForPreview(rawComplete)
+        )
+        val rawPartial = "Ligando luz da sala [[ACTION:SMART_HOME:luz"
+        assertEquals(
+            "Ligando luz da sala",
+            com.example.engine.OllamaInferenceEngine.stripInternalTagsForPreview(rawPartial)
+        )
+    }
 }
+
 

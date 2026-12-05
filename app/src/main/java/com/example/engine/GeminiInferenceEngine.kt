@@ -9,18 +9,44 @@ import com.example.cloud.FirebaseRuntimeConfig
 import com.example.data.JarvisSettings
 import com.example.data.MemoryEntity
 import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
+import com.google.firebase.ai.type.Tool
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
 
 private const val TAG = "GeminiInferenceEngine"
+private const val PRIMARY_TIMEOUT_MS = 28_000L
+private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val FALLBACK_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+private val TRANSIENT_HTTP_REGEX = Regex("\\b(?:429|503|504)\\b")
+private val NON_TRANSIENT_HTTP_REGEX = Regex("\\b(?:400|401|403)\\b")
+private val TRANSIENT_PHRASES = listOf(
+    "unavailable",
+    "overloaded",
+    "high demand",
+    "resource exhausted",
+    "resource_exhausted",
+    "quota",
+    "rate limit",
+    "too many requests",
+    "deadline exceeded"
+)
 
 data class GeminiApiProbeResult(
     val isSuccess: Boolean,
@@ -37,15 +63,27 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         return if (FirebaseRuntimeConfig.ensureFirebaseInitialized(ctx)) {
             null
         } else {
-            "Firebase não está inicializado neste APK. Abra Motores > Conta Firebase e importe seu google-services.json."
+            "Firebase não está inicializado neste APK. Abra Configurações > Conta Firebase e importe seu google-services.json."
+        }
+    }
+
+    private fun resolveThinkingLevel(modelName: String): ThinkingLevel {
+        val lower = modelName.lowercase()
+        return if (lower.contains("flash-lite")) {
+            ThinkingLevel.MINIMAL
+        } else {
+            // gemini-4-hydrogen, gemini-3.8-flash and gemini-4-argon require LOW or higher (MINIMAL throws HTTP 400)
+            ThinkingLevel.LOW
         }
     }
 
     private fun buildModel(
+        modelName: String,
         settings: JarvisSettings,
         memories: List<MemoryEntity>,
-        selfAwarenessContext: String
-    ) = run {
+        selfAwarenessContext: String,
+        enableGoogleSearch: Boolean
+    ): GenerativeModel {
         val memoryBlock = if (memories.isNotEmpty()) {
             buildString {
                 append("\n\nMemórias locais do usuário (use como contexto persistente):\n")
@@ -60,14 +98,31 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         }
         val fullInstruction = baseInstruction + selfAwarenessContext + memoryBlock
 
-        val resolvedModel = com.example.data.normalizeSupportedGeminiModel(settings.geminiModel)
-        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            modelName = resolvedModel,
+        val level = resolveThinkingLevel(modelName)
+        return Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+            modelName = modelName,
             generationConfig = generationConfig {
                 temperature = settings.temperature
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
             },
+            tools = if (enableGoogleSearch) listOf(Tool.googleSearch()) else null,
             systemInstruction = content { text(fullInstruction) }
         )
+    }
+
+    private fun isTransientAiFailure(e: Exception): Boolean {
+        if (e is RequestTimeoutException || e is QuotaExceededException) return true
+        if (e is ServerException) {
+            val message = e.message.orEmpty().lowercase()
+            if ("app check" in message || NON_TRANSIENT_HTTP_REGEX.containsMatchIn(message)) {
+                return false
+            }
+            return TRANSIENT_HTTP_REGEX.containsMatchIn(message) ||
+                TRANSIENT_PHRASES.any { it in message }
+        }
+        return false
     }
 
     /**
@@ -87,9 +142,15 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         }
 
         return try {
-            val model = Firebase.ai(backend = GenerativeBackend.googleAI())
-                .generativeModel(modelName = modelName)
-            val response = withTimeout(30_000L) {
+            val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+                modelName = modelName,
+                generationConfig = generationConfig {
+                    thinkingConfig = thinkingConfig {
+                        thinkingLevel = resolveThinkingLevel(modelName)
+                    }
+                }
+            )
+            val response = withTimeout(25_000L) {
                 model.generateContent("Responda apenas: OK")
             }
             val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
@@ -115,7 +176,7 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
                 isSuccess = false,
                 modelName = modelName,
                 latencyMs = elapsed,
-                message = "Tempo limite excedido (30s) ao testar a API Gemini."
+                message = "Tempo limite excedido (25s) ao testar a API Gemini."
             )
         } catch (e: CancellationException) {
             throw e
@@ -184,10 +245,14 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         memories: List<MemoryEntity>,
         settings: JarvisSettings,
         selfAwarenessContext: String = "",
-        attachedBitmap: Bitmap? = null
+        attachedBitmap: Bitmap? = null,
+        modelOverride: String? = null
     ): Flow<InferenceStreamEvent> = flow {
         val startMs = System.currentTimeMillis()
-        val modelName = com.example.data.normalizeSupportedGeminiModel(settings.geminiModel)
+        val primaryModelName = com.example.data.normalizeSupportedGeminiModel(
+            modelOverride?.takeIf { it.isNotBlank() } ?: settings.geminiModel
+        )
+        var usedModelName = primaryModelName
         val accumulated = StringBuilder()
 
         val initError = ensureFirebaseReady()
@@ -196,18 +261,30 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
                 InferenceStreamEvent.Error(
                     message = initError,
                     engineType = EngineType.GEMINI,
-                    modelName = modelName,
+                    modelName = primaryModelName,
                     latencyMs = 0L
                 )
             )
             return@flow
         }
 
-        try {
-            val model = buildModel(settings, memories, selfAwarenessContext)
-            val chatHistory = sanitizeChatHistory(history)
+        val chatHistory = sanitizeChatHistory(history)
 
-            withTimeout(60_000L) {
+        suspend fun runStreamAttempt(
+            targetModel: String,
+            timeoutMs: Long,
+            useGoogleSearch: Boolean
+        ) {
+            accumulated.clear()
+            usedModelName = targetModel
+            val model = buildModel(
+                modelName = targetModel,
+                settings = settings,
+                memories = memories,
+                selfAwarenessContext = selfAwarenessContext,
+                enableGoogleSearch = useGoogleSearch
+            )
+            withTimeout(timeoutMs) {
                 val chat = model.startChat(history = chatHistory)
                 val streamFlow = if (attachedBitmap != null && !attachedBitmap.isRecycled) {
                     val visionPrompt = buildString {
@@ -229,18 +306,60 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
                     val chunkText = chunk.text.orEmpty()
                     if (chunkText.isNotEmpty()) {
                         accumulated.append(chunkText)
-                        val visiblePreview = accumulated.toString()
-                            .substringBefore("[[ACTION")
-                            .trimEnd()
+                        val visiblePreview = OllamaInferenceEngine.stripInternalTagsForPreview(accumulated.toString())
                         emit(
                             InferenceStreamEvent.Chunk(
                                 accumulatedText = visiblePreview,
                                 engineType = EngineType.GEMINI,
-                                modelName = modelName
+                                modelName = targetModel
                             )
                         )
                     }
                 }
+            }
+        }
+
+        try {
+            var succeeded = false
+            try {
+                // Primary attempt with live Google Search grounding enabled
+                runStreamAttempt(
+                    targetModel = primaryModelName,
+                    timeoutMs = PRIMARY_TIMEOUT_MS,
+                    useGoogleSearch = true
+                )
+                succeeded = true
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                Log.w(TAG, "Primary Gemini model timed out after ${PRIMARY_TIMEOUT_MS}ms; failing over to $FALLBACK_GEMINI_MODEL", e)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msgLower = e.message.orEmpty().lowercase()
+                val isSearchToolUnsupported = msgLower.contains("google_search") ||
+                    msgLower.contains("search grounding") ||
+                    (msgLower.contains("400") && msgLower.contains("tool"))
+                if (isSearchToolUnsupported && accumulated.isEmpty()) {
+                    Log.w(TAG, "Google Search tool unsupported on $primaryModelName, retrying without tool", e)
+                    runStreamAttempt(
+                        targetModel = primaryModelName,
+                        timeoutMs = PRIMARY_TIMEOUT_MS,
+                        useGoogleSearch = false
+                    )
+                    succeeded = true
+                } else if (isTransientAiFailure(e) && !primaryModelName.equals(FALLBACK_GEMINI_MODEL, ignoreCase = true) && accumulated.isEmpty()) {
+                    Log.w(TAG, "Transient Gemini error on $primaryModelName; failing over to $FALLBACK_GEMINI_MODEL", e)
+                } else {
+                    throw e
+                }
+            }
+
+            if (!succeeded) {
+                runStreamAttempt(
+                    targetModel = FALLBACK_GEMINI_MODEL,
+                    timeoutMs = FALLBACK_TIMEOUT_MS,
+                    useGoogleSearch = false
+                )
             }
 
             val elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
@@ -252,7 +371,7 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
                     InferenceStreamEvent.Completed(
                         fullText = finalText,
                         engineType = EngineType.GEMINI,
-                        modelName = modelName,
+                        modelName = usedModelName,
                         latencyMs = elapsedMs,
                         tokensPerSec = tokPerSec
                     )
@@ -262,7 +381,7 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
                     InferenceStreamEvent.Error(
                         message = "O modelo Gemini retornou uma resposta vazia.",
                         engineType = EngineType.GEMINI,
-                        modelName = modelName,
+                        modelName = usedModelName,
                         latencyMs = elapsedMs
                     )
                 )
@@ -272,9 +391,9 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
             Log.e(TAG, "Gemini streaming timed out", e)
             emit(
                 InferenceStreamEvent.Error(
-                    message = "Tempo limite excedido (60s) ao consultar o Gemini. Tente novamente.",
+                    message = "Tempo limite excedido ao consultar o Gemini. Tente novamente.",
                     engineType = EngineType.GEMINI,
-                    modelName = modelName,
+                    modelName = usedModelName,
                     latencyMs = elapsedMs
                 )
             )
@@ -286,13 +405,13 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
             CrashlyticsLogger.recordNonFatal(
                 tag = "GeminiAPI.Stream",
                 throwable = e,
-                metadata = mapOf("model" to modelName)
+                metadata = mapOf("model" to usedModelName)
             )
             emit(
                 InferenceStreamEvent.Error(
-                    message = formatGeminiApiError(e, modelName),
+                    message = formatGeminiApiError(e, usedModelName),
                     engineType = EngineType.GEMINI,
-                    modelName = modelName,
+                    modelName = usedModelName,
                     latencyMs = elapsedMs
                 )
             )

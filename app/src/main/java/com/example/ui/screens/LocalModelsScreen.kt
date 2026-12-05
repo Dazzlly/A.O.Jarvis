@@ -105,6 +105,7 @@ fun LocalModelsScreen(
     pendingDefaultPrompt: LocalModelSpec?,
     statusBanner: String?,
     deviceRam: DeviceRamSnapshot,
+    freeStorageBytes: Long,
     screenShareState: ScreenShareState,
     onDismissStatusBanner: () -> Unit,
     onDismissDefaultPrompt: () -> Unit,
@@ -115,11 +116,10 @@ fun LocalModelsScreen(
     onPullOllamaModel: (LocalModelSpec, String) -> Unit,
     onDownloadDirectModelFile: (LocalModelSpec, String?) -> Unit,
     onCancelDownload: () -> Unit,
-    onDeleteDownloadedFile: (String) -> Unit,
-    onDeleteOllamaModel: (String, String) -> Unit,
+    onDeleteModelAndFreeSpace: (LocalModelSpec, String, String?, Long, Boolean) -> Unit,
     onAddCustomModel: (String, String, String, String, Boolean, Boolean, Boolean, Boolean) -> Unit,
     onDeleteCustomModel: (String) -> Unit,
-    onSetModelAsDefault: (LocalModelSpec, Boolean) -> Unit,
+    onSetModelAsDefault: (LocalModelSpec, String, Boolean) -> Unit,
     onToggleAutoSpeak: (Boolean) -> Unit,
     onOpenTtsSettings: () -> Unit,
     onToggleScreenShare: () -> Unit,
@@ -138,16 +138,29 @@ fun LocalModelsScreen(
     var selectedFilter by rememberSaveable { mutableIntStateOf(0) } // 0=Todos, 1=Recomendados, 2=Pouca RAM, 3=Fortes, 4=Baixados, 5=Personalizados
     var showCustomDialog by remember { mutableStateOf(false) }
     var directUrlDialogModel by remember { mutableStateOf<LocalModelSpec?>(null) }
+    var confirmDeleteTarget by remember {
+        mutableStateOf<Triple<LocalModelSpec, com.example.engine.OllamaModelInfo?, DownloadedLocalModelFile?>?>(null)
+    }
 
     LaunchedEffect(settings.ollamaBaseUrl) {
         ollamaUrlDraft = settings.ollamaBaseUrl
     }
 
+    // Auto-probe Ollama once when entering the screen so installed models immediately switch to "Apagar"
+    LaunchedEffect(Unit) {
+        if (ollamaHealth == null && !isProbingOllama && settings.ollamaBaseUrl.isNotBlank()) {
+            onProbeOllama(settings.ollamaBaseUrl)
+        }
+    }
+
     val allCatalogModels = remember(customModels) {
         LocalModelCatalog.BUILTIN_MODELS + customModels
     }
-    val installedOllamaNames = remember(ollamaHealth) {
-        ollamaHealth?.models.orEmpty().map { it.name.lowercase() }.toSet()
+    val installedOllamaModels = remember(ollamaHealth) {
+        ollamaHealth?.models.orEmpty()
+    }
+    val installedOllamaNames = remember(installedOllamaModels) {
+        installedOllamaModels.map { it.name.lowercase() }.toSet()
     }
     val downloadedByModelId = remember(downloadedFiles) {
         downloadedFiles.associateBy { it.modelId }
@@ -236,16 +249,20 @@ fun LocalModelsScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        val freeSpaceLabel = if (freeStorageBytes > 0L) {
+                            " · Espaço livre: ${LocalModelCatalogHelper.formatBytes(freeStorageBytes)}"
+                        } else ""
                         val ramText = if (deviceRam.totalRamGb > 0f) {
                             String.format(
                                 Locale.US,
-                                "RAM: %.1f GB total (%.1f GB livres) · Pesos offline: %s",
+                                "RAM: %.1f GB (%.1f GB livres) · Offline: %s%s",
                                 deviceRam.totalRamGb,
                                 deviceRam.availableRamGb,
-                                LocalModelCatalogHelper.formatBytes(totalOfflineBytes)
+                                LocalModelCatalogHelper.formatBytes(totalOfflineBytes),
+                                freeSpaceLabel
                             )
                         } else {
-                            "Pesos offline salvos: ${LocalModelCatalogHelper.formatBytes(totalOfflineBytes)}"
+                            "Offline: ${LocalModelCatalogHelper.formatBytes(totalOfflineBytes)}$freeSpaceLabel"
                         }
                         Text(
                             text = ramText,
@@ -621,22 +638,32 @@ fun LocalModelsScreen(
         items(filteredModels.size, key = { filteredModels[it].id }) { index ->
             val model = filteredModels[index]
             val isDefault = LocalModelCatalogHelper.matchesActiveOllamaModel(model, settings.ollamaModel)
-            val isInstalledInOllama = installedOllamaNames.any {
-                LocalModelCatalogHelper.matchesActiveOllamaModel(model, it)
+            val installedOllamaMatch = installedOllamaModels.firstOrNull {
+                LocalModelCatalogHelper.matchesActiveOllamaModel(model, it.name)
             }
+            val isInstalledInOllama = installedOllamaMatch != null
             val downloadedFile = downloadedByModelId[model.id]
             val isCompatible = LocalModelCatalogHelper.isRamCompatible(model, deviceRam.totalRamGb)
+            val isThisModelDownloading = activeDownload?.modelId == model.id
+            val thisDownloadProgress = if (isThisModelDownloading) activeDownload?.progressFraction ?: -1f else -1f
 
             LocalModelCatalogCard(
                 model = model,
                 isDefault = isDefault,
                 isInstalledInOllama = isInstalledInOllama,
+                installedOllamaSizeBytes = installedOllamaMatch?.sizeBytes ?: 0L,
                 downloadedFile = downloadedFile,
                 ramLabel = LocalModelCatalogHelper.ramCompatibilityLabel(model, deviceRam.totalRamGb),
                 isRamCompatible = isCompatible,
                 isDownloadBusy = activeDownload != null,
+                isThisModelDownloading = isThisModelDownloading,
+                thisDownloadProgress = thisDownloadProgress,
                 borderColor = borderColor,
-                onPullViaOllama = { onPullOllamaModel(model, ollamaUrlDraft) },
+                onPullViaOllama = {
+                    onUpdateOllamaConfig(ollamaUrlDraft, settings.ollamaModel)
+                    onPullOllamaModel(model, ollamaUrlDraft)
+                },
+                onCancelDownload = onCancelDownload,
                 onDownloadDirectFile = {
                     if (model.directDownloadUrl.isNotBlank()) {
                         onDownloadDirectModelFile(model, null)
@@ -645,13 +672,15 @@ fun LocalModelsScreen(
                     }
                 },
                 onSetDefault = {
-                    onSetModelAsDefault(model, false)
+                    onSetModelAsDefault(model, ollamaUrlDraft, false)
                     Toast.makeText(context, "${model.displayName} definido como modelo padrão", Toast.LENGTH_SHORT).show()
                 },
-                onDeleteLocal = {
-                    if (downloadedFile != null) onDeleteDownloadedFile(model.id)
-                    if (isInstalledInOllama) onDeleteOllamaModel(ollamaUrlDraft, model.ollamaTag)
-                    if (model.isCustom) onDeleteCustomModel(model.id)
+                onRequestDelete = {
+                    if (isInstalledInOllama || downloadedFile != null) {
+                        confirmDeleteTarget = Triple(model, installedOllamaMatch, downloadedFile)
+                    } else if (model.isCustom) {
+                        onDeleteCustomModel(model.id)
+                    }
                 }
             )
         }
@@ -698,16 +727,41 @@ fun LocalModelsScreen(
         )
     }
 
+    // Confirm Delete Model & Free Space Dialog
+    val deleteTarget = confirmDeleteTarget
+    if (deleteTarget != null) {
+        val (targetModel, ollamaMatch, offlineFile) = deleteTarget
+        val freedBytes = (ollamaMatch?.sizeBytes ?: 0L) + (offlineFile?.sizeBytes ?: 0L)
+        val freedLabel = if (freedBytes > 0L) LocalModelCatalogHelper.formatBytes(freedBytes) else targetModel.sizeLabel
+        ConfirmDeleteLocalModelDialog(
+            model = targetModel,
+            freedSizeLabel = freedLabel,
+            isInstalledInOllama = ollamaMatch != null,
+            hasOfflineFile = offlineFile != null,
+            onConfirmDelete = {
+                onDeleteModelAndFreeSpace(
+                    targetModel,
+                    ollamaUrlDraft,
+                    ollamaMatch?.name,
+                    ollamaMatch?.sizeBytes ?: 0L,
+                    false
+                )
+                confirmDeleteTarget = null
+            },
+            onDismiss = { confirmDeleteTarget = null }
+        )
+    }
+
     // Post-Download Prompt: "Definir como Padrão?"
     if (pendingDefaultPrompt != null) {
         SetDownloadedModelDefaultDialog(
             model = pendingDefaultPrompt,
             onSetDefaultAndSwitchToOllama = {
-                onSetModelAsDefault(pendingDefaultPrompt, true)
+                onSetModelAsDefault(pendingDefaultPrompt, ollamaUrlDraft, true)
                 onDismissDefaultPrompt()
             },
             onSetDefaultOnly = {
-                onSetModelAsDefault(pendingDefaultPrompt, false)
+                onSetModelAsDefault(pendingDefaultPrompt, ollamaUrlDraft, false)
                 onDismissDefaultPrompt()
             },
             onDismiss = onDismissDefaultPrompt
@@ -721,16 +775,22 @@ private fun LocalModelCatalogCard(
     model: LocalModelSpec,
     isDefault: Boolean,
     isInstalledInOllama: Boolean,
+    installedOllamaSizeBytes: Long,
     downloadedFile: DownloadedLocalModelFile?,
     ramLabel: String,
     isRamCompatible: Boolean,
     isDownloadBusy: Boolean,
+    isThisModelDownloading: Boolean,
+    thisDownloadProgress: Float,
     borderColor: androidx.compose.ui.graphics.Color,
     onPullViaOllama: () -> Unit,
+    onCancelDownload: () -> Unit,
     onDownloadDirectFile: () -> Unit,
     onSetDefault: () -> Unit,
-    onDeleteLocal: () -> Unit
+    onRequestDelete: () -> Unit
 ) {
+    val isDownloaded = isInstalledInOllama || downloadedFile != null
+    val occupiedBytes = installedOllamaSizeBytes + (downloadedFile?.sizeBytes ?: 0L)
     val highlightBorder = when {
         isDefault -> MaterialTheme.colorScheme.primary
         model.recommended -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
@@ -808,11 +868,11 @@ private fun LocalModelCatalogCard(
                     )
                 }
 
-                if (isInstalledInOllama || downloadedFile != null || model.isCustom) {
-                    IconButton(onClick = onDeleteLocal) {
+                if (model.isCustom && !isDownloaded) {
+                    IconButton(onClick = onRequestDelete) {
                         Icon(
                             Icons.Rounded.Delete,
-                            contentDescription = "Remover ${model.displayName}",
+                            contentDescription = "Remover ${model.displayName} do catálogo",
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -855,7 +915,11 @@ private fun LocalModelCatalogCard(
                         color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
                     ) {
                         Text(
-                            text = "Instalado no Ollama",
+                            text = if (installedOllamaSizeBytes > 0L) {
+                                "Instalado (${LocalModelCatalogHelper.formatBytes(installedOllamaSizeBytes)})"
+                            } else {
+                                "Instalado no Ollama"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
@@ -881,17 +945,63 @@ private fun LocalModelCatalogCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            // Primary Action Row: Baixar -> Cancelar (durante download) -> Apagar (após concluído!) + Usar Padrão
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onPullViaOllama,
-                    enabled = !isDownloadBusy,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("pull_ollama_model_${model.id}")
-                ) {
-                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (isInstalledInOllama) "Atualizar Ollama" else "Baixar Ollama")
+                when {
+                    isThisModelDownloading -> {
+                        OutlinedButton(
+                            onClick = onCancelDownload,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("cancel_local_model_${model.id}")
+                        ) {
+                            Icon(Icons.Rounded.Cancel, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            val pctText = if (thisDownloadProgress >= 0f) {
+                                "Cancelar (${(thisDownloadProgress * 100f).toInt()}%)"
+                            } else {
+                                "Cancelar"
+                            }
+                            Text(pctText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+
+                    isDownloaded -> {
+                        Button(
+                            onClick = onRequestDelete,
+                            enabled = !isDownloadBusy,
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("delete_local_model_${model.id}")
+                        ) {
+                            Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            val deleteLabel = if (occupiedBytes > 0L) {
+                                "Apagar (${LocalModelCatalogHelper.formatBytes(occupiedBytes)})"
+                            } else {
+                                "Apagar"
+                            }
+                            Text(deleteLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+
+                    else -> {
+                        Button(
+                            onClick = onPullViaOllama,
+                            enabled = !isDownloadBusy,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("pull_ollama_model_${model.id}")
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Baixar", maxLines = 1)
+                        }
+                    }
                 }
 
                 if (isDefault) {
@@ -902,7 +1012,7 @@ private fun LocalModelCatalogCard(
                     ) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Padrão Ativo")
+                        Text("Padrão Ativo", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
                     OutlinedButton(
@@ -911,19 +1021,21 @@ private fun LocalModelCatalogCard(
                             .weight(0.95f)
                             .testTag("set_default_model_${model.id}")
                     ) {
-                        Text("Usar Padrão")
+                        Text("Usar Padrão", maxLines = 1)
                     }
                 }
             }
 
-            TextButton(
-                onClick = onDownloadDirectFile,
-                enabled = !isDownloadBusy,
-                modifier = Modifier.align(Alignment.End)
-            ) {
-                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Baixar peso offline (.gguf / URL)")
+            if (downloadedFile == null) {
+                TextButton(
+                    onClick = onDownloadDirectFile,
+                    enabled = !isDownloadBusy,
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Baixar peso offline (.gguf / URL)")
+                }
             }
         }
     }

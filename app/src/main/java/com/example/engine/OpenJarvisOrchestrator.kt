@@ -1,19 +1,25 @@
 package com.example.engine
 
 import android.graphics.Bitmap
+import com.example.automation.AutomationEngine
+import com.example.automation.AutomationRepository
 import com.example.core.AppIntegrationManager
 import com.example.core.AppSelfController
 import com.example.core.BatteryStatusSnapshot
 import com.example.core.DeviceSettingsController
+import com.example.core.ParsedActionOutput
+import com.example.core.UnifiedCapabilityContext
 import com.example.data.ChatMessageEntity
 import com.example.data.DEFAULT_SESSION_ID
 import com.example.data.JarvisDatabase
 import com.example.data.JarvisSettings
+import com.example.data.MemoryEntity
 import com.example.data.RoutingMode
 import com.example.data.SettingsDataStore
 import com.example.data.TraceEntity
 import com.example.data.VoiceCommandEntity
 import com.example.extensions.ExtensionsRepository
+import com.example.localmodels.LocalModelDownloadManager
 import com.example.vision.ScreenVisionManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -29,11 +35,85 @@ class OpenJarvisOrchestrator(
     val deviceSettingsController: DeviceSettingsController,
     val screenVisionManager: ScreenVisionManager,
     val extensionsRepository: ExtensionsRepository,
+    val webResearchEngine: WebResearchEngine = WebResearchEngine(),
+    private val externalAiRepository: ExternalAiRepository? = null,
+    private val localModelDownloadManagerProvider: () -> LocalModelDownloadManager? = { null },
+    private val automationRepoProvider: () -> AutomationRepository? = { null },
+    private val automationEngineProvider: () -> AutomationEngine? = { null },
     private val isBackgroundRunningProvider: () -> Boolean = { false },
     private val batteryStatusProvider: () -> BatteryStatusSnapshot? = { null }
 ) {
     val geminiEngine: GeminiInferenceEngine get() = networkEngineManager.geminiEngine
     val ollamaEngine: OllamaInferenceEngine get() = networkEngineManager.ollamaEngine
+
+    /**
+     * Constrói o contexto unificado do cérebro do A.O.Jarvis com visão em tempo real de TODOS os subsistemas:
+     * Internet, Modelos Locais, Casa Inteligente, Automações n8n, Webhooks, WhatsApp Meta, APIs Externas,
+     * Permissões, Bateria, Tela e Extensões. Compartilhado entre Chat/Voz/HUD e Gemini Live.
+     */
+    fun buildUnifiedSelfAwarenessContext(
+        settings: JarvisSettings,
+        userPrompt: String = ""
+    ): String {
+        val screenState = screenVisionManager.state.value
+        val netState = networkEngineManager.state.value
+        val ollamaHealth = netState.ollamaHealth
+        val localMgr = localModelDownloadManagerProvider()
+        val autoRepo = automationRepoProvider()
+
+        val capabilities = UnifiedCapabilityContext(
+            isInternetOnline = netState.isOnline,
+            networkTransportLabel = netState.transportLabel,
+            installedOllamaModels = ollamaHealth?.models?.map { it.name }.orEmpty(),
+            downloadedOfflineFiles = localMgr?.downloadedFiles?.value
+                ?.map { "${it.displayName} (${it.ollamaTag})" }
+                .orEmpty(),
+            smartHomeDevicesSummary = autoRepo?.smartHomeDevices?.value
+                ?.map { "${it.name} [${if (it.isOn) "LIGADO" else "DESLIGADO"}]" }
+                .orEmpty(),
+            smartHomeRoutinesSummary = autoRepo?.routines?.value
+                ?.map { it.name }
+                .orEmpty(),
+            automationFlowsSummary = autoRepo?.flows?.value
+                ?.map { it.name }
+                .orEmpty(),
+            webhooksSummary = autoRepo?.webhooks?.value
+                ?.map { it.name }
+                .orEmpty(),
+            scheduledAiSummary = autoRepo?.aiAutomations?.value
+                ?.map { "${it.name}${if (it.enabled) " (ATIVO)" else ""}" }
+                .orEmpty(),
+            whatsAppMetaConfigured = autoRepo?.whatsAppConfig?.value?.phoneNumberId?.isNotBlank() == true,
+            whatsAppUnreadCount = autoRepo?.whatsAppMessages?.value?.size ?: 0,
+            externalProvidersSummary = externalAiRepository?.providers?.value
+                ?.filter { it.enabled && it.hasApiKey }
+                ?.map { "${it.name} (${it.model})" }
+                .orEmpty()
+        )
+
+        val extensionsAddendum = extensionsRepository.buildExtensionsSystemAddendum(
+            activeAgentId = settings.activeAgentId,
+            userPrompt = userPrompt
+        )
+
+        return buildString {
+            append(
+                appSelfController.buildSelfAwarenessPrompt(
+                    settings = settings,
+                    isBackgroundRunning = isBackgroundRunningProvider(),
+                    isScreenSharing = screenState.isSharing,
+                    lastVisualSummary = screenState.lastVisualSummary,
+                    batteryStatus = batteryStatusProvider(),
+                    deviceSettings = deviceSettingsController.readSnapshot(),
+                    capabilities = capabilities
+                )
+            )
+            if (extensionsAddendum.isNotBlank()) {
+                append("\n\n")
+                append(extensionsAddendum)
+            }
+        }
+    }
 
     fun dispatchPrompt(
         rawPrompt: String,
@@ -125,7 +205,7 @@ class OpenJarvisOrchestrator(
         // 2. If forced OFFLINE mode and no command matched
         if (effectiveRoutingMode == RoutingMode.OFFLINE) {
             val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
-            val fallbackMsg = "Modo Somente Offline ativo. Nenhum comando local correspondeu a \"$trimmed\". Diga \"status do sistema\", \"abrir WhatsApp\", \"ir para Motores\", \"me guie pelo app\" ou crie um comando personalizado na aba Comandos."
+            val fallbackMsg = "Modo Somente Offline ativo. Nenhum comando local correspondeu a \"$trimmed\". Diga \"status do sistema\", \"abrir WhatsApp\", \"ir para Modelos Locais\", \"me guie pelo app\" ou crie um comando personalizado na aba AutoCode."
             recordAssistantAndTrace(
                 sessionId = sessionId,
                 text = fallbackMsg,
@@ -170,33 +250,50 @@ class OpenJarvisOrchestrator(
         }
 
         val activeAgent = extensionsRepository.getAgentById(settings.activeAgentId)
-        val extensionsAddendum = extensionsRepository.buildExtensionsSystemAddendum(
-            activeAgentId = settings.activeAgentId,
+        val selfAwarenessContext = buildUnifiedSelfAwarenessContext(
+            settings = settings,
             userPrompt = effectivePrompt
         )
+        val resolvedRoutingOverride = routingOverride ?: activeAgent?.preferredRoutingMode
+        val agentSystemPromptOverride = activeAgent
+            ?.takeIf { it.id != ExtensionsRepository.DEFAULT_AGENT_ID }
+            ?.systemPrompt
+        val agentTemperatureOverride = activeAgent
+            ?.takeIf { it.id != ExtensionsRepository.DEFAULT_AGENT_ID }
+            ?.temperature
+        val agentModelOverride = activeAgent?.preferredModel?.takeIf { it.isNotBlank() }
 
-        val selfAwarenessContext = buildString {
-            append(
-                appSelfController.buildSelfAwarenessPrompt(
-                    settings = settings,
-                    isBackgroundRunning = isBackgroundRunningProvider(),
-                    isScreenSharing = isScreenSharing,
-                    lastVisualSummary = screenState.lastVisualSummary,
-                    batteryStatus = batteryStatusProvider(),
-                    deviceSettings = deviceSettingsController.readSnapshot()
-                )
-            )
-            if (extensionsAddendum.isNotBlank()) {
-                append("\n\n")
-                append(extensionsAddendum)
-            }
+        // 2.5 Automatic Live Internet Research / URL Fetching (works for Gemini, Claude, OpenAI AND Local Ollama)
+        val isOnline = networkEngineManager.state.value.isOnline
+        var preFetchedWebContext = ""
+        if (isOnline && WebResearchHelper.shouldAutoResearchPrompt(effectivePrompt)) {
+            val urls = WebResearchHelper.extractUrls(effectivePrompt)
+            preFetchedWebContext = buildString {
+                if (urls.isNotEmpty()) {
+                    urls.take(2).forEach { url ->
+                        val page = webResearchEngine.fetchWebPageText(url)
+                        append(page.formatForAiContext())
+                        append("\n")
+                    }
+                } else {
+                    val search = webResearchEngine.searchWeb(effectivePrompt, maxResults = 5)
+                    if (search.hasResults) {
+                        append(search.formatForAiContext())
+                    }
+                }
+            }.trim()
         }
 
-        val resolvedRoutingOverride = routingOverride ?: activeAgent?.preferredRoutingMode
+        val promptForFirstPass = if (preFetchedWebContext.isNotBlank()) {
+            "$effectivePrompt\n\n$preFetchedWebContext"
+        } else {
+            effectivePrompt
+        }
 
         // 3. Delegate routing across Local Ollama, External AI APIs (Claude/OpenAI), and Gemini Cloud
+        var completedFirstPass: InferenceStreamEvent.Completed? = null
         networkEngineManager.streamInference(
-            prompt = effectivePrompt,
+            prompt = promptForFirstPass,
             history = history,
             memories = memories,
             settings = settings,
@@ -204,76 +301,13 @@ class OpenJarvisOrchestrator(
             selfAwarenessContext = selfAwarenessContext,
             attachedBitmap = effectiveBitmap,
             externalProviderIdOverride = activeAgent?.preferredExternalProviderId,
-            systemPromptOverride = activeAgent?.takeIf { it.id != ExtensionsRepository.DEFAULT_AGENT_ID }?.systemPrompt,
-            temperatureOverride = activeAgent?.takeIf { it.id != ExtensionsRepository.DEFAULT_AGENT_ID }?.temperature,
-            modelOverride = activeAgent?.preferredModel?.takeIf { it.isNotBlank() }
+            systemPromptOverride = agentSystemPromptOverride,
+            temperatureOverride = agentTemperatureOverride,
+            modelOverride = agentModelOverride
         ).collect { event ->
             when (event) {
                 is InferenceStreamEvent.Chunk -> emit(event)
-                is InferenceStreamEvent.Completed -> {
-                    // Intercept & execute any [[ACTION:...]] self-navigation, device-settings or app-integration tags
-                    val parsed = appSelfController.parseActions(event.fullText)
-                    val executedNotes = if (parsed.actions.isNotEmpty()) {
-                        appSelfController.executeParsedActions(
-                            actions = parsed.actions,
-                            integrationManager = integrationManager,
-                            deviceSettingsController = deviceSettingsController,
-                            onLearnCommand = { trigger, reply ->
-                                database.voiceCommandDao().insertCommand(
-                                    VoiceCommandEntity(
-                                        triggerPhrase = trigger,
-                                        actionType = "OFFLINE_RESPONSE",
-                                        actionPayload = reply,
-                                        enabled = true
-                                    )
-                                )
-                            }
-                        )
-                    } else {
-                        emptyList()
-                    }
-                    // Intercept & execute any [[PLUGIN:trigger|input]] tags
-                    val parsedPlugins = ExtensionsRepository.parsePluginInvocations(parsed.cleanText)
-                    val pluginNotes = parsedPlugins.invocations.map { inv ->
-                        val res = extensionsRepository.executePlugin(inv.triggerKey, inv.input)
-                        if (res.success) {
-                            "[Plugin ${res.pluginName}]: ${res.output.take(500)}"
-                        } else {
-                            "[Plugin ${res.pluginName} erro]: ${res.output.take(200)}"
-                        }
-                    }
-
-                    val baseReply = parsedPlugins.cleanText.ifBlank {
-                        executedNotes.joinToString(" ")
-                    }
-                    val finalReplyText = buildString {
-                        if (baseReply.isNotBlank()) append(baseReply)
-                        if (pluginNotes.isNotEmpty()) {
-                            if (isNotBlank()) append("\n\n")
-                            append(pluginNotes.joinToString("\n"))
-                        }
-                        if (isBlank()) append("Ação executada.")
-                    }
-                    if (effectiveBitmap != null) {
-                        screenVisionManager.recordVisualInterpretation(
-                            summary = finalReplyText,
-                            engineLabel = event.modelName
-                        )
-                    }
-
-                    recordAssistantAndTrace(
-                        sessionId = sessionId,
-                        text = finalReplyText,
-                        engineType = event.engineType,
-                        modelName = event.modelName,
-                        promptPreview = trimmed,
-                        latencyMs = event.latencyMs,
-                        tokensPerSec = event.tokensPerSec,
-                        success = true
-                    )
-                    emit(event.copy(fullText = finalReplyText))
-                }
-
+                is InferenceStreamEvent.Completed -> completedFirstPass = event
                 is InferenceStreamEvent.Error -> {
                     if (effectiveBitmap != null) {
                         screenVisionManager.markAnalyzing(false)
@@ -292,6 +326,257 @@ class OpenJarvisOrchestrator(
                     emit(event)
                 }
             }
+        }
+
+        val firstPass = completedFirstPass ?: return@flow
+
+        // 4. Check if the model requested on-demand Internet Research ([[ACTION:RESEARCH_WEB:...]] or [[ACTION:FETCH_URL:...]])
+        val firstParsed = appSelfController.parseActions(firstPass.fullText)
+        val researchActions = firstParsed.actions.filter {
+            it.startsWith("RESEARCH_WEB:") || it.startsWith("FETCH_URL:")
+        }
+        var finalCompletedEvent = firstPass
+        var effectiveParsed = firstParsed
+
+        if (researchActions.isNotEmpty() && isOnline) {
+            val onDemandContext = buildString {
+                researchActions.take(2).forEach { act ->
+                    val verb = act.substringBefore(":")
+                    val arg = act.substringAfter(":", "").trim()
+                    if (verb == "RESEARCH_WEB" && arg.isNotBlank()) {
+                        val res = webResearchEngine.searchWeb(arg, maxResults = 5)
+                        append(res.formatForAiContext())
+                        append("\n")
+                    } else if (verb == "FETCH_URL" && arg.isNotBlank()) {
+                        val page = webResearchEngine.fetchWebPageText(arg)
+                        append(page.formatForAiContext())
+                        append("\n")
+                    }
+                }
+            }.trim()
+
+            if (onDemandContext.isNotBlank()) {
+                val followUpPrompt = buildString {
+                    append("Pergunta original do usuário: $effectivePrompt\n\n")
+                    append(onDemandContext)
+                    append("\nCom base nesses dados reais obtidos agora da internet, forneça a resposta final completa e objetiva em português do Brasil sem emitir novamente RESEARCH_WEB ou FETCH_URL.")
+                }
+                var secondPassCompleted: InferenceStreamEvent.Completed? = null
+                networkEngineManager.streamInference(
+                    prompt = followUpPrompt,
+                    history = history,
+                    memories = memories,
+                    settings = settings,
+                    routingOverride = resolvedRoutingOverride,
+                    selfAwarenessContext = selfAwarenessContext,
+                    attachedBitmap = null,
+                    externalProviderIdOverride = activeAgent?.preferredExternalProviderId,
+                    systemPromptOverride = agentSystemPromptOverride,
+                    temperatureOverride = agentTemperatureOverride,
+                    modelOverride = agentModelOverride
+                ).collect { secondEvent ->
+                    when (secondEvent) {
+                        is InferenceStreamEvent.Chunk -> emit(secondEvent)
+                        is InferenceStreamEvent.Completed -> secondPassCompleted = secondEvent
+                        is InferenceStreamEvent.Error -> Unit
+                    }
+                }
+                if (secondPassCompleted != null) {
+                    finalCompletedEvent = secondPassCompleted!!
+                    val secondParsed = appSelfController.parseActions(finalCompletedEvent.fullText)
+                    val mergedNonResearchActions = (
+                        firstParsed.actions.filterNot { it.startsWith("RESEARCH_WEB:") || it.startsWith("FETCH_URL:") } +
+                            secondParsed.actions.filterNot { it.startsWith("RESEARCH_WEB:") || it.startsWith("FETCH_URL:") }
+                        ).distinct()
+                    effectiveParsed = ParsedActionOutput(
+                        cleanText = secondParsed.cleanText,
+                        actions = mergedNonResearchActions
+                    )
+                }
+            }
+        }
+
+        // 5. Execute all parsed [[ACTION:...]] unified app/device/automation actions
+        val executedNotes = if (effectiveParsed.actions.isNotEmpty()) {
+            appSelfController.executeParsedActions(
+                actions = effectiveParsed.actions,
+                integrationManager = integrationManager,
+                deviceSettingsController = deviceSettingsController,
+                onLearnCommand = { trigger, reply ->
+                    database.voiceCommandDao().insertCommand(
+                        VoiceCommandEntity(
+                            triggerPhrase = trigger,
+                            actionType = "OFFLINE_RESPONSE",
+                            actionPayload = reply,
+                            enabled = true
+                        )
+                    )
+                },
+                onSaveMemory = { key, content ->
+                    database.memoryDao().insertMemory(
+                        MemoryEntity(
+                            key = key.take(64),
+                            content = content.take(600),
+                            category = "IA"
+                        )
+                    )
+                },
+                onExecuteAutomationAction = { verb, arg ->
+                    executeUnifiedAutomationAction(verb, arg)
+                }
+            )
+        } else {
+            emptyList()
+        }
+
+        // 6. Intercept & execute any [[PLUGIN:trigger|input]] tags
+        val parsedPlugins = ExtensionsRepository.parsePluginInvocations(effectiveParsed.cleanText)
+        val pluginNotes = parsedPlugins.invocations.map { inv ->
+            val res = extensionsRepository.executePlugin(inv.triggerKey, inv.input)
+            if (res.success) {
+                "[Plugin ${res.pluginName}]: ${res.output.take(500)}"
+            } else {
+                "[Plugin ${res.pluginName} erro]: ${res.output.take(200)}"
+            }
+        }
+
+        val informationalActionVerbs = setOf(
+            "READ_CALENDAR", "GET_LOCATION", "SMART_HOME", "RUN_ROUTINE",
+            "RUN_FLOW", "RUN_WEBHOOK", "AI_AUTOMATION", "WHATSAPP_META_SEND",
+            "WHATSAPP_META_SUMMARY", "DEVICE_SETTING"
+        )
+        val hasInformationalAction = effectiveParsed.actions.any { act ->
+            act.substringBefore(":") in informationalActionVerbs
+        }
+
+        val baseReply = parsedPlugins.cleanText.ifBlank {
+            executedNotes.joinToString("\n")
+        }
+        val finalReplyText = buildString {
+            if (baseReply.isNotBlank()) append(baseReply)
+            if (hasInformationalAction && parsedPlugins.cleanText.isNotBlank() && executedNotes.isNotEmpty()) {
+                val freshNotes = executedNotes.filter { note ->
+                    note.isNotBlank() && !baseReply.contains(note.take(40), ignoreCase = true)
+                }
+                if (freshNotes.isNotEmpty()) {
+                    append("\n\n")
+                    append(freshNotes.joinToString("\n") { "• $it" })
+                }
+            }
+            if (pluginNotes.isNotEmpty()) {
+                if (isNotBlank()) append("\n\n")
+                append(pluginNotes.joinToString("\n"))
+            }
+            if (isBlank()) append("Ação executada.")
+        }
+
+        if (effectiveBitmap != null) {
+            screenVisionManager.recordVisualInterpretation(
+                summary = finalReplyText,
+                engineLabel = finalCompletedEvent.modelName
+            )
+        }
+
+        val totalLatency = (System.currentTimeMillis() - startMs).coerceAtLeast(finalCompletedEvent.latencyMs)
+        recordAssistantAndTrace(
+            sessionId = sessionId,
+            text = finalReplyText,
+            engineType = finalCompletedEvent.engineType,
+            modelName = finalCompletedEvent.modelName,
+            promptPreview = trimmed,
+            latencyMs = totalLatency,
+            tokensPerSec = finalCompletedEvent.tokensPerSec,
+            success = true
+        )
+        emit(finalCompletedEvent.copy(fullText = finalReplyText, latencyMs = totalLatency))
+    }
+
+    private suspend fun executeUnifiedAutomationAction(verb: String, arg: String): String {
+        val repo = automationRepoProvider()
+            ?: return "Subsistemas de Automação ainda não inicializados."
+        val engine = automationEngineProvider()
+            ?: return "Motor de Automação indisponível."
+
+        return when (verb) {
+            "SMART_HOME" -> {
+                val query = arg.substringBefore("|").trim()
+                val actionRaw = arg.substringAfter("|", "toggle").trim().lowercase()
+                val device = repo.smartHomeDevices.value.firstOrNull {
+                    it.id.equals(query, ignoreCase = true) ||
+                        it.name.equals(query, ignoreCase = true) ||
+                        it.name.contains(query, ignoreCase = true)
+                } ?: return "Dispositivo de Casa Inteligente \"$query\" não encontrado na aba Automações."
+                val turnOn = when (actionRaw) {
+                    "on", "ligar", "true", "ativar" -> true
+                    "off", "desligar", "false", "desativar" -> false
+                    else -> null
+                }
+                engine.controlSmartHomeDevice(device.id, turnOn).message
+            }
+
+            "RUN_ROUTINE" -> {
+                val query = arg.trim()
+                val routine = repo.routines.value.firstOrNull {
+                    it.id.equals(query, ignoreCase = true) ||
+                        it.name.equals(query, ignoreCase = true) ||
+                        it.name.contains(query, ignoreCase = true)
+                } ?: return "Rotina \"$query\" não encontrada na aba Automações."
+                engine.runRoutine(routine.id).message
+            }
+
+            "RUN_FLOW" -> {
+                val query = arg.substringBefore("|").trim()
+                val input = arg.substringAfter("|", "").trim()
+                val flow = repo.flows.value.firstOrNull {
+                    it.id.equals(query, ignoreCase = true) ||
+                        it.name.equals(query, ignoreCase = true) ||
+                        it.name.contains(query, ignoreCase = true)
+                } ?: return "Fluxo n8n \"$query\" não encontrado na aba Automações."
+                val log = engine.runFlow(flow.id, initialInput = input, senderLabel = "jarvis_ai")
+                log.summary
+            }
+
+            "RUN_WEBHOOK" -> {
+                val query = arg.substringBefore("|").trim()
+                val input = arg.substringAfter("|", "").trim()
+                val hook = repo.webhooks.value.firstOrNull {
+                    it.id.equals(query, ignoreCase = true) ||
+                        it.name.equals(query, ignoreCase = true) ||
+                        it.name.contains(query, ignoreCase = true)
+                } ?: return "Webhook \"$query\" não encontrado na aba Automações."
+                val res = engine.triggerWebhook(hook.id, inputValue = input)
+                if (res.output.isNotBlank()) "${res.message}: ${res.output.take(180)}" else res.message
+            }
+
+            "AI_AUTOMATION" -> {
+                val mode = arg.substringBefore("|").trim().uppercase()
+                val query = arg.substringAfter("|", "").trim()
+                val item = repo.aiAutomations.value.firstOrNull {
+                    it.id.equals(query, ignoreCase = true) ||
+                        it.name.equals(query, ignoreCase = true) ||
+                        it.name.contains(query, ignoreCase = true)
+                } ?: return "Automação de IA \"$query\" não encontrada."
+                if (mode == "STOP" || mode == "PARAR") {
+                    engine.stopAiAutomation(item.id, "Parado pelo assistente Jarvis")
+                    "Automação de IA \"${item.name}\" parada."
+                } else {
+                    engine.startAiAutomation(item.id)
+                    "Automação de IA \"${item.name}\" iniciada."
+                }
+            }
+
+            "WHATSAPP_META_SEND" -> {
+                val phone = arg.substringBefore("|").trim()
+                val body = arg.substringAfter("|", "").trim()
+                engine.sendWhatsAppTextMessage(phone, body).message
+            }
+
+            "WHATSAPP_META_SUMMARY" -> {
+                val res = engine.summarizeWhatsAppInboxWithAi()
+                res.output.ifBlank { res.message }
+            }
+
+            else -> ""
         }
     }
 
