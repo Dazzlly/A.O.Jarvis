@@ -1,0 +1,6 @@
+v1.7.0
+- Nova aba "Modelos Locais" posicionada abaixo de Configurações no menu lateral.
+- Alternância rápida entre Online/Cloud, Rede/LAN (Ollama PC), Local no aparelho, Automático e Offline Puro.
+- Catálogo otimizado para pouca RAM e celulares fortes (Gemma 3n E2B/E4B, Gemma 4 E2B/E4B recomendados, Qwen3.5 0.8B/2B, Gemma 3 1B/4B, Qwen3 1.7B, Llama 3.2 1B/3B, Gemma 2 2B, Moondream 2, Phi-4 Mini e SmolLM3 3B), além de download de modelos personalizados.
+- Download direto via Ollama (/api/pull) ou arquivo offline (.gguf) com opção imediata de definir o modelo baixado como padrão.
+- Guia e controles integrados de capacidades multimodais e Modo Live Offline (TTS, leitura de tela e controle do sistema).

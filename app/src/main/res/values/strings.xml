@@ -2,6 +2,7 @@
     <string name="app_name">A.O.Jarvis</string>
     <string name="nav_console">Início</string>
     <string name="nav_engines">Configurações</string>
+    <string name="nav_local_models">Modelos Locais</string>
     <string name="nav_tools">AutoCode</string>
     <string name="nav_automations">Automações</string>
     <string name="nav_telemetry">Histórico</string>

@@ -31,6 +31,7 @@ import com.example.engine.OfflineCommandEngine
 import com.example.engine.OllamaInferenceEngine
 import com.example.engine.OpenJarvisOrchestrator
 import com.example.extensions.ExtensionsRepository
+import com.example.localmodels.LocalModelDownloadManager
 import com.example.state.ConversationStateManager
 import com.example.vision.ScreenVisionManager
 import kotlinx.coroutines.CoroutineScope
@@ -189,6 +190,11 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
         networkEngineManager = networkEngineManager,
         speechController = speechController,
         database = database
+    )
+    val localModelDownloadManager: LocalModelDownloadManager = LocalModelDownloadManager(
+        context = appContext,
+        ollamaEngine = ollamaEngine,
+        networkEngineManager = networkEngineManager
     )
 
     fun updateVoiceState(transform: (VoiceRuntimeState) -> VoiceRuntimeState) {

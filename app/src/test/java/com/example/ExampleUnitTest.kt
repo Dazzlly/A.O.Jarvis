@@ -288,4 +288,70 @@ class ExampleUnitTest {
         assertEquals("Ligar luz da sala agora", parsed.first().body)
         assertEquals("INBOUND", parsed.first().direction)
     }
+
+    @Test
+    fun localModelCatalog_containsAllRequestedModelsAndExactCapabilities() {
+        val models = com.example.localmodels.LocalModelCatalog.BUILTIN_MODELS
+        assertEquals(15, models.size)
+
+        val recommended = models.filter { it.recommended }
+        assertEquals(
+            setOf("gemma3n_e2b", "gemma3n_e4b", "gemma4_e2b", "gemma4_e4b"),
+            recommended.map { it.id }.toSet()
+        )
+        recommended.forEach { spec ->
+            assertEquals(
+                setOf(
+                    com.example.localmodels.LocalModelCapability.AUDIO,
+                    com.example.localmodels.LocalModelCapability.VISION,
+                    com.example.localmodels.LocalModelCapability.VIDEO,
+                    com.example.localmodels.LocalModelCapability.TEXT
+                ),
+                spec.capabilities
+            )
+        }
+
+        val qwen35Models = models.filter { it.id == "qwen3_5_0_8b" || it.id == "qwen3_5_2b" }
+        assertEquals(2, qwen35Models.size)
+        qwen35Models.forEach { spec ->
+            assertTrue(com.example.localmodels.LocalModelCapability.VISION in spec.capabilities)
+            assertTrue(com.example.localmodels.LocalModelCapability.VIDEO in spec.capabilities)
+            assertFalse(com.example.localmodels.LocalModelCapability.AUDIO in spec.capabilities)
+        }
+
+        val moondream = models.first { it.id == "moondream2" }
+        assertEquals(setOf(com.example.localmodels.LocalModelCapability.VISION), moondream.capabilities)
+
+        val textOnlyIds = setOf(
+            "gemma3_1b", "llama3_2_1b", "qwen3_1_7b", "gemma2_2b",
+            "llama3_2_3b", "smollm3_3b", "phi4_mini", "gemma3_4b"
+        )
+        textOnlyIds.forEach { id ->
+            val spec = models.first { it.id == id }
+            assertEquals(setOf(com.example.localmodels.LocalModelCapability.TEXT), spec.capabilities)
+        }
+    }
+
+    @Test
+    fun localModelCatalogHelper_validatesRamFilenamesAndActiveTagMatching() {
+        val gemma3_4b = com.example.localmodels.LocalModelCatalog.BUILTIN_MODELS.first { it.id == "gemma3_4b" }
+        val gemma3n_e2b = com.example.localmodels.LocalModelCatalog.BUILTIN_MODELS.first { it.id == "gemma3n_e2b" }
+        val moondream = com.example.localmodels.LocalModelCatalog.BUILTIN_MODELS.first { it.id == "moondream2" }
+
+        assertTrue(com.example.localmodels.LocalModelCatalogHelper.isRamCompatible(gemma3n_e2b, 4.0f))
+        assertFalse(com.example.localmodels.LocalModelCatalogHelper.isRamCompatible(gemma3_4b, 4.0f))
+        assertTrue(com.example.localmodels.LocalModelCatalogHelper.isRamCompatible(gemma3_4b, 8.0f))
+
+        val sanitized = com.example.localmodels.LocalModelCatalogHelper.sanitizeFileName("../../evil/my model?.gguf")
+        assertFalse(sanitized.contains(".."))
+        assertFalse(sanitized.contains("/"))
+        assertTrue(sanitized.endsWith(".gguf"))
+        assertEquals("custom_model.gguf", com.example.localmodels.LocalModelCatalogHelper.sanitizeFileName("   ...  "))
+
+        assertTrue(com.example.localmodels.LocalModelCatalogHelper.matchesActiveOllamaModel(moondream, "moondream"))
+        assertTrue(com.example.localmodels.LocalModelCatalogHelper.matchesActiveOllamaModel(moondream, "moondream:latest"))
+        assertTrue(com.example.localmodels.LocalModelCatalogHelper.matchesActiveOllamaModel(gemma3n_e2b, "GEMMA3N:E2B"))
+        assertFalse(com.example.localmodels.LocalModelCatalogHelper.matchesActiveOllamaModel(gemma3n_e2b, "gemma4:e2b"))
+    }
 }
+

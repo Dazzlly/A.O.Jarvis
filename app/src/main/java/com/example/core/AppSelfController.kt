@@ -32,6 +32,11 @@ enum class AppDestination(val key: String, val displayName: String, val summary:
         displayName = "Automações",
         summary = "Fluxos visuais estilo n8n, Casa Inteligente e rotinas, IA agendada com modo continuidade e condições de parada, Webhooks, Meta WhatsApp Cloud API e APIs abertas"
     ),
+    LOCAL_MODELS(
+        key = "LOCAL_MODELS",
+        displayName = "Modelos Locais",
+        summary = "Gerenciamento de modelos Ollama local/LAN e downloads offline (Gemma 3n/4 E2B/E4B, Qwen3.5, Llama 3.2, Moondream 2, Phi-4 Mini e personalizados) com roteamento Cloud/LAN/Local"
+    ),
     TELEMETRY(
         key = "TELEMETRY",
         displayName = "Histórico",
@@ -198,7 +203,7 @@ class AppSelfController(private val appContext: Context) {
             }
             append("$permsSummary.\n")
             append("Quando o usuário pedir para navegar no app, alterar configurações do celular (brilho, volume, Wi-Fi, Bluetooth, lanterna, rotação, não perturbe, tempo de tela, economia de bateria), compartilhar tela, evoluir o próprio código no GitHub ou abrir apps externos, responda em português e adicione ao final a tag correspondente (o sistema executa e oculta a tag):\n")
-            append("- [[ACTION:NAVIGATE:CONSOLE|TOOLS|AUTOMATIONS|ENGINES|TELEMETRY]] (navega para uma aba do app)\n")
+            append("- [[ACTION:NAVIGATE:CONSOLE|TOOLS|AUTOMATIONS|ENGINES|LOCAL_MODELS|TELEMETRY]] (navega para uma aba do app)\n")
             append("- [[ACTION:OPEN_MODE:GEMINI_LIVE|NATIVE]] (alterna entre Voz Nativa e Gemini Live)\n")
             append("- [[ACTION:SET_THEME:TRON|OBSIDIAN|LIGHT|CUSTOM]] (troca o tema do app entre Tron Legacy, Obsidian Pro, Claro ou Custom)\n")
             append("- [[ACTION:SET_ROUTING:AUTO|GEMINI|OLLAMA|OFFLINE]] (troca o motor de IA)\n")

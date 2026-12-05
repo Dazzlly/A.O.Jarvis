@@ -302,4 +302,112 @@ class OllamaInferenceEngine {
             Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
         }.getOrNull()
     }
+
+    /**
+     * Baixa um modelo diretamente no servidor Ollama (Local no aparelho ou PC via LAN)
+     * fazendo streaming em tempo real do endpoint oficial `POST /api/pull`.
+     */
+    fun pullModel(rawBaseUrl: String, modelTag: String): Flow<OllamaPullProgress> = flow {
+        val baseUrl = normalizeBaseUrl(rawBaseUrl)
+        val cleanTag = modelTag.trim()
+        require(cleanTag.isNotEmpty()) { "Informe a tag do modelo Ollama (ex: gemma3n:e2b)." }
+
+        val pullClient = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.SECONDS) // streaming pull can take several minutes
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
+
+        val payload = JSONObject()
+            .put("name", cleanTag)
+            .put("stream", true)
+            .toString()
+
+        val request = Request.Builder()
+            .url("$baseUrl/api/pull")
+            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+
+        emit(OllamaPullProgress(modelTag = cleanTag, status = "Conectando ao Ollama ($baseUrl)…"))
+
+        pullClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                val errBody = response.body?.string().orEmpty().take(240)
+                throw IllegalStateException("Ollama HTTP ${response.code}: ${errBody.ifBlank { response.message }}")
+            }
+            val stream = response.body?.byteStream()
+                ?: throw IllegalStateException("Resposta vazia do Ollama ao baixar $cleanTag.")
+
+            BufferedReader(InputStreamReader(stream)).use { reader ->
+                var line = reader.readLine()
+                while (line != null) {
+                    val trimmed = line.trim()
+                    if (trimmed.isNotEmpty()) {
+                        val obj = JSONObject(trimmed)
+                        val error = obj.optString("error", "")
+                        if (error.isNotBlank()) {
+                            throw IllegalStateException(error)
+                        }
+                        val status = obj.optString("status", "Baixando…")
+                        val completed = obj.optLong("completed", 0L)
+                        val total = obj.optLong("total", 0L)
+                        val progress = if (total > 0L) {
+                            (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                        } else if (status.equals("success", ignoreCase = true)) {
+                            1f
+                        } else {
+                            -1f
+                        }
+                        emit(
+                            OllamaPullProgress(
+                                modelTag = cleanTag,
+                                status = status,
+                                completedBytes = completed,
+                                totalBytes = total,
+                                progressFraction = progress,
+                                isDone = status.equals("success", ignoreCase = true)
+                            )
+                        )
+                    }
+                    line = reader.readLine()
+                }
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
+    /**
+     * Remove um modelo instalado do servidor Ollama (`DELETE /api/delete`).
+     */
+    suspend fun deleteModel(rawBaseUrl: String, modelTag: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val baseUrl = normalizeBaseUrl(rawBaseUrl)
+            val cleanTag = modelTag.trim()
+            val payload = JSONObject().put("name", cleanTag).toString()
+            val request = Request.Builder()
+                .url("$baseUrl/api/delete")
+                .delete(payload.toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+            probeClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    Result.success("Modelo '$cleanTag' removido do Ollama.")
+                } else {
+                    val err = response.body?.string().orEmpty().take(180)
+                    Result.failure(IllegalStateException("HTTP ${response.code}: ${err.ifBlank { response.message }}"))
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
+
+data class OllamaPullProgress(
+    val modelTag: String,
+    val status: String,
+    val completedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val progressFraction: Float = -1f,
+    val isDone: Boolean = false
+)

@@ -32,11 +32,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -104,6 +106,7 @@ import com.example.ui.screens.BatteryOptimizationPromptDialog
 import com.example.ui.screens.BatteryOptimizationWarningBanner
 import com.example.ui.screens.ConsoleScreen
 import com.example.ui.screens.EnginesScreen
+import com.example.ui.screens.LocalModelsScreen
 import com.example.ui.screens.TelemetryScreen
 import com.example.ui.screens.ToolsMemoryScreen
 import com.example.ui.screens.TtsSettingsScreen
@@ -123,6 +126,7 @@ enum class JarvisTab(
     TOOLS(AppDestination.TOOLS, R.string.nav_tools, Icons.Filled.Terminal, Icons.Outlined.Terminal, "nav_tools"),
     AUTOMATIONS(AppDestination.AUTOMATIONS, R.string.nav_automations, Icons.Filled.AccountTree, Icons.Outlined.AccountTree, "nav_automations"),
     ENGINES(AppDestination.ENGINES, R.string.nav_engines, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_engines"),
+    LOCAL_MODELS(AppDestination.LOCAL_MODELS, R.string.nav_local_models, Icons.Filled.Memory, Icons.Outlined.Memory, "nav_local_models"),
     TELEMETRY(AppDestination.TELEMETRY, R.string.nav_telemetry, Icons.Filled.Insights, Icons.Outlined.Insights, "nav_telemetry")
 }
 
@@ -197,6 +201,12 @@ fun OpenJarvisApp(
     val whatsAppInboxMessages by viewModel.whatsAppInboxMessages.collectAsStateWithLifecycle()
     val appApiConnectors by viewModel.appApiConnectors.collectAsStateWithLifecycle()
     val lastAutomationActionBanner by viewModel.lastAutomationActionBanner.collectAsStateWithLifecycle()
+    val customLocalModels by viewModel.customLocalModels.collectAsStateWithLifecycle()
+    val downloadedLocalModelFiles by viewModel.downloadedLocalModelFiles.collectAsStateWithLifecycle()
+    val activeLocalModelDownload by viewModel.activeLocalModelDownload.collectAsStateWithLifecycle()
+    val pendingDefaultLocalModelPrompt by viewModel.pendingDefaultLocalModelPrompt.collectAsStateWithLifecycle()
+    val localModelStatusBanner by viewModel.localModelStatusBanner.collectAsStateWithLifecycle()
+    val deviceRamSnapshot by viewModel.deviceRamSnapshot.collectAsStateWithLifecycle()
 
     val activeExternalProviderLabel = remember(externalProviders, activeExternalProviderId) {
         externalProviders.firstOrNull { it.id == activeExternalProviderId }?.name
@@ -1371,6 +1381,58 @@ fun OpenJarvisApp(
                                     },
                                     onProbeAppApiConnector = { viewModel.probeAppApiConnector(it) },
                                     onDeleteAppApiConnector = { viewModel.deleteAppApiConnector(it) },
+                                    onOpenDrawer = openDrawer
+                                )
+
+                                JarvisTab.LOCAL_MODELS -> LocalModelsScreen(
+                                    settings = settings,
+                                    networkState = networkState,
+                                    ollamaHealth = ollamaHealth,
+                                    isProbingOllama = isProbingOllama,
+                                    customModels = customLocalModels,
+                                    downloadedFiles = downloadedLocalModelFiles,
+                                    activeDownload = activeLocalModelDownload,
+                                    pendingDefaultPrompt = pendingDefaultLocalModelPrompt,
+                                    statusBanner = localModelStatusBanner,
+                                    deviceRam = deviceRamSnapshot,
+                                    screenShareState = screenShareState,
+                                    onDismissStatusBanner = { viewModel.dismissLocalModelStatusBanner() },
+                                    onDismissDefaultPrompt = { viewModel.dismissPendingDefaultLocalModelPrompt() },
+                                    onUpdateRoutingMode = { viewModel.updateRoutingMode(it) },
+                                    onUpdateOllamaConfig = { url, model -> viewModel.updateOllamaConfig(url, model) },
+                                    onUpdateTemperature = { viewModel.updateTemperature(it) },
+                                    onProbeOllama = { viewModel.probeOllama(it) },
+                                    onPullOllamaModel = { model, url -> viewModel.pullOllamaLocalModel(model, url) },
+                                    onDownloadDirectModelFile = { model, url -> viewModel.downloadDirectLocalModelFile(model, url) },
+                                    onCancelDownload = { viewModel.cancelActiveLocalModelDownload() },
+                                    onDeleteDownloadedFile = { viewModel.deleteDownloadedLocalModelFile(it) },
+                                    onDeleteOllamaModel = { url, tag -> viewModel.deleteOllamaLocalModel(url, tag) },
+                                    onAddCustomModel = { name, tag, url, size, audio, vision, video, downloadNow ->
+                                        viewModel.addCustomLocalModel(name, tag, url, size, audio, vision, video, downloadNow)
+                                    },
+                                    onDeleteCustomModel = { viewModel.deleteCustomLocalModel(it) },
+                                    onSetModelAsDefault = { model, switchToOllama ->
+                                        viewModel.setLocalModelAsDefault(model, switchToOllama)
+                                    },
+                                    onToggleAutoSpeak = { enabled ->
+                                        viewModel.updateVoicePreferences(
+                                            wakeWordEnabled = settings.wakeWordEnabled,
+                                            wakeWord = settings.wakeWord,
+                                            preferOfflineStt = settings.preferOfflineStt,
+                                            autoSpeakResponses = enabled
+                                        )
+                                    },
+                                    onOpenTtsSettings = {
+                                        viewModel.refreshTtsVoices()
+                                        showTtsSettingsScreen = true
+                                    },
+                                    onToggleScreenShare = {
+                                        if (screenShareState.isSharing) {
+                                            viewModel.stopScreenShare()
+                                        } else {
+                                            launchScreenShareFlow()
+                                        }
+                                    },
                                     onOpenDrawer = openDrawer
                                 )
 

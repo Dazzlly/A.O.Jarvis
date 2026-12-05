@@ -79,6 +79,10 @@ import com.example.extensions.JarvisPlugin
 import com.example.extensions.JarvisSkill
 import com.example.extensions.PluginExecutionResult
 import com.example.extensions.PluginHttpMethod
+import com.example.localmodels.ActiveLocalModelDownload
+import com.example.localmodels.DeviceRamSnapshot
+import com.example.localmodels.DownloadedLocalModelFile
+import com.example.localmodels.LocalModelSpec
 import com.example.overlay.FloatingHudRuntimeState
 import com.example.overlay.HudQuickAction
 import com.example.state.AssistantPhase
@@ -147,9 +151,17 @@ class OpenJarvisViewModel(
     private val codingAgentEngine = coordinator.codingAgentEngine
     private val automationRepository = coordinator.automationRepository
     private val automationEngine = coordinator.automationEngine
+    private val localModelDownloadManager = coordinator.localModelDownloadManager
     private val batteryOptimizationManager = coordinator.batteryOptimizationManager
     private val wakeWordDetector = coordinator.wakeWordDetector
     private val defaultAssistantManager = DefaultAssistantManager(application.applicationContext)
+
+    val customLocalModels: StateFlow<List<LocalModelSpec>> = localModelDownloadManager.customModels
+    val downloadedLocalModelFiles: StateFlow<List<DownloadedLocalModelFile>> = localModelDownloadManager.downloadedFiles
+    val activeLocalModelDownload: StateFlow<ActiveLocalModelDownload?> = localModelDownloadManager.activeDownload
+    val pendingDefaultLocalModelPrompt: StateFlow<LocalModelSpec?> = localModelDownloadManager.pendingDefaultModelPrompt
+    val localModelStatusBanner: StateFlow<String?> = localModelDownloadManager.statusBanner
+    val deviceRamSnapshot: StateFlow<DeviceRamSnapshot> = localModelDownloadManager.deviceRam
 
     val smartHomeDevices: StateFlow<List<SmartHomeDevice>> = automationRepository.smartHomeDevices
     val smartHomeRoutines: StateFlow<List<SmartHomeRoutine>> = automationRepository.routines
@@ -2092,6 +2104,72 @@ class OpenJarvisViewModel(
 
     fun deleteAppApiConnector(connectorId: String) {
         automationRepository.deleteAppApiConnector(connectorId)
+    }
+
+    // -----------------------------------------------------------------------
+    // Modelos Locais & Downloads Offline (Ollama Pull + Pesos Diretos)
+    // -----------------------------------------------------------------------
+
+    fun dismissLocalModelStatusBanner() = localModelDownloadManager.dismissStatusBanner()
+    fun dismissPendingDefaultLocalModelPrompt() = localModelDownloadManager.dismissDefaultPrompt()
+
+    fun pullOllamaLocalModel(model: LocalModelSpec, ollamaUrl: String) {
+        val targetUrl = ollamaUrl.trim().ifBlank { settings.value.ollamaBaseUrl }
+        localModelDownloadManager.startOllamaPull(model, targetUrl)
+    }
+
+    fun downloadDirectLocalModelFile(model: LocalModelSpec, overrideUrl: String?) {
+        localModelDownloadManager.startDirectFileDownload(model, overrideUrl)
+    }
+
+    fun cancelActiveLocalModelDownload() = localModelDownloadManager.cancelActiveDownload()
+
+    fun deleteDownloadedLocalModelFile(modelId: String) = localModelDownloadManager.deleteDownloadedFile(modelId)
+
+    fun deleteOllamaLocalModel(ollamaUrl: String, modelTag: String) = viewModelScope.launch {
+        val targetUrl = ollamaUrl.trim().ifBlank { settings.value.ollamaBaseUrl }
+        localModelDownloadManager.deleteFromOllama(targetUrl, modelTag)
+    }
+
+    fun addCustomLocalModel(
+        displayName: String,
+        ollamaTag: String,
+        directDownloadUrl: String,
+        sizeLabel: String,
+        supportsAudio: Boolean,
+        supportsVision: Boolean,
+        supportsVideo: Boolean,
+        downloadNow: Boolean
+    ) {
+        val spec = localModelDownloadManager.addCustomModel(
+            displayName = displayName,
+            ollamaTag = ollamaTag,
+            directDownloadUrl = directDownloadUrl,
+            sizeLabel = sizeLabel,
+            supportsAudio = supportsAudio,
+            supportsVision = supportsVision,
+            supportsVideo = supportsVideo
+        )
+        if (downloadNow) {
+            if (directDownloadUrl.isNotBlank() && ollamaTag.isBlank()) {
+                localModelDownloadManager.startDirectFileDownload(spec, directDownloadUrl)
+            } else {
+                localModelDownloadManager.startOllamaPull(spec, settings.value.ollamaBaseUrl)
+            }
+        }
+    }
+
+    fun deleteCustomLocalModel(modelId: String) = localModelDownloadManager.deleteCustomModel(modelId)
+
+    fun setLocalModelAsDefault(model: LocalModelSpec, alsoSwitchRoutingToOllama: Boolean) = viewModelScope.launch {
+        val current = settings.value
+        settingsDataStore.updateOllamaConfig(
+            baseUrl = current.ollamaBaseUrl,
+            model = model.ollamaTag
+        )
+        if (alsoSwitchRoutingToOllama) {
+            settingsDataStore.updateRoutingMode(RoutingMode.OLLAMA)
+        }
     }
 
     override fun onCleared() {
