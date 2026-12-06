@@ -1,0 +1,5 @@
+v1.11.2 (Build 24):
+- Blindagem de segurança de dependências transitivas em settings.gradle.kts (corrigindo os 55 alertas do GitHub AutoScan sem perder nenhuma funcionalidade do app):
+- Bouncy Castle (bcprov/bcpkix/bcutil-jdk18on) atualizado para 1.87 (alertas críticos, altos e moderados).
+- Netty 4.1 (handler, codec-http2, codec-http, codec, common, proxy) atualizado para 4.1.137.Final (todos os 41 alertas corrigidos).
+- Google Guava atualizado para 33.7.2-android / 33.7.2-jre, JDOM2 para 2.0.6.1, jose4j para 0.9.7, Apache Commons Lang3 para 3.20.0 e Apache HttpClient para 4.5.14.

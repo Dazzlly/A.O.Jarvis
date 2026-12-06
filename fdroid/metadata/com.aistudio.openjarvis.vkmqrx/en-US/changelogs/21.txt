@@ -1,0 +1,6 @@
+v1.10.0 (Build 21):
+- New "Privacy & Security" navigation tab with live personal data inventory, full shared-data transparency, and LGPD (Brazilian Law 13.709/2018), Marco Civil, GDPR, and Google Play Data Safety compliance details.
+- Zero-permission "Download My Data (JSON)" export via Android Storage Access Framework with automatic redaction of API keys and sensitive tokens.
+- Selective per-category deletion (Conversations & Logs, Memories, Keys & Tokens, Automations & WhatsApp, Cloud Firestore Backup) and full deletion (Local + Cloud) with explicit confirmation.
+- Added repository legal/project docs (LICENSE MIT, PRIVACY.md, SECURITY.md, THIRD_PARTY_LICENSES.md, CHANGELOG.md), refreshed README.md project presentation, and GitHub Pages Privacy & LGPD (#privacidade) + Version History tabs.
+- Automatic per-version release notes across every GitHub Actions build summary, build artifact, GitHub Release, F-Droid metadata, and in-app "What's New & Build History" card.

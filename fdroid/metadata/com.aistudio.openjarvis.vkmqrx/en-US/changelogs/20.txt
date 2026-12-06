@@ -1,0 +1,4 @@
+v1.9.0:
+- Added the "Sobre o App" tab at the bottom of the navigation drawer featuring the official GitHub repository (Dazzlly/A.O.Jarvis), bug report & release links, official GitHub Pages links, centered App Objective, and platform acknowledgments.
+- Built the complete TRON-themed GitHub Pages documentation portal in docs/ with full configuration & credential extraction manuals, Developer Code Documentation & Contribution guide, centralized App Objective, dynamic F-Droid section, and platform credits footer.
+- Integrated docs/ publishing into the gh-pages CI/CD workflow alongside the F-Droid repository.

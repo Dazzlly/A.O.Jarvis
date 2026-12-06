@@ -1,0 +1,6 @@
+v1.10.0 (Build 21):
+- Nova guia "Privacidade e Segurança" no menu lateral com transparência total de todos os dados compartilhados, inventário em tempo real e conformidade detalhada com a LGPD (Lei nº 13.709/2018), Marco Civil da Internet, GDPR e Google Play Data Safety.
+- Botão "Baixar Meus Dados (JSON)" via Storage Access Framework (sem permissões amplas de armazenamento) com redação automática de API Keys e tokens sensíveis por segurança.
+- Exclusão seletiva por categoria (Conversas & Logs, Memórias, Chaves & Tokens, Automações & WhatsApp, Backup na Nuvem Firestore) e exclusão total (Local + Nuvem) com confirmação explícita.
+- Documentação completa no repositório e no GitHub Pages: LICENSE (MIT), PRIVACY.md, SECURITY.md, THIRD_PARTY_LICENSES.md, CHANGELOG.md, nova aba Privacidade & LGPD (#privacidade) e README atualizado apresentando o projeto.
+- Descrição automática do que foi alterado/adicionado em todas as Builds, Versões, GitHub Releases, artefatos de CI, F-Droid e dentro do app em Sobre o App ("Novidades & Histórico de Builds").

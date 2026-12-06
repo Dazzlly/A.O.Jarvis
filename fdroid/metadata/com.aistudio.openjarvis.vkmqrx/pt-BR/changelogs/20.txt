@@ -1,0 +1,4 @@
+v1.9.0:
+- Nova guia "Sobre o App" na última posição do menu lateral com acesso direto ao repositório oficial no GitHub (Dazzlly/A.O.Jarvis), informações técnicas, links para reportar bugs e releases.
+- Portal oficial no GitHub Pages (tema TRON) com Manual Completo de configuração e extração de credenciais de todas as integrações, Documentação para Desenvolvedores, Objetivo do App centralizado e rodapé de agradecimentos (Google AI Studio, GitHub, Firebase, Android/Compose, Ollama e F-Droid).
+- Integração automática do portal docs/ no workflow gh-pages preservando o repositório F-Droid.

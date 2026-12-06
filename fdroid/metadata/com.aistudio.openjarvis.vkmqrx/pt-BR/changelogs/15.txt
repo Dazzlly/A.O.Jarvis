@@ -1,0 +1,4 @@
+- Suporte a APIs externas de IA com tokens próprios (Claude/Anthropic, OpenAI, DeepSeek, OpenRouter, Groq e endpoints OpenAI-compatíveis) com criptografia local via Android Keystore.
+- Novo Hub de Agentes, Skills e Plugins HTTP personalizáveis integrados ao orquestrador (incluindo comandos /plugin e tags automáticas).
+- Novo Jarvis Code Studio (estilo ClaudeCode e Codex) com loop agêntico multi-etapa, diffs unificados coloridos, workspace local com desfazer e criação de Pull Request no GitHub.
+- Tela inicial completamente repaginada e minimalista com Central de Controle em painel retrátil.
