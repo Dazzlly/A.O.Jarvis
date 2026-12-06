@@ -1,7 +1,7 @@
 ================================================================================
 A.O.JARVIS — INSTRUÇÕES DE CONSTRUÇÃO, ARQUITETURA, COMPILAÇÃO E RELEASE
 Arquivo oculto de governança técnica para ferramentas e agentes de IA
-Última sincronização: v1.11.2 (versionCode 24)
+Última sincronização: v1.11.3 (versionCode 25)
 ================================================================================
 
 Este arquivo define os parâmetros técnicos, padrões de código, regras
@@ -15,7 +15,7 @@ qualquer agente ou ferramenta de IA e mantido atualizado a cada nova versão.
 - Nome do App          : A.O.Jarvis
 - applicationId        : com.aistudio.openjarvis.vkmqrx
 - Namespace Kotlin     : com.example
-- Versão Atual         : 1.11.2 (versionCode = 24)
+- Versão Atual         : 1.11.3 (versionCode = 25)
 - Repositório Oficial  : https://github.com/Dazzlly/A.O.Jarvis
 - GitHub Pages (docs/) : https://dazzlly.github.io/A.O.Jarvis/
 - Licença              : MIT (arquivo LICENSE na raiz)
@@ -93,7 +93,7 @@ Diretórios auxiliares na raiz:
                         Manual, Desenvolvedores, Objetivo, Privacidade & LGPD,
                         Versões & Download/F-Droid). Mantém `.nojekyll`.
 - `fastlane/metadata/`: Changelogs por `versionCode` em `pt-BR` e `en-US`.
-- `.github/workflows/`: Pipelines CI/CD (`release-fdroid.yml` e `codeql.yml`).
+- `.github/workflows/`: Pipeline CI/CD unificado (`release-fdroid.yml`: CodeQL + APK + Release + F-Droid + Pages).
 - `desktop_bridge/`   : Ponte desktop LAN (HMAC-SHA256 + SSE + mDNS).
 - Documentos legais   : `LICENSE`, `PRIVACY.md`, `SECURITY.md`,
                         `THIRD_PARTY_LICENSES.md`, `CHANGELOG.md`, `README.md`.
@@ -261,27 +261,31 @@ sistema em vez de `./gradlew` (no GitHub Actions o workflow configura Gradle
 - Testes de regras Firestore (quando `firestore.rules` for alterado):
     node --test firestore.test.js   (com emulador Firestore ativo)
 
-- Pipeline CI/CD (`.github/workflows/release-fdroid.yml`):
-  - Acionado em push para `main`/`master`, tags `v*` ou `workflow_dispatch`.
-  - Lê `versionCode` e `versionName` de `app/build.gradle.kts`.
-  - Extrai automaticamente as notas de `fastlane/metadata/android/pt-BR/changelogs/<N>.txt`
-    e `CHANGELOG.md`, gera `RELEASE_NOTES.txt`, publica no `$GITHUB_STEP_SUMMARY`,
-    cria/atualiza a GitHub Release com APK + SHA-256, atualiza o repositório
-    F-Droid e publica `docs/` no branch `gh-pages` preservando `fdroid/`.
+- Pipeline CI/CD Unificado (`.github/workflows/release-fdroid.yml`):
+  - Único workflow do repositório (`A.O.Jarvis — CI, Segurança (CodeQL), Release & F-Droid`),
+    usando exclusivamente Actions em Node.js 24 (`actions/checkout@v6`,
+    `actions/setup-java@v5`, `gradle/actions/setup-gradle@v6`, `github/codeql-action/*@v4`).
+  - Job `security-codeql`: roda em `push`, `pull_request`, `schedule` semanal e
+    `workflow_dispatch`, com `strategy.matrix` (`language: java-kotlin`, `build-mode: manual`),
+    `cache-disabled: true` no `setup-gradle`, validação de `debug.keystore` e compilação
+    dedicada `gradle :app:compileDebugKotlin :app:compileDebugJavaWithJavac` (`-Xmx4g`,
+    `--no-parallel --max-workers=2 --stacktrace`). Requer que o CodeQL "Default setup"
+    esteja desabilitado em GitHub Settings -> Code security -> Code scanning.
+  - Job `release-and-fdroid`: roda em `push` (`main`/`master`, tags `v*`) e
+    `workflow_dispatch`; lê `versionCode` e `versionName` de `app/build.gradle.kts`,
+    extrai notas de `fastlane/metadata/android/pt-BR/changelogs/<N>.txt` e `CHANGELOG.md`,
+    gera `RELEASE_NOTES.txt`, publica no `$GITHUB_STEP_SUMMARY`, cria/atualiza a GitHub
+    Release com APK + SHA-256, atualiza o repositório F-Droid e publica `docs/` no branch
+    `gh-pages` preservando `fdroid/`.
   - `app/google-services.json` é opcional no repositório; se o pacote não bater
     ou o arquivo não existir, `app/build.gradle.kts` ignora os plugins Google
     Services/Crashlytics com aviso sem quebrar a compilação, permitindo
     importação em runtime ou injeção via secret `GOOGLE_SERVICES_JSON(_BASE64)`.
 
-- Pipeline CodeQL (`.github/workflows/codeql.yml`):
-  - Executa análise `java-kotlin` em `build-mode: manual`, restaurando
-    `debug.keystore` a partir de `debug.keystore.base64` (ou fallback `keytool`)
-    antes de `gradle :app:assembleDebug` para satisfazer `:app:validateSigningDebug`.
-
 --------------------------------------------------------------------------------
 7. SNAPSHOT DO ESTADO ATUAL DO APP (MANTER SEMPRE ATUALIZADO)
 --------------------------------------------------------------------------------
-- Versão / Build       : v1.11.2 (versionCode 24)
+- Versão / Build       : v1.11.3 (versionCode 25)
 - Abas ativas (8)      : Início, Configurações, AutoCode, Automações,
                          Modelos Locais, Histórico, Privacidade e Segurança,
                          Sobre o App.
@@ -300,16 +304,16 @@ sistema em vez de `./gradlew` (no GitHub Actions o workflow configura Gradle
                          AutoCode, Ponte Desktop LAN e Central de Privacidade
                          LGPD (exportação JSON + exclusão local/nuvem).
 - Segurança & CI       : `app/google-services.json` fora do Git (`.gitignore` +
-                         template `app/google-services.json.example`), CodeQL
-                         em modo manual (`codeql.yml`), `release-fdroid.yml`
-                         com limpeza automática de arquivos temporários e
-                         blindagem global de dependências transitivas em
-                         `settings.gradle.kts` (Bouncy Castle 1.87, Netty
+                         template `app/google-services.json.example`), workflow
+                         único `release-fdroid.yml` (CodeQL v4 + Release + F-Droid
+                         + Pages em Node.js 24) com limpeza automática de arquivos
+                         temporários e blindagem global de dependências transitivas
+                         em `settings.gradle.kts` (Bouncy Castle 1.87, Netty
                          4.1.137.Final, Guava 33.7.2, JDOM2 2.0.6.1, jose4j
                          0.9.7, Commons Lang3 3.20.0, HttpClient 4.5.14).
 - Suíte de Testes      : `ExampleUnitTest` passando 100% (OAuth/SHA-1, modelos
                          Gemini, APIs externas, SSE, extensões, AutoCode diff,
                          HUD, automações/WhatsApp Meta, catálogo local, pesquisa
                          web, links oficiais, Privacidade/LGPD, ReleaseHistory
-                         v1.11.2 Build 24 e GeminiLiveToolBridge 11 ferramentas).
+                         v1.11.3 Build 25 e GeminiLiveToolBridge 11 ferramentas).
 ================================================================================

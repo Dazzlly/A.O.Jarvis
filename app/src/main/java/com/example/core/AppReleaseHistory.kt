@@ -16,6 +16,16 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.11.3",
+            versionCode = 25,
+            headline = "Workflow Unificado de CI/Segurança/Release & Correção do CodeQL v4",
+            changes = listOf(
+                "Workflows do GitHub Actions unificados em um único pipeline (CI, CodeQL, Build APK, GitHub Release, F-Droid e GitHub Pages), removendo o arquivo duplicado codeql.yml.",
+                "Análise CodeQL (java-kotlin) corrigida com compilação dedicada Kotlin/Java (:app:compileDebugKotlin :app:compileDebugJavaWithJavac), cache desabilitado na extração, 4 GB de heap e matriz formal.",
+                "Migração das Actions para Node.js 24 (checkout@v6, setup-java@v5, setup-gradle@v6 e codeql-action@v4), eliminando avisos de depreciação."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.11.2",
             versionCode = 24,
             headline = "Blindagem de Segurança: Correção de 55 Alertas de Dependências Transitivas",

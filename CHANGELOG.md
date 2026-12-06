@@ -6,6 +6,17 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.11.3] - Build 25
+### Alterado & Corrigido (CI/CD & CodeQL)
+- **Unificação de Workflows do GitHub Actions**: o workflow separado `codeql.yml` foi mesclado dentro de `.github/workflows/release-fdroid.yml` (**A.O.Jarvis — CI, Segurança (CodeQL), Release & F-Droid**), centralizando análise de segurança CodeQL, build do APK, GitHub Release, F-Droid e GitHub Pages em um único fluxo.
+- **Correção definitiva da análise CodeQL (`java-kotlin`)**:
+  - Compilação direcionada a `:app:compileDebugKotlin :app:compileDebugJavaWithJavac` com `GRADLE_OPTS` (`-Xmx4g -XX:MaxMetaspaceSize=1g`), `--no-parallel --max-workers=2`, `--stacktrace` e cache do `setup-gradle` desabilitado (`cache-disabled: true`) para extração limpa sem sobrecarga de dexing/empacotamento;
+  - Adicionada matriz formal (`strategy.matrix` com `language: java-kotlin` e `build-mode: manual`), eliminando o aviso `User-specified matrix input is not an object`;
+  - Validação da `debug.keystore` via `keytool -list` com fallback seguro e limpeza automática (`if: always()`).
+- **Migração completa para GitHub Actions em Node.js 24**: atualizados `actions/checkout@v6`, `actions/setup-java@v5`, `gradle/actions/setup-gradle@v6` e `github/codeql-action/*@v4`, eliminando todos os alertas de depreciação de Node 20, `setup-java@v4` e `codeql-action@v3`.
+
+---
+
 ## [1.11.2] - Build 24
 ### Corrigido (Segurança — Dependências Transitivas)
 - **Endurecimento completo das dependências transitivas em `settings.gradle.kts`** (sem remover nem alterar nenhuma funcionalidade do app):
