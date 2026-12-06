@@ -150,8 +150,8 @@ android {
     applicationId = "com.aistudio.openjarvis.vkmqrx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 21
-    versionName = "1.10.0"
+    versionCode = 22
+    versionName = "1.11.0"
 
     buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${packageOAuthInfo.projectId}\"")
     buildConfigField("String", "GOOGLE_OAUTH_WEB_CLIENT_ID", "\"${packageOAuthInfo.webClientId}\"")
@@ -259,6 +259,7 @@ dependencies {
   implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
+  implementation(libs.kotlinx.serialization.json)
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)

@@ -6,6 +6,25 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.11.0] - Build 22
+### Corrigido
+- **Modo Gemini Live com controle real do celular (estilo Google Assistente)**: registradas 11 ferramentas nativas (`GeminiLiveToolBridge`) para leitura ao vivo de bateria, ajuste de brilho, volume, Bluetooth, Wi-Fi, lanterna, Não Perturbe, abertura de apps, chamadas/WhatsApp/SMS, alarmes/timers, mídia/Maps, agenda/GPS, pesquisa web em tempo real, Casa Inteligente e memórias diretamente por voz durante sessões Live.
+- **Compartilhamento e leitura real de tela (Chat, HUD e Gemini Live)**:
+  - Corrigido o ponteiro do buffer (`buffer.rewind()`) na captura `MediaProjection` do `ScreenShareService`, eliminando descartes silenciosos de quadros e acelerando a captura do 1º quadro;
+  - Adicionado envio contínuo e sob demanda de quadros JPEG ao vivo (`sendVideoRealtime`) para o Gemini Live + botão **"Ver Tela" / "Parar Tela"** e badges de status direto no painel Live;
+  - Integrada extração de textos visíveis da tela via `AssistStructure` (`JarvisVoiceInteractionSession`) e espera inteligente pelo quadro fresco (`waitForFreshFrame`) antes da análise multimodal.
+- **Leitura real da bateria, brilho dinâmico e Bluetooth por voz**:
+  - Leitura da bateria agora combina `ACTION_BATTERY_CHANGED` + `BatteryManager` ao vivo em toda consulta (sem cache desatualizado) com resposta falada objetiva;
+  - Controle de brilho agora detecta a escala real do aparelho (`config_screenBrightnessSettingMaximum` e `screen_brightness_float` no Android 10–16) e informa claramente se `WRITE_SETTINGS` ainda não foi concedido;
+  - Controle de Bluetooth lê o estado real do adaptador e alterna diretamente quando permitido ou abre o painel nativo com feedback claro no Android 13+;
+  - Comandos falados em português natural imperativo (`"aumenta o brilho"`, `"desliga o bluetooth"`, `"quanto tem de bateria"`, `"lê a tela"`) reconhecidos com precisão.
+- **STT/TTS confiável (sem microfone travado ou aparência fictícia)**:
+  - `NativeSpeechController` agora ignora o próprio `JarvisRecognitionService` ao escolher o reconhecedor do sistema (preferindo Google/Samsung ou reconhecedor on-device), evitando loop silencioso;
+  - Adicionados watchdogs automáticos de inicialização, silêncio/sem fala e auto-encerramento pós-fala com envio automático da transcrição capturada, além de timeout de segurança no TTS;
+  - Onda sonora (`waveformSamples`) e estado de fala (`isSpeaking`) espelhados em tempo real no HUD e no Console.
+
+---
+
 ## [1.10.0] - Build 21
 ### Adicionado
 - **Nova guia "Privacidade e Segurança"** no menu lateral (acima de *Sobre o App*) com inventário em tempo real de todos os dados armazenados e compartilhados pelo aplicativo.

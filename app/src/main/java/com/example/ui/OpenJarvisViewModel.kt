@@ -964,12 +964,26 @@ class OpenJarvisViewModel(
         }
 
         if (vState.isListening) {
+            val capturedPartial = vState.partialTranscript.trim()
             speechController.stopListening()
             conversationStateManager.updatePhase(AssistantPhase.Idle)
             coordinator.updateVoiceState {
-                it.copy(isListening = false, rmsDb = 0f, partialTranscript = "", statusText = "Escuta parada")
+                it.copy(
+                    isListening = false,
+                    rmsDb = 0f,
+                    partialTranscript = "",
+                    statusText = if (capturedPartial.isNotBlank()) "Processando comando de voz…" else "Escuta parada"
+                )
             }
-            scheduleForegroundWakeWordResume(delayMs = 450L)
+            if (capturedPartial.isNotBlank()) {
+                sendPrompt(
+                    prompt = capturedPartial,
+                    sourceTag = CommandSource.VOICE_STT.tag,
+                    speakReply = settings.value.autoSpeakResponses
+                )
+            } else {
+                scheduleForegroundWakeWordResume(delayMs = 450L)
+            }
             return
         }
 

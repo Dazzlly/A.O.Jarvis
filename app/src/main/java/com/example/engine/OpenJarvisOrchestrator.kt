@@ -240,11 +240,12 @@ class OpenJarvisOrchestrator(
         val memories = database.memoryDao().getAllMemories()
         val screenState = screenVisionManager.state.value
         val isScreenSharing = screenState.isSharing
-        val effectiveBitmap = attachedBitmap ?: if (isScreenSharing || screenState.hasFrame) {
-            screenVisionManager.getLatestFrameCopy()
-        } else {
-            null
+        val effectiveBitmap = attachedBitmap ?: when {
+            isScreenSharing -> screenVisionManager.waitForFreshFrame(timeoutMs = 2_200L)
+            screenState.hasFrame -> screenVisionManager.getLatestFrameCopy()
+            else -> null
         }
+        val assistScreenText = screenVisionManager.getFreshAssistContextSummary()
         if (effectiveBitmap != null) {
             screenVisionManager.markAnalyzing(true)
         }
@@ -284,10 +285,16 @@ class OpenJarvisOrchestrator(
             }.trim()
         }
 
-        val promptForFirstPass = if (preFetchedWebContext.isNotBlank()) {
-            "$effectivePrompt\n\n$preFetchedWebContext"
-        } else {
-            effectivePrompt
+        val promptForFirstPass = buildString {
+            append(effectivePrompt)
+            if (assistScreenText.isNotBlank()) {
+                append("\n\n[TEXTO VISÍVEL NA TELA DO USUÁRIO]\n")
+                append(assistScreenText)
+            }
+            if (preFetchedWebContext.isNotBlank()) {
+                append("\n\n")
+                append(preFetchedWebContext)
+            }
         }
 
         // 3. Delegate routing across Local Ollama, External AI APIs (Claude/OpenAI), and Gemini Cloud

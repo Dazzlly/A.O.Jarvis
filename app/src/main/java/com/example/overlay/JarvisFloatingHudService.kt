@@ -431,9 +431,18 @@ class JarvisFloatingHudService : Service(), LifecycleOwner, ViewModelStoreOwner,
         }
 
         if (coordinator.voiceState.value.isListening) {
+            val capturedPartial = coordinator.voiceState.value.partialTranscript.trim()
             coordinator.speechController.stopListening()
             coordinator.updateVoiceState {
-                it.copy(isListening = false, rmsDb = 0f, partialTranscript = "", statusText = "Escuta parada")
+                it.copy(
+                    isListening = false,
+                    rmsDb = 0f,
+                    partialTranscript = "",
+                    statusText = if (capturedPartial.isNotBlank()) "Processando comando…" else "Escuta parada"
+                )
+            }
+            if (capturedPartial.isNotBlank()) {
+                sendHudPrompt(capturedPartial, source = CommandSource.VOICE_STT)
             }
             return
         }
@@ -508,9 +517,11 @@ class JarvisFloatingHudService : Service(), LifecycleOwner, ViewModelStoreOwner,
         serviceScope.launch {
             val settings = coordinator.settingsDataStore.settingsFlow.first()
             val memories = coordinator.database.memoryDao().getAllMemories()
+            val selfAwareness = coordinator.orchestrator.buildUnifiedSelfAwarenessContext(settings)
             coordinator.geminiLiveManager.startSession(
                 settings = settings,
                 memories = memories,
+                selfAwarenessContext = selfAwareness,
                 onSessionEnded = { durationMs, error ->
                     serviceScope.launch {
                         coordinator.orchestrator.recordLiveTrace(durationMs, settings.liveVoiceName, error)

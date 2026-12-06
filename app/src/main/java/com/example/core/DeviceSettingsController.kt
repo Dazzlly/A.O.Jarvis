@@ -71,12 +71,31 @@ class DeviceSettingsController(context: Context) {
 
     fun isBluetoothCurrentlyEnabled(): Boolean {
         return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !hasBluetoothPermission()) {
-                false
-            } else {
-                bluetoothManager?.adapter?.isEnabled == true
-            }
+            bluetoothManager?.adapter?.isEnabled == true
         }.getOrDefault(false)
+    }
+
+    private fun resolveMaxSystemBrightness(): Int {
+        return runCatching {
+            val res = android.content.res.Resources.getSystem()
+            val id = res.getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android")
+            if (id != 0) res.getInteger(id).coerceAtLeast(255) else 255
+        }.getOrDefault(255)
+    }
+
+    private fun readBrightnessPercentInternal(): Int {
+        // Android 11+ devices often maintain an exact normalized float brightness (0.0..1.0)
+        val floatVal = runCatching {
+            Settings.System.getFloat(appContext.contentResolver, "screen_brightness_float", -1f)
+        }.getOrDefault(-1f)
+        if (floatVal in 0f..1f) {
+            return (floatVal * 100f).roundToInt().coerceIn(0, 100)
+        }
+        val maxBright = resolveMaxSystemBrightness().toFloat().coerceAtLeast(255f)
+        val rawBright = runCatching {
+            Settings.System.getInt(appContext.contentResolver, Settings.System.SCREEN_BRIGHTNESS, (maxBright / 2f).roundToInt())
+        }.getOrDefault((maxBright / 2f).roundToInt())
+        return ((rawBright / maxBright) * 100f).roundToInt().coerceIn(0, 100)
     }
 
     fun readSnapshot(): DeviceSettingsSnapshot = runCatching {
@@ -84,10 +103,7 @@ class DeviceSettingsController(context: Context) {
         val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         val volPct = ((curVol.toFloat() / maxVol) * 100f).roundToInt().coerceIn(0, 100)
 
-        val rawBright = runCatching {
-            Settings.System.getInt(appContext.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
-        }.getOrDefault(128)
-        val brightPct = ((rawBright / 255f) * 100f).roundToInt().coerceIn(0, 100)
+        val brightPct = readBrightnessPercentInternal()
 
         val autoBright = runCatching {
             Settings.System.getInt(
@@ -205,16 +221,17 @@ class DeviceSettingsController(context: Context) {
             toolName = "device:bluetooth"
         )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !hasBluetoothPermission()) {
-            val panel = openSystemPanelOrSettings("bluetooth")
-            return panel.copy(
-                message = "Conceda a permissão Bluetooth nas permissões de autonomia ou alterne diretamente no painel Bluetooth que abri.",
+        val currentlyEnabled = runCatching { adapter.isEnabled }.getOrNull()
+        if (currentlyEnabled != null && currentlyEnabled == enabled) {
+            return IntegrationResult(
+                success = true,
+                message = if (enabled) "O Bluetooth já está ligado." else "O Bluetooth já está desligado.",
                 toolName = "device:bluetooth"
             )
         }
 
-        // On Android 12 and below, direct adapter toggle is permitted when BLUETOOTH_CONNECT / BLUETOOTH_ADMIN is held.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        // Try direct adapter toggle first when permission is granted (works on Android <= 12 and some OEM ROMs)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || hasBluetoothPermission()) {
             val directApplied = runCatching {
                 @Suppress("DEPRECATION", "MissingPermission")
                 if (enabled) adapter.enable() else adapter.disable()
@@ -222,15 +239,15 @@ class DeviceSettingsController(context: Context) {
             if (directApplied) {
                 return IntegrationResult(
                     success = true,
-                    message = if (enabled) "Bluetooth ativado." else "Bluetooth desativado.",
+                    message = if (enabled) "Bluetooth ligado." else "Bluetooth desligado.",
                     toolName = "device:bluetooth"
                 )
             }
         }
 
-        // Android 13+ (API 33+): use official ACTION_REQUEST_ENABLE dialog for turning ON,
-        // and native Bluetooth settings panel for turning OFF.
-        val intent = if (enabled) {
+        // Android 13+ blocks silent BluetoothAdapter.disable() for third-party apps;
+        // open the official system confirmation dialog (for ON) or Bluetooth settings (for OFF).
+        val intent = if (enabled && (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || hasBluetoothPermission())) {
             Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
         } else {
             Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
@@ -241,8 +258,8 @@ class DeviceSettingsController(context: Context) {
         return IntegrationResult(
             success = launched,
             message = when {
-                launched && enabled -> "Abri a confirmação nativa do Android para ligar o Bluetooth."
-                launched && !enabled -> "Abri o painel de Bluetooth do Android para desligar o Bluetooth com segurança."
+                launched && enabled -> "Abri a confirmação do Android para ligar o Bluetooth em um toque."
+                launched && !enabled -> "Por segurança do Android 13+, abri o painel de Bluetooth para você desligar em um toque."
                 else -> "Não foi possível abrir o controle de Bluetooth."
             },
             toolName = "device:bluetooth"
@@ -345,10 +362,17 @@ class DeviceSettingsController(context: Context) {
 
     fun setBrightnessPercent(percent: Int): IntegrationResult {
         if (!canWriteSystemSettings()) {
-            return openWriteSettingsPermission()
+            val perm = openWriteSettingsPermission()
+            return perm.copy(
+                success = false,
+                message = "Preciso da permissão 'Modificar configurações do sistema' para alterar o brilho. Abri a tela do Android para você ativar em um toque.",
+                toolName = "device:brilho"
+            )
         }
         val clamped = percent.coerceIn(5, 100)
-        val systemValue = ((clamped / 100f) * 255f).roundToInt().coerceIn(10, 255)
+        val maxBright = resolveMaxSystemBrightness()
+        val systemValue = ((clamped / 100f) * maxBright.toFloat()).roundToInt().coerceIn(5, maxBright)
+        val normalizedFloat = (clamped / 100f).coerceIn(0.05f, 1.0f)
         return runCatching {
             Settings.System.putInt(
                 appContext.contentResolver,
@@ -360,6 +384,14 @@ class DeviceSettingsController(context: Context) {
                 Settings.System.SCREEN_BRIGHTNESS,
                 systemValue
             )
+            // Also update screen_brightness_float on Android 11+ OEMs that prioritize float brightness
+            runCatching {
+                Settings.System.putFloat(
+                    appContext.contentResolver,
+                    "screen_brightness_float",
+                    normalizedFloat
+                )
+            }
             IntegrationResult(true, "Brilho da tela ajustado para $clamped%.", "device:brilho")
         }.getOrElse { err ->
             IntegrationResult(false, "Erro ao ajustar brilho: ${err.localizedMessage}", "device:brilho")
@@ -367,8 +399,9 @@ class DeviceSettingsController(context: Context) {
     }
 
     fun adjustBrightness(deltaPercent: Int): IntegrationResult {
-        val current = readSnapshot().brightnessPercent
-        return setBrightnessPercent((current + deltaPercent).coerceIn(5, 100))
+        val current = readBrightnessPercentInternal()
+        val target = (current + deltaPercent).coerceIn(5, 100)
+        return setBrightnessPercent(target)
     }
 
     fun setAutoBrightness(enabled: Boolean): IntegrationResult {

@@ -105,6 +105,20 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
                     )
                 }
         }
+        coordinatorScope.launch {
+            speechController.waveformSamples.collect { samples ->
+                _voiceState.update { current ->
+                    if (current.isListening) current.copy(waveformSamples = samples) else current
+                }
+            }
+        }
+        coordinatorScope.launch {
+            speechController.isSpeaking.collect { speaking ->
+                _voiceState.update { current ->
+                    if (current.isSpeaking != speaking) current.copy(isSpeaking = speaking) else current
+                }
+            }
+        }
     }
     private val _deviceControlServiceState = MutableStateFlow(
         DeviceControlServiceState(
@@ -155,8 +169,7 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
         deviceSettingsController = deviceSettingsController,
         screenVisionManager = screenVisionManager,
         batteryStatusProvider = {
-            _deviceControlServiceState.value.batteryStatus.takeIf { it.isKnown }
-                ?: BatteryStatusMonitor.readSnapshot(appContext)
+            BatteryStatusMonitor.readSnapshot(appContext)
         }
     )
     val webResearchEngine: com.example.engine.WebResearchEngine = com.example.engine.WebResearchEngine()
@@ -177,8 +190,7 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
         automationEngineProvider = { automationEngine },
         isBackgroundRunningProvider = { _voiceState.value.isBackgroundRunning },
         batteryStatusProvider = {
-            _deviceControlServiceState.value.batteryStatus.takeIf { it.isKnown }
-                ?: BatteryStatusMonitor.readSnapshot(appContext)
+            BatteryStatusMonitor.readSnapshot(appContext)
         }
     )
     val conversationStateManager: ConversationStateManager = ConversationStateManager(
@@ -186,7 +198,29 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
         orchestrator = orchestrator,
         voiceCommandHistoryRepository = voiceCommandHistoryRepository
     )
-    val geminiLiveManager: GeminiLiveManager = GeminiLiveManager(appContext)
+    val geminiLiveToolBridge: com.example.engine.GeminiLiveToolBridge = com.example.engine.GeminiLiveToolBridge(
+        appContext = appContext,
+        deviceSettingsController = deviceSettingsController,
+        integrationManager = integrationManager,
+        appSelfController = appSelfController,
+        screenVisionManager = screenVisionManager,
+        webResearchEngine = webResearchEngine,
+        database = database,
+        networkEngineManager = networkEngineManager,
+        automationRepoProvider = { automationRepository },
+        automationEngineProvider = { automationEngine },
+        onDeviceSnapshotChanged = {
+            updateDeviceControlServiceState(
+                snapshot = deviceSettingsController.readSnapshot(),
+                batteryStatus = BatteryStatusMonitor.readSnapshot(appContext)
+            )
+        }
+    )
+    val geminiLiveManager: GeminiLiveManager = GeminiLiveManager(
+        appContext = appContext,
+        screenVisionManager = screenVisionManager,
+        toolBridge = geminiLiveToolBridge
+    )
     val automationRepository: AutomationRepository = AutomationRepository(appContext)
     val automationEngine: AutomationEngine = AutomationEngine(
         context = appContext,

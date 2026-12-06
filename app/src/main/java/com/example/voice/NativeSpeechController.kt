@@ -1,7 +1,9 @@
 package com.example.voice
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -11,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -85,6 +88,10 @@ class NativeSpeechController(private val context: Context) {
     private val pendingChunkIds = linkedSetOf<String>()
     private var onTtsComplete: (() -> Unit)? = null
     private var ttsWatchdogRunnable: Runnable? = null
+    private var sttReadyWatchdog: Runnable? = null
+    private var sttNoSpeechWatchdog: Runnable? = null
+    private var sttSilenceCommitWatchdog: Runnable? = null
+    private var sttEndOfSpeechWatchdog: Runnable? = null
 
     private var audioFocusRequest: AudioFocusRequest? = null
     private var ttsConfig: TtsEngineConfig = TtsEngineConfig()
@@ -141,7 +148,12 @@ class NativeSpeechController(private val context: Context) {
     val lastConfidence: StateFlow<Float> = _lastConfidence.asStateFlow()
 
     val isSpeechRecognitionAvailable: Boolean
-        get() = runCatching { SpeechRecognizer.isRecognitionAvailable(appContext) }.getOrDefault(false)
+        get() = runCatching {
+            SpeechRecognizer.isRecognitionAvailable(appContext) ||
+                resolveExternalRecognitionComponent() != null ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext))
+        }.getOrDefault(false)
 
     init {
         initTtsEngine()
@@ -614,6 +626,85 @@ class NativeSpeechController(private val context: Context) {
         )
     }
 
+    private fun resolveExternalRecognitionComponent(): ComponentName? {
+        val intent = Intent(RecognitionService.SERVICE_INTERFACE)
+        val services = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appContext.packageManager.queryIntentServices(
+                    intent,
+                    PackageManager.ResolveInfoFlags.of(0L)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appContext.packageManager.queryIntentServices(intent, 0)
+            }
+        }.getOrNull().orEmpty()
+
+        // CRITICAL: Never bind SpeechRecognizer to our own JarvisRecognitionService stub!
+        val external = services
+            .mapNotNull { it.serviceInfo }
+            .filter { it.packageName != appContext.packageName }
+        if (external.isEmpty()) return null
+
+        val preferredPackages = listOf(
+            "com.google.android.tts",
+            "com.google.android.as",
+            "com.google.android.googlequicksearchbox",
+            "com.samsung.android.bixby.agent"
+        )
+        val best = preferredPackages.firstNotNullOfOrNull { pkg ->
+            external.firstOrNull { it.packageName == pkg }
+        } ?: external.first()
+        return ComponentName(best.packageName, best.name)
+    }
+
+    private fun createBestSpeechRecognizer(
+        preferOffline: Boolean,
+        useFallbackEngine: Boolean
+    ): SpeechRecognizer? {
+        // 1. If offline preferred and API 31+ supports on-device STT, prefer it on primary attempt
+        if (preferOffline && !useFallbackEngine && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val onDeviceAvailable = runCatching {
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext)
+            }.getOrDefault(false)
+            if (onDeviceAvailable) {
+                runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext) }
+                    .getOrNull()
+                    ?.let { return it }
+            }
+        }
+
+        // 2. Bind explicitly to a real system RecognitionService (Google / Samsung), avoiding self-binding
+        if (!useFallbackEngine) {
+            val externalComponent = resolveExternalRecognitionComponent()
+            if (externalComponent != null) {
+                runCatching {
+                    SpeechRecognizer.createSpeechRecognizer(appContext, externalComponent)
+                }.getOrNull()?.let { return it }
+            }
+        }
+
+        // 3. Fallback: try Android default SpeechRecognizer or on-device recognizer
+        return runCatching {
+            SpeechRecognizer.createSpeechRecognizer(appContext)
+        }.getOrNull() ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext) }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    private fun clearSttWatchdogs() {
+        sttReadyWatchdog?.let { mainHandler.removeCallbacks(it) }
+        sttReadyWatchdog = null
+        sttNoSpeechWatchdog?.let { mainHandler.removeCallbacks(it) }
+        sttNoSpeechWatchdog = null
+        sttSilenceCommitWatchdog?.let { mainHandler.removeCallbacks(it) }
+        sttSilenceCommitWatchdog = null
+        sttEndOfSpeechWatchdog?.let { mainHandler.removeCallbacks(it) }
+        sttEndOfSpeechWatchdog = null
+    }
+
     private fun startListeningInternal(
         sessionId: Long,
         preferOffline: Boolean,
@@ -625,7 +716,8 @@ class NativeSpeechController(private val context: Context) {
         onFinal: (String) -> Unit,
         onRms: (Float) -> Unit,
         onConfidence: (Float) -> Unit,
-        onError: (Int, String) -> Unit
+        onError: (Int, String) -> Unit,
+        useFallbackEngine: Boolean = false
     ) {
         mainHandler.post {
             if (sessionId != listeningSessionCounter.get()) return@post
@@ -650,14 +742,15 @@ class NativeSpeechController(private val context: Context) {
             resetWaveform()
             _lastConfidence.value = -1f
 
-            val recognizer = runCatching {
-                SpeechRecognizer.createSpeechRecognizer(appContext)
-            }.getOrElse { err ->
-                Log.e(TAG, "Failed to create SpeechRecognizer", err)
+            val recognizer = createBestSpeechRecognizer(
+                preferOffline = preferOffline,
+                useFallbackEngine = useFallbackEngine
+            )
+            if (recognizer == null) {
                 _isRecognizerActive.value = false
                 onError(
                     SpeechRecognizer.ERROR_CLIENT,
-                    err.localizedMessage ?: "Não foi possível criar o reconhecedor de voz."
+                    "Não foi possível inicializar o reconhecedor de voz do sistema."
                 )
                 return@post
             }
@@ -666,6 +759,106 @@ class NativeSpeechController(private val context: Context) {
 
             var lastPartialTranscript = ""
             var delivered = false
+            var becameReady = false
+            var speechStarted = false
+
+            fun finalizeWithTranscript(transcript: String, confidence: Float) {
+                if (delivered || sessionId != listeningSessionCounter.get()) return
+                delivered = true
+                clearSttWatchdogs()
+                _isRecognizerActive.value = false
+                resetWaveform()
+                onRms(0f)
+                destroyRecognizerInternal()
+                _lastConfidence.value = confidence
+                onConfidence(confidence)
+                onFinal(transcript)
+            }
+
+            fun finalizeWithError(code: Int, message: String) {
+                if (delivered || sessionId != listeningSessionCounter.get()) return
+                delivered = true
+                clearSttWatchdogs()
+                _isRecognizerActive.value = false
+                resetWaveform()
+                onRms(0f)
+                destroyRecognizerInternal()
+                onError(code, message)
+            }
+
+            fun scheduleEndOfSpeechGuard(delayMs: Long) {
+                sttEndOfSpeechWatchdog?.let { mainHandler.removeCallbacks(it) }
+                val guard = Runnable {
+                    if (delivered || sessionId != listeningSessionCounter.get()) return@Runnable
+                    if (lastPartialTranscript.isNotBlank()) {
+                        Log.i(TAG, "Auto-committing captured partial transcript after silence: \"$lastPartialTranscript\"")
+                        finalizeWithTranscript(lastPartialTranscript, -1f)
+                    } else {
+                        Log.i(TAG, "STT end-of-speech watchdog elapsed without transcript; closing mic cleanly.")
+                        finalizeWithError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT, mapSpeechError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT))
+                    }
+                }
+                sttEndOfSpeechWatchdog = guard
+                mainHandler.postDelayed(guard, delayMs)
+            }
+
+            fun resetSilenceCommitTimer() {
+                sttSilenceCommitWatchdog?.let { mainHandler.removeCallbacks(it) }
+                val silenceTask = Runnable {
+                    if (delivered || sessionId != listeningSessionCounter.get()) return@Runnable
+                    if (lastPartialTranscript.isNotBlank()) {
+                        Log.i(TAG, "User paused speaking (${STT_PARTIAL_SILENCE_COMMIT_MS}ms); stopping recognizer to commit \"$lastPartialTranscript\"")
+                        runCatching { recognizer.stopListening() }
+                        scheduleEndOfSpeechGuard(STT_POST_STOP_GRACE_MS)
+                    }
+                }
+                sttSilenceCommitWatchdog = silenceTask
+                mainHandler.postDelayed(silenceTask, STT_PARTIAL_SILENCE_COMMIT_MS)
+            }
+
+            fun armNoSpeechWatchdog() {
+                sttNoSpeechWatchdog?.let { mainHandler.removeCallbacks(it) }
+                val noSpeechTask = Runnable {
+                    if (delivered || sessionId != listeningSessionCounter.get()) return@Runnable
+                    if (!speechStarted && lastPartialTranscript.isBlank()) {
+                        Log.i(TAG, "No speech detected within ${STT_NO_SPEECH_TIMEOUT_MS}ms; auto-stopping mic.")
+                        runCatching { recognizer.stopListening() }
+                        scheduleEndOfSpeechGuard(1_200L)
+                    }
+                }
+                sttNoSpeechWatchdog = noSpeechTask
+                mainHandler.postDelayed(noSpeechTask, STT_NO_SPEECH_TIMEOUT_MS)
+            }
+
+            // Watchdog if OEM RecognitionService silently stalls before onReadyForSpeech
+            val readyGuard = Runnable {
+                if (delivered || becameReady || sessionId != listeningSessionCounter.get()) return@Runnable
+                if (!useFallbackEngine) {
+                    Log.w(TAG, "Primary SpeechRecognizer did not become ready in ${STT_READY_TIMEOUT_MS}ms; retrying fallback engine.")
+                    startListeningInternal(
+                        sessionId = sessionId,
+                        preferOffline = false,
+                        allowOnlineFallback = false,
+                        localeTag = localeTag,
+                        interruptSpeaking = interruptSpeaking,
+                        onReady = onReady,
+                        onPartial = onPartial,
+                        onFinal = onFinal,
+                        onRms = onRms,
+                        onConfidence = onConfidence,
+                        onError = onError,
+                        useFallbackEngine = true
+                    )
+                } else {
+                    Log.w(TAG, "Fallback SpeechRecognizer timed out before onReadyForSpeech; closing mic.")
+                    finalizeWithError(
+                        SpeechRecognizer.ERROR_SERVER,
+                        "O serviço de voz do Android não respondeu a tempo. Tente novamente."
+                    )
+                }
+            }
+            sttReadyWatchdog = readyGuard
+            mainHandler.postDelayed(readyGuard, STT_READY_TIMEOUT_MS)
 
             recognizer.setRecognitionListener(object : RecognitionListener {
                 private fun isCurrentSession(): Boolean =
@@ -673,10 +866,19 @@ class NativeSpeechController(private val context: Context) {
 
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (!isCurrentSession()) return
+                    becameReady = true
+                    sttReadyWatchdog?.let { mainHandler.removeCallbacks(it) }
+                    sttReadyWatchdog = null
+                    armNoSpeechWatchdog()
                     onReady()
                 }
 
-                override fun onBeginningOfSpeech() = Unit
+                override fun onBeginningOfSpeech() {
+                    if (!isCurrentSession()) return
+                    speechStarted = true
+                    sttNoSpeechWatchdog?.let { mainHandler.removeCallbacks(it) }
+                    sttNoSpeechWatchdog = null
+                }
 
                 override fun onRmsChanged(rmsdB: Float) {
                     if (!isCurrentSession()) return
@@ -690,34 +892,39 @@ class NativeSpeechController(private val context: Context) {
                     if (!isCurrentSession()) return
                     resetWaveform()
                     onRms(0f)
+                    // Guarantee mic never stays stuck open if OEM delays/drops onResults()
+                    scheduleEndOfSpeechGuard(STT_END_OF_SPEECH_GRACE_MS)
                 }
 
                 override fun onError(error: Int) {
                     if (!isCurrentSession()) return
+                    clearSttWatchdogs()
                     resetWaveform()
                     onRms(0f)
 
-                    // If Samsung/Android STT already delivered valid partial speech before timing out
-                    // or reporting NO_MATCH, recover that transcript instead of silently dropping it!
+                    // If Android STT already delivered valid partial speech before timing out
+                    // or reporting NO_MATCH, immediately commit that transcript and proceed!
                     if (lastPartialTranscript.isNotBlank() &&
                         (error == SpeechRecognizer.ERROR_NO_MATCH ||
-                            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                            error == SpeechRecognizer.ERROR_CLIENT)
                     ) {
-                        delivered = true
-                        _isRecognizerActive.value = false
                         Log.i(TAG, "Recovered partial transcript on STT error $error: \"$lastPartialTranscript\"")
-                        onConfidence(-1f)
-                        onFinal(lastPartialTranscript)
+                        finalizeWithTranscript(lastPartialTranscript, -1f)
                         return
                     }
 
-                    // If offline STT failed because offline language pack is missing, retry once online
-                    if (allowOnlineFallback &&
-                        (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
-                            error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
-                            error == SpeechRecognizer.ERROR_NETWORK)
+                    // If offline STT failed or primary RecognitionService rejected client, retry once cleanly
+                    if ((allowOnlineFallback &&
+                            (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+                                error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                                error == SpeechRecognizer.ERROR_NETWORK)) ||
+                        (!useFallbackEngine &&
+                            (error == SpeechRecognizer.ERROR_CLIENT ||
+                                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                                error == SpeechRecognizer.ERROR_SERVER))
                     ) {
-                        Log.w(TAG, "Offline STT unavailable (code=$error); retrying with online STT")
+                        Log.w(TAG, "STT recoverable failure (code=$error); retrying with fallback recognizer")
                         startListeningInternal(
                             sessionId = sessionId,
                             preferOffline = false,
@@ -729,22 +936,17 @@ class NativeSpeechController(private val context: Context) {
                             onFinal = onFinal,
                             onRms = onRms,
                             onConfidence = onConfidence,
-                            onError = onError
+                            onError = onError,
+                            useFallbackEngine = true
                         )
                         return
                     }
 
-                    delivered = true
-                    _isRecognizerActive.value = false
-                    onError(error, mapSpeechError(error))
+                    finalizeWithError(error, mapSpeechError(error))
                 }
 
                 override fun onResults(results: Bundle?) {
                     if (!isCurrentSession()) return
-                    delivered = true
-                    _isRecognizerActive.value = false
-                    resetWaveform()
-                    onRms(0f)
                     val transcript = results
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull { !it.isNullOrBlank() }
@@ -756,12 +958,10 @@ class NativeSpeechController(private val context: Context) {
                         ?.firstOrNull()
                         ?.takeIf { it in 0f..1f }
                         ?: -1f
-                    _lastConfidence.value = confidence
                     if (transcript.isNotBlank()) {
-                        onConfidence(confidence)
-                        onFinal(transcript)
+                        finalizeWithTranscript(transcript, confidence)
                     } else {
-                        onError(SpeechRecognizer.ERROR_NO_MATCH, "Nenhuma fala reconhecida.")
+                        finalizeWithError(SpeechRecognizer.ERROR_NO_MATCH, "Nenhuma fala reconhecida.")
                     }
                 }
 
@@ -773,8 +973,15 @@ class NativeSpeechController(private val context: Context) {
                         ?.trim()
                         .orEmpty()
                     if (partial.isNotBlank()) {
-                        lastPartialTranscript = partial
-                        onPartial(partial)
+                        speechStarted = true
+                        sttNoSpeechWatchdog?.let { mainHandler.removeCallbacks(it) }
+                        sttNoSpeechWatchdog = null
+                        if (partial != lastPartialTranscript) {
+                            lastPartialTranscript = partial
+                            onPartial(partial)
+                        }
+                        // Arm automatic stop-and-commit after user pauses speaking
+                        resetSilenceCommitTimer()
                     }
                 }
 
@@ -792,23 +999,19 @@ class NativeSpeechController(private val context: Context) {
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1200L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 900L)
             }
 
             try {
                 recognizer.startListening(intent)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start SpeechRecognizer", e)
-                _isRecognizerActive.value = false
-                if (sessionId == listeningSessionCounter.get() && !delivered) {
-                    delivered = true
-                    onError(
-                        SpeechRecognizer.ERROR_CLIENT,
-                        e.localizedMessage ?: "Erro ao iniciar o microfone nativo."
-                    )
-                }
+                finalizeWithError(
+                    SpeechRecognizer.ERROR_CLIENT,
+                    e.localizedMessage ?: "Erro ao iniciar o microfone nativo."
+                )
             }
         }
     }
@@ -837,12 +1040,20 @@ class NativeSpeechController(private val context: Context) {
 
         mainHandler.post {
             if (!ttsReady) {
+                val pending = PendingSpeech(cleanText, localeTag, onComplete)
+                pendingSpeech = pending
                 if (_ttsStatus.value is TtsStatus.Error || tts == null) {
-                    pendingSpeech = PendingSpeech(cleanText, localeTag, onComplete)
                     reinitializeTts()
-                } else {
-                    pendingSpeech = PendingSpeech(cleanText, localeTag, onComplete)
                 }
+                // Guard against OEM TTS engines that never invoke onInit callback
+                mainHandler.postDelayed({
+                    if (!ttsReady && pendingSpeech === pending) {
+                        Log.w(TAG, "TTS init timed out while speech was queued; releasing speaking state cleanly.")
+                        pendingSpeech = null
+                        _isSpeaking.value = false
+                        pending.onComplete?.invoke()
+                    }
+                }, 4_500L)
                 return@post
             }
             speakInternal(cleanText, localeTag, onComplete)
@@ -977,6 +1188,7 @@ class NativeSpeechController(private val context: Context) {
     }
 
     private fun destroyRecognizerInternal() {
+        clearSttWatchdogs()
         runCatching { speechRecognizer?.cancel() }
         runCatching { speechRecognizer?.destroy() }
         speechRecognizer = null
@@ -1070,5 +1282,10 @@ class NativeSpeechController(private val context: Context) {
 
     companion object {
         const val WAVEFORM_BAR_COUNT = 32
+        private const val STT_READY_TIMEOUT_MS = 4_000L
+        private const val STT_NO_SPEECH_TIMEOUT_MS = 7_000L
+        private const val STT_PARTIAL_SILENCE_COMMIT_MS = 1_650L
+        private const val STT_POST_STOP_GRACE_MS = 1_100L
+        private const val STT_END_OF_SPEECH_GRACE_MS = 2_000L
     }
 }

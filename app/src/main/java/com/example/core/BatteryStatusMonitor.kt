@@ -41,17 +41,34 @@ object BatteryStatusMonitor {
 
         val rawLevel = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val rawScale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val computedPct = if (rawLevel >= 0 && rawScale > 0) {
+        val intentPct = if (rawLevel >= 0 && rawScale > 0) {
             ((rawLevel * 100f) / rawScale).toInt().coerceIn(0, 100)
         } else {
+            -1
+        }
+        val managerPct = runCatching {
             batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                ?.takeIf { it in 0..100 } ?: -1
+                ?.takeIf { it in 0..100 }
+        }.getOrNull() ?: -1
+
+        val computedPct = when {
+            intentPct in 0..100 -> intentPct
+            managerPct in 0..100 -> managerPct
+            else -> -1
         }
 
-        val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL ||
-            (status == -1 && batteryManager?.isCharging == true)
+        val intentStatus = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val managerStatus = if (intentStatus == -1 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            runCatching {
+                batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS) ?: -1
+            }.getOrDefault(-1)
+        } else {
+            -1
+        }
+        val effectiveStatus = if (intentStatus != -1) intentStatus else managerStatus
+        val isCharging = effectiveStatus == BatteryManager.BATTERY_STATUS_CHARGING ||
+            effectiveStatus == BatteryManager.BATTERY_STATUS_FULL ||
+            runCatching { batteryManager?.isCharging == true }.getOrDefault(false)
 
         val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
         val chargingSource = when (plugged) {
@@ -87,6 +104,32 @@ object BatteryStatusMonitor {
             healthLabel = healthLabel,
             updatedAt = System.currentTimeMillis()
         )
+    }
+
+    fun buildDirectSpokenSummary(
+        battery: BatteryStatusSnapshot,
+        settings: DeviceSettingsSnapshot? = null
+    ): String {
+        if (!battery.isKnown) {
+            return "Não consegui ler a porcentagem da bateria neste momento."
+        }
+        val chargeState = if (battery.isCharging) {
+            "carregando via ${battery.chargingSource}"
+        } else {
+            "fora do carregador"
+        }
+        val tempPart = if (battery.temperatureCelsius > 0f) {
+            ", temperatura de ${String.format(Locale("pt", "BR"), "%.1f", battery.temperatureCelsius)}°C"
+        } else {
+            ""
+        }
+        val savePart = if (battery.isPowerSaveMode) " Economia de energia está ativada." else ""
+        val extraTip = if (battery.needsPowerSaving) {
+            " ${buildPowerSavingRecommendation(battery, settings)}"
+        } else {
+            ""
+        }
+        return "Sua bateria está em ${battery.levelPercent}%, $chargeState$tempPart.$savePart$extraTip".trim()
     }
 
     fun buildPowerSavingRecommendation(

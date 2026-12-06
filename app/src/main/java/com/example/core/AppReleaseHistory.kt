@@ -16,6 +16,17 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.11.0",
+            versionCode = 22,
+            headline = "Modo Live com Controle Real, Visão de Tela ao Vivo & STT/TTS Confiável",
+            changes = listOf(
+                "Gemini Live agora executa 11 ferramentas nativas em tempo real: bateria ao vivo, brilho, Bluetooth, Wi-Fi, volume, lanterna, apps, ligações/WhatsApp, alarmes, Maps, agenda/GPS, pesquisa web e Casa Inteligente.",
+                "Compartilhamento de tela corrigido (buffer.rewind + espera de quadro fresco + AssistStructure) com streaming de quadros ao vivo no Gemini Live e botão Ver Tela direto no painel Live.",
+                "Leitura real de bateria sem cache desatualizado, escala dinâmica de brilho (Android 10–16), Bluetooth inteligente e reconhecimento de comandos falados naturais ('aumenta o brilho', 'desliga o bluetooth').",
+                "STT/TTS reconstruído sem auto-bind em serviço stub, com watchdogs de auto-parada, commit automático da transcrição parcial, proteção contra travamento de TTS e onda sonora real."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.10.0",
             versionCode = 21,
             headline = "Privacidade, LGPD, Exportação/Exclusão de Dados & Notas por Build",

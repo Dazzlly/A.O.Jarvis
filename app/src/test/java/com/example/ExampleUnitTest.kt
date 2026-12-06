@@ -455,6 +455,34 @@ class ExampleUnitTest {
         assertTrue(currentRelease.headline.isNotBlank())
         assertTrue(currentRelease.changes.isNotEmpty())
     }
+
+    @Test
+    fun geminiLiveToolBridge_normalizesSettingsAndExposesAllElevenTools() {
+        assertEquals("brightness=up", com.example.engine.GeminiLiveToolBridge.buildSettingSpec("brilho", "aumenta"))
+        assertEquals("brightness=down", com.example.engine.GeminiLiveToolBridge.buildSettingSpec("brightness", "diminui"))
+        assertEquals("brightness=80", com.example.engine.GeminiLiveToolBridge.buildSettingSpec("brilho", "80"))
+        assertEquals("bluetooth=off", com.example.engine.GeminiLiveToolBridge.buildSettingSpec("bluetooth", "desliga"))
+        assertEquals("bluetooth=on", com.example.engine.GeminiLiveToolBridge.buildSettingSpec("bt", "liga"))
+        assertEquals("wifi=off", com.example.engine.GeminiLiveToolBridge.buildSettingSpec("wi-fi", "desativar"))
+        assertEquals("volume=mute", com.example.engine.GeminiLiveToolBridge.buildSettingSpec("volume", "mutar"))
+        assertEquals("torch=on", com.example.engine.GeminiLiveToolBridge.buildSettingSpec("lanterna", "ligar"))
+
+        val declarations = com.example.engine.GeminiLiveToolBridge.buildStandardToolDeclarations()
+        val names = com.example.engine.GeminiLiveToolBridge.STANDARD_TOOL_NAMES
+        assertEquals(11, declarations.size)
+        assertEquals(declarations.size, names.size)
+        assertTrue("get_device_and_battery_status" in names)
+        assertTrue("control_device_setting" in names)
+        assertTrue("read_shared_screen" in names)
+        assertTrue("toggle_screen_share" in names)
+        assertTrue("open_android_app" in names)
+        assertTrue("communication_action" in names)
+        assertTrue("set_alarm_or_timer" in names)
+        assertTrue("media_and_navigation" in names)
+        assertTrue("calendar_and_location" in names)
+        assertTrue("search_web_realtime" in names)
+        assertTrue("smart_home_and_memory" in names)
+    }
 }
 
 

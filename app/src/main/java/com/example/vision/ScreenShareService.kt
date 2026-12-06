@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
 private const val TAG = "ScreenShareService"
 private const val CHANNEL_ID = "openjarvis_screen_share_channel"
 private const val NOTIFICATION_ID = 4092
-private const val FRAME_THROTTLE_MS = 1_100L
+private const val FRAME_THROTTLE_MS = 700L
 
 /**
  * Foreground Service dedicado com tipo mediaProjection (obrigatório no Android 14+)
@@ -122,17 +122,25 @@ class ScreenShareService : Service() {
     }
 
     private fun triggerDirectAiInterpretation(prompt: String) {
-        val frame = coordinator.screenVisionManager.getLatestFrameCopy()
-        if (frame == null) {
-            updateNotificationText("Aguardando captura da tela para analisar…")
-            return
-        }
-
         analysisJob?.cancel()
         analysisJob = serviceScope.launch {
             coordinator.screenVisionManager.markAnalyzing(true)
-            updateNotificationText("Interpretando tela com o motor de IA atual…")
+            coordinator.updateFloatingHudState {
+                it.copy(isProcessingPrompt = true, lastActionFeedback = "Capturando e lendo tela atual…", errorMessage = null)
+            }
+            updateNotificationText("Capturando e interpretando tela com IA…")
             try {
+                val frame = coordinator.screenVisionManager.waitForFreshFrame(timeoutMs = 2_600L)
+                if (frame == null) {
+                    coordinator.screenVisionManager.markAnalyzing(false)
+                    val msg = "Nenhum quadro de tela disponível ainda. Mova ou troque de tela e tente novamente."
+                    updateNotificationText(msg)
+                    coordinator.updateFloatingHudState {
+                        it.copy(isProcessingPrompt = false, errorMessage = msg)
+                    }
+                    return@launch
+                }
+
                 val settings = coordinator.settingsDataStore.settingsFlow.first()
                 coordinator.conversationStateManager.executeCommand(
                     prompt = prompt,
@@ -140,12 +148,24 @@ class ScreenShareService : Service() {
                     attachedBitmap = frame
                 ).collect { event ->
                     when (event) {
-                        is InferenceStreamEvent.Chunk -> Unit
+                        is InferenceStreamEvent.Chunk -> {
+                            coordinator.updateFloatingHudState {
+                                it.copy(isProcessingPrompt = true, lastReplyPreview = event.accumulatedText)
+                            }
+                        }
                         is InferenceStreamEvent.Completed -> {
                             coordinator.screenVisionManager.recordVisualInterpretation(
                                 summary = event.fullText,
                                 engineLabel = event.modelName
                             )
+                            coordinator.updateFloatingHudState {
+                                it.copy(
+                                    isProcessingPrompt = false,
+                                    lastReplyPreview = event.fullText,
+                                    lastActionFeedback = "Tela analisada (${event.modelName})",
+                                    errorMessage = null
+                                )
+                            }
                             updateNotificationText("Contexto atualizado (${event.modelName}): ${event.fullText.take(64)}")
                             if (settings.autoSpeakResponses) {
                                 coordinator.speechController.speak(event.fullText)
@@ -153,6 +173,9 @@ class ScreenShareService : Service() {
                         }
                         is InferenceStreamEvent.Error -> {
                             coordinator.screenVisionManager.markAnalyzing(false)
+                            coordinator.updateFloatingHudState {
+                                it.copy(isProcessingPrompt = false, errorMessage = event.message)
+                            }
                             updateNotificationText("Falha na análise: ${event.message.take(64)}")
                         }
                     }
@@ -160,6 +183,9 @@ class ScreenShareService : Service() {
             } catch (e: Exception) {
                 Log.w(TAG, "Screen interpretation failed: ${e.message}")
                 coordinator.screenVisionManager.markAnalyzing(false)
+                coordinator.updateFloatingHudState {
+                    it.copy(isProcessingPrompt = false, errorMessage = e.localizedMessage)
+                }
                 updateNotificationText("Compartilhamento de tela ativo.")
             }
         }
@@ -203,20 +229,24 @@ class ScreenShareService : Service() {
             projection.registerCallback(projectionCallback, handler)
             mediaProjection = projection
 
+            lastFrameMillis = 0L
             val (captureWidth, captureHeight, densityDpi) = computeScaledDisplayDimensions()
-            val reader = ImageReader.newInstance(captureWidth, captureHeight, PixelFormat.RGBA_8888, 2)
+            val reader = ImageReader.newInstance(captureWidth, captureHeight, PixelFormat.RGBA_8888, 3)
             reader.setOnImageAvailableListener({ r ->
                 val image = runCatching { r.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
                 try {
                     val now = System.currentTimeMillis()
-                    if (now - lastFrameMillis < FRAME_THROTTLE_MS) return@setOnImageAvailableListener
+                    if (lastFrameMillis != 0L && now - lastFrameMillis < FRAME_THROTTLE_MS) {
+                        return@setOnImageAvailableListener
+                    }
                     lastFrameMillis = now
 
                     val plane = image.planes.firstOrNull() ?: return@setOnImageAvailableListener
                     val buffer = plane.buffer ?: return@setOnImageAvailableListener
-                    val pixelStride = plane.pixelStride
+                    buffer.rewind()
+                    val pixelStride = plane.pixelStride.coerceAtLeast(1)
                     val rowStride = plane.rowStride
-                    val rowPadding = rowStride - pixelStride * captureWidth
+                    val rowPadding = (rowStride - pixelStride * captureWidth).coerceAtLeast(0)
                     val paddedWidth = captureWidth + rowPadding / pixelStride
 
                     val rawBitmap = Bitmap.createBitmap(paddedWidth, captureHeight, Bitmap.Config.ARGB_8888)

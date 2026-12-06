@@ -5,10 +5,12 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.media.projection.MediaProjectionManager
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicReference
 
 data class ScreenShareState(
@@ -21,15 +23,19 @@ data class ScreenShareState(
     val lastCaptureTimestamp: Long = 0L,
     val lastVisualSummary: String = "",
     val lastAnalyzedEngine: String = "",
+    val assistWindowTitle: String = "",
+    val assistWebUri: String = "",
+    val assistTextContext: String = "",
+    val assistCapturedAt: Long = 0L,
     val statusText: String = "Compartilhamento de tela inativo",
     val errorMessage: String? = null
 )
 
 /**
  * Gerenciador central de visão de tela em tempo real do A.O.Jarvis.
- * Mantém o último quadro capturado via MediaProjection (ou captura pontual enviada pelo usuário),
- * envia para o motor de IA ativo (Gemini Cloud ou Ollama local) e preserva o resumo visual
- * para consciência de contexto contínua.
+ * Mantém o último quadro capturado via MediaProjection (ou captura pontual / AssistStructure do
+ * Assistente Padrão), envia para o motor de IA ativo (Gemini Cloud, Gemini Live ou Ollama local)
+ * e preserva o resumo visual para consciência de contexto contínua.
  */
 class ScreenVisionManager {
 
@@ -90,6 +96,42 @@ class ScreenVisionManager {
         }
     }
 
+    fun updateAssistTextContext(
+        windowTitle: String?,
+        webUri: String?,
+        visibleText: String
+    ) {
+        val cleanTitle = windowTitle.orEmpty().trim().take(140)
+        val cleanUri = webUri.orEmpty().trim().take(240)
+        val cleanText = visibleText.replace(Regex("\\s+"), " ").trim().take(2_500)
+        if (cleanTitle.isBlank() && cleanUri.isBlank() && cleanText.isBlank()) return
+        _state.update {
+            it.copy(
+                assistWindowTitle = cleanTitle,
+                assistWebUri = cleanUri,
+                assistTextContext = cleanText,
+                assistCapturedAt = System.currentTimeMillis()
+            )
+        }
+    }
+
+    fun getFreshAssistContextSummary(maxAgeMs: Long = 180_000L): String {
+        val current = _state.value
+        if (current.assistCapturedAt == 0L) return ""
+        if (System.currentTimeMillis() - current.assistCapturedAt > maxAgeMs) return ""
+        return buildString {
+            if (current.assistWindowTitle.isNotBlank()) {
+                append("Janela atual: ${current.assistWindowTitle}\n")
+            }
+            if (current.assistWebUri.isNotBlank()) {
+                append("URL visível: ${current.assistWebUri}\n")
+            }
+            if (current.assistTextContext.isNotBlank()) {
+                append("Textos lidos da tela:\n${current.assistTextContext}")
+            }
+        }.trim()
+    }
+
     fun attachManualScreenshot(bitmap: Bitmap) {
         val scaled = scaleBitmapForVision(bitmap, maxDimension = 1080)
         latestBitmapRef.set(scaled)
@@ -142,6 +184,48 @@ class ScreenVisionManager {
         return runCatching {
             current.copy(Bitmap.Config.ARGB_8888, false)
         }.getOrNull()
+    }
+
+    /**
+     * Aguarda brevemente pela chegada do primeiro quadro quando o compartilhamento
+     * acabou de ser iniciado, evitando falhas silenciosas ao analisar a tela.
+     */
+    suspend fun waitForFreshFrame(timeoutMs: Long = 2_500L): Bitmap? {
+        getLatestFrameCopy()?.let { return it }
+        if (!_state.value.isSharing) return null
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline && _state.value.isSharing) {
+            delay(100L)
+            getLatestFrameCopy()?.let { return it }
+        }
+        return getLatestFrameCopy()
+    }
+
+    /**
+     * Codifica o quadro mais recente em JPEG compacto para envio em tempo real
+     * via `LiveSession.sendVideoRealtime(InlineData(bytes, "image/jpeg"))`.
+     */
+    fun getLatestFrameJpegBytes(
+        maxDimension: Int = 720,
+        quality: Int = 72
+    ): ByteArray? {
+        val copy = getLatestFrameCopy() ?: return null
+        var scaled: Bitmap? = null
+        return try {
+            scaled = scaleBitmapForVision(copy, maxDimension = maxDimension)
+            val baos = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(40, 95), baos)
+            baos.toByteArray()
+        } catch (_: Exception) {
+            null
+        } finally {
+            if (scaled != null && scaled !== copy && !scaled.isRecycled) {
+                runCatching { scaled.recycle() }
+            }
+            if (!copy.isRecycled) {
+                runCatching { copy.recycle() }
+            }
+        }
     }
 
     fun markServiceStarted() {

@@ -241,18 +241,30 @@ class OfflineCommandEngine(
         }
 
         // 8. Built-in Real System, Battery & Network Telemetry Diagnostics
-        if (clean.contains("status do sistema") || clean.contains("diagnostico") || clean.contains("bateria") || clean.contains("battery") || clean.contains("status jarvis")) {
+        val asksDirectBattery = clean.contains("bateria") || clean.contains("battery") ||
+            clean.contains("quanto tem de carga") || clean.contains("nivel de carga") ||
+            clean.contains("porcentagem de carga") || clean.contains("esta carregando")
+        val asksSystemDiag = clean.contains("status do sistema") || clean.contains("diagnostico") || clean.contains("status jarvis")
+        if (asksSystemDiag) {
             val battery = batteryStatusProvider()
             val settingsSnapshot = deviceSettingsController.readSnapshot()
             val netStatus = describeNetwork()
             val memoryCount = memoryDao.getAllMemories().size
             val commandCount = voiceCommandDao.getEnabledCommands().size
             val permsInfo = PermissionsManager.summarizePermissionsForPrompt(context)
-            val batterySummary = BatteryStatusMonitor.buildPowerSavingRecommendation(battery, settingsSnapshot)
+            val batterySummary = BatteryStatusMonitor.buildDirectSpokenSummary(battery, settingsSnapshot)
 
             return OfflineMatchResult.Handled(
-                responseText = "Diagnóstico A.O.Jarvis:\n• Energia: $batterySummary\n• Rede: $netStatus\n• Memórias locais: $memoryCount\n• Comandos ativos: $commandCount\n• $permsInfo",
+                responseText = "Diagnóstico A.O.Jarvis:\n• Energia: $batterySummary\n• Rede: $netStatus\n• Brilho: ${settingsSnapshot.brightnessPercent}% | Volume: ${settingsSnapshot.mediaVolumePercent}%\n• Bluetooth: ${if (settingsSnapshot.isBluetoothEnabled) "Ligado" else "Desligado"} | Wi-Fi: ${if (settingsSnapshot.isWifiEnabled) "Ligado" else "Desligado"}\n• Memórias locais: $memoryCount | Comandos: $commandCount\n• $permsInfo",
                 toolName = "offline:telemetria-sistema"
+            )
+        }
+        if (asksDirectBattery) {
+            val battery = batteryStatusProvider()
+            val settingsSnapshot = deviceSettingsController.readSnapshot()
+            return OfflineMatchResult.Handled(
+                responseText = BatteryStatusMonitor.buildDirectSpokenSummary(battery, settingsSnapshot),
+                toolName = "offline:bateria"
             )
         }
 
@@ -278,7 +290,7 @@ class OfflineCommandEngine(
                 val snapshot = deviceSettingsController.readSnapshot()
                 com.example.core.IntegrationResult(
                     success = true,
-                    message = BatteryStatusMonitor.buildPowerSavingRecommendation(battery, snapshot),
+                    message = BatteryStatusMonitor.buildDirectSpokenSummary(battery, snapshot),
                     toolName = "offline-room:bateria"
                 )
             }
@@ -532,14 +544,20 @@ class OfflineCommandEngine(
             )
         }
 
-        // If user asks what is on their screen while screen sharing is OFF and no frame exists
+        // If user asks what is on their screen while screen sharing is OFF and no frame/assist text exists
         val asksAboutScreen = clean.contains("o que estou vendo") || clean.contains("o que tem na tela") ||
-            clean.contains("o que esta na tela") || clean.contains("identifique a tela") ||
-            clean.contains("analise minha tela") || clean.contains("leia minha tela")
-        if (asksAboutScreen && !screenVisionManager.state.value.hasFrame) {
+            clean.contains("o que esta na tela") || clean.contains("o que aparece na tela") ||
+            clean.contains("identifique a tela") || clean.contains("analise minha tela") ||
+            clean.contains("analisa minha tela") || clean.contains("analise a tela") ||
+            clean.contains("leia minha tela") || clean.contains("le minha tela") ||
+            clean.contains("leia a tela") || clean.contains("le a tela") ||
+            clean.contains("resuma a tela") || clean.contains("resuma minha tela")
+        val screenState = screenVisionManager.state.value
+        val hasAnyScreenContext = screenState.isSharing || screenState.hasFrame || screenState.assistTextContext.isNotBlank()
+        if (asksAboutScreen && !hasAnyScreenContext) {
             appSelfController.emitCommand(AppUiCommand.RequestScreenShare)
             return OfflineMatchResult.Handled(
-                responseText = "Para identificar o que está na sua tela, primeiro aceite a solicitação de compartilhamento de tela que abri agora. Depois toque em 'Analisar tela' ou pergunte novamente!",
+                responseText = "Para ler e analisar sua tela, aceite a permissão de compartilhamento de tela que abri agora. Assim que ativar, eu já consigo ver e responder sobre tudo na tela!",
                 toolName = "jarvis:visao-tela"
             )
         }
@@ -562,26 +580,44 @@ class OfflineCommandEngine(
             )
         }
 
-        // Flashlight / Torch
+        // Flashlight / Torch (infinitives + spoken imperatives)
         if (clean.contains("lanterna") || clean.contains("flash")) {
-            val turnOff = clean.contains("desligar") || clean.contains("apagar") || clean.contains("desativar")
+            val turnOff = containsAnyWordOrPhrase(
+                clean,
+                "desligar", "desliga", "desligue", "apagar", "apaga", "apague",
+                "desativar", "desativa", "desative", "off"
+            )
             val res = deviceSettingsController.setTorchEnabled(!turnOff)
             return OfflineMatchResult.Handled(res.message, res.toolName)
         }
 
-        // Brightness (PT-BR & EN)
-        if (clean.contains("brilho") || clean.contains("brightness")) {
+        // Brightness (PT-BR & EN — supports infinitives AND natural spoken imperatives like "aumenta o brilho", "abaixa o brilho")
+        if (clean.contains("brilho") || clean.contains("brightness") || clean.contains("clareia a tela") || clean.contains("escurece a tela")) {
             val res = when {
                 clean.contains("automatico") || clean.contains("auto") -> {
-                    val disable = clean.contains("desativar") || clean.contains("desligar") || clean.contains("tirar") || clean.contains("off")
+                    val disable = containsAnyWordOrPhrase(
+                        clean,
+                        "desativar", "desativa", "desative", "desligar", "desliga", "desligue", "tirar", "tira", "off"
+                    )
                     deviceSettingsController.setAutoBrightness(!disable)
                 }
-                clean.contains("maximo") || clean.contains("max") || clean.contains("100") -> deviceSettingsController.setBrightnessPercent(100)
-                clean.contains("minimo") || clean.contains("min") -> deviceSettingsController.setBrightnessPercent(10)
-                clean.contains("aumentar") || clean.contains("subir") || clean.contains("mais brilho") || clean.contains("up") || clean.contains("increase") ->
-                    deviceSettingsController.adjustBrightness(25)
-                clean.contains("diminuir") || clean.contains("baixar") || clean.contains("reduzir") || clean.contains("menos brilho") || clean.contains("down") || clean.contains("decrease") ->
-                    deviceSettingsController.adjustBrightness(-25)
+                containsAnyWordOrPhrase(clean, "maximo", "max", "no talo", "no topo", "100") ->
+                    deviceSettingsController.setBrightnessPercent(100)
+                containsAnyWordOrPhrase(clean, "minimo", "min", "bem baixo") ->
+                    deviceSettingsController.setBrightnessPercent(10)
+                containsAnyWordOrPhrase(clean, "metade", "medio", "meio") ->
+                    deviceSettingsController.setBrightnessPercent(50)
+                containsAnyWordOrPhrase(
+                    clean,
+                    "aumentar", "aumenta", "aumente", "subir", "sobe", "suba",
+                    "mais brilho", "clarear", "clareia", "clareie", "up", "increase", "brighter"
+                ) -> deviceSettingsController.adjustBrightness(25)
+                containsAnyWordOrPhrase(
+                    clean,
+                    "diminuir", "diminui", "diminua", "baixar", "baixa", "baixe",
+                    "abaixar", "abaixa", "abaixe", "reduzir", "reduz", "reduza",
+                    "menos brilho", "escurecer", "escurece", "down", "decrease", "dim"
+                ) -> deviceSettingsController.adjustBrightness(-25)
                 else -> {
                     val pct = Regex("(\\d{1,3})").find(clean)?.groupValues?.get(1)?.toIntOrNull()
                     if (pct != null) deviceSettingsController.setBrightnessPercent(pct) else null
@@ -590,17 +626,31 @@ class OfflineCommandEngine(
             if (res != null) return OfflineMatchResult.Handled(res.message, res.toolName)
         }
 
-        // Volume (PT-BR & EN)
-        if (clean.contains("volume") || clean == "mutar" || clean == "mute" || clean == "tirar som" || clean == "silenciar midia") {
+        // Volume (PT-BR & EN — infinitives + spoken imperatives)
+        if (clean.contains("volume") || clean == "mutar" || clean == "muta" || clean == "mute" ||
+            clean == "tirar som" || clean == "tira o som" || clean == "silenciar midia"
+        ) {
             val res = when {
                 clean.contains("painel") -> deviceSettingsController.openSystemPanelOrSettings("volume")
-                clean.contains("mutar") || clean.contains("mudo") || clean.contains("mute") || clean.contains("zero") || clean == "tirar som" ->
-                    deviceSettingsController.setMediaVolumePercent(0)
-                clean.contains("maximo") || clean.contains("max") || clean.contains("100") -> deviceSettingsController.setMediaVolumePercent(100)
-                clean.contains("aumentar") || clean.contains("subir") || clean.contains("mais alto") || clean.contains("up") || clean.contains("increase") ->
-                    deviceSettingsController.adjustMediaVolume(3)
-                clean.contains("diminuir") || clean.contains("baixar") || clean.contains("reduzir") || clean.contains("mais baixo") || clean.contains("down") || clean.contains("decrease") ->
-                    deviceSettingsController.adjustMediaVolume(-3)
+                containsAnyWordOrPhrase(
+                    clean,
+                    "mutar", "muta", "mute", "mudo", "zero", "tirar som", "tira o som", "silenciar", "silencia"
+                ) -> deviceSettingsController.setMediaVolumePercent(0)
+                containsAnyWordOrPhrase(clean, "maximo", "max", "no talo", "100") ->
+                    deviceSettingsController.setMediaVolumePercent(100)
+                containsAnyWordOrPhrase(clean, "metade", "medio") ->
+                    deviceSettingsController.setMediaVolumePercent(50)
+                containsAnyWordOrPhrase(
+                    clean,
+                    "aumentar", "aumenta", "aumente", "subir", "sobe", "suba",
+                    "mais alto", "up", "increase"
+                ) -> deviceSettingsController.adjustMediaVolume(3)
+                containsAnyWordOrPhrase(
+                    clean,
+                    "diminuir", "diminui", "diminua", "baixar", "baixa", "baixe",
+                    "abaixar", "abaixa", "abaixe", "reduzir", "reduz", "reduza",
+                    "mais baixo", "down", "decrease"
+                ) -> deviceSettingsController.adjustMediaVolume(-3)
                 else -> {
                     val pct = Regex("(\\d{1,3})").find(clean)?.groupValues?.get(1)?.toIntOrNull()
                     if (pct != null) deviceSettingsController.setMediaVolumePercent(pct) else null
@@ -609,11 +659,19 @@ class OfflineCommandEngine(
             if (res != null) return OfflineMatchResult.Handled(res.message, res.toolName)
         }
 
-        // Wi-Fi toggle (PT-BR & EN)
+        // Wi-Fi toggle (PT-BR & EN — infinitives + spoken imperatives)
         if (clean.contains("wifi") || clean.contains("wi-fi")) {
-            val isTurnOff = clean.contains("desligar") || clean.contains("desativar") || clean.contains("turn off") || clean.contains("disable")
-            val isTurnOn = clean.contains("ligar") || clean.contains("ativar") || clean.contains("turn on") || clean.contains("enable")
-            val isPanel = clean.contains("painel") || clean.contains("configurar") || clean.contains("abrir") || clean.contains("alternar") || clean.contains("toggle")
+            val isTurnOff = containsAnyWordOrPhrase(
+                clean,
+                "desligar", "desliga", "desligue", "desativar", "desativa", "desative",
+                "desconectar", "desconecta", "turn off", "disable", "off"
+            )
+            val isTurnOn = containsAnyWordOrPhrase(
+                clean,
+                "ligar", "liga", "ligue", "ativar", "ativa", "ative",
+                "conectar", "conecta", "habilitar", "habilita", "turn on", "enable"
+            )
+            val isPanel = containsAnyWordOrPhrase(clean, "painel", "configurar", "abrir", "abra", "alternar", "toggle")
             if (isTurnOff || isTurnOn) {
                 val res = deviceSettingsController.toggleWifi(enabled = isTurnOn && !isTurnOff)
                 return OfflineMatchResult.Handled(res.message, res.toolName)
@@ -623,11 +681,20 @@ class OfflineCommandEngine(
             }
         }
 
-        // Bluetooth toggle (PT-BR & EN)
+        // Bluetooth toggle (PT-BR & EN — infinitives + spoken imperatives like "desliga o bluetooth")
         if (clean.contains("bluetooth")) {
-            val isTurnOff = clean.contains("desligar") || clean.contains("desativar") || clean.contains("turn off") || clean.contains("disable")
-            val isTurnOn = clean.contains("ligar") || clean.contains("ativar") || clean.contains("turn on") || clean.contains("enable")
-            val isPanel = clean.contains("painel") || clean.contains("configurar") || clean.contains("abrir") || clean.contains("alternar") || clean.contains("toggle")
+            val isTurnOff = containsAnyWordOrPhrase(
+                clean,
+                "desligar", "desliga", "desligue", "desativar", "desativa", "desative",
+                "desconectar", "desconecta", "tirar", "tira", "apagar", "apaga",
+                "turn off", "disable", "off"
+            )
+            val isTurnOn = containsAnyWordOrPhrase(
+                clean,
+                "ligar", "liga", "ligue", "ativar", "ativa", "ative",
+                "conectar", "conecta", "habilitar", "habilita", "turn on", "enable"
+            )
+            val isPanel = containsAnyWordOrPhrase(clean, "painel", "configurar", "abrir", "abra", "alternar", "toggle")
             if (isTurnOff || isTurnOn) {
                 val res = deviceSettingsController.toggleBluetooth(enabled = isTurnOn && !isTurnOff)
                 return OfflineMatchResult.Handled(res.message, res.toolName)
@@ -639,26 +706,33 @@ class OfflineCommandEngine(
 
         // Ringer mode & Do Not Disturb
         if (clean.contains("nao perturbe")) {
-            val disable = clean.contains("desativar") || clean.contains("desligar") || clean.contains("tirar")
+            val disable = containsAnyWordOrPhrase(
+                clean,
+                "desativar", "desativa", "desative", "desligar", "desliga", "desligue", "tirar", "tira", "off"
+            )
             val res = deviceSettingsController.setDoNotDisturb(!disable)
             return OfflineMatchResult.Handled(res.message, res.toolName)
         }
-        if (clean.contains("modo silencioso") || clean.contains("colocar no silencioso") || clean.contains("deixar silencioso")) {
+        if (clean.contains("modo silencioso") || clean.contains("colocar no silencioso") || clean.contains("coloca no silencioso") || clean.contains("deixar silencioso") || clean.contains("deixa silencioso")) {
             val res = deviceSettingsController.setRingerMode("silent")
             return OfflineMatchResult.Handled(res.message, res.toolName)
         }
-        if (clean.contains("modo vibrar") || clean.contains("colocar no vibrar")) {
+        if (clean.contains("modo vibrar") || clean.contains("colocar no vibrar") || clean.contains("coloca no vibrar")) {
             val res = deviceSettingsController.setRingerMode("vibrate")
             return OfflineMatchResult.Handled(res.message, res.toolName)
         }
-        if (clean.contains("som normal") || clean.contains("tirar do silencioso") || clean.contains("ativar som")) {
+        if (clean.contains("som normal") || clean.contains("tirar do silencioso") || clean.contains("tira do silencioso") || clean.contains("ativar som") || clean.contains("ativa o som")) {
             val res = deviceSettingsController.setRingerMode("normal")
             return OfflineMatchResult.Handled(res.message, res.toolName)
         }
 
         // Auto-rotation
         if (clean.contains("rotacao") || clean.contains("girar tela")) {
-            val disable = clean.contains("desativar") || clean.contains("travar") || clean.contains("desligar") || clean.contains("bloquear")
+            val disable = containsAnyWordOrPhrase(
+                clean,
+                "desativar", "desativa", "desative", "travar", "trava", "trave",
+                "desligar", "desliga", "desligue", "bloquear", "bloqueia"
+            )
             val res = deviceSettingsController.setAutoRotate(!disable)
             return OfflineMatchResult.Handled(res.message, res.toolName)
         }
@@ -676,7 +750,7 @@ class OfflineCommandEngine(
         }
 
         if (clean.contains("economia de bateria") || clean.contains("modo economia")) {
-            val res = deviceSettingsController.openSystemPanelOrSettings("bateria")
+            val res = deviceSettingsController.applyPowerSavingActions(openBatteryPanelIfNeeded = true)
             return OfflineMatchResult.Handled(res.message, res.toolName)
         }
         if (clean.contains("modo aviao")) {
@@ -685,6 +759,16 @@ class OfflineCommandEngine(
         }
 
         return null
+    }
+
+    private fun containsAnyWordOrPhrase(text: String, vararg candidates: String): Boolean {
+        return candidates.any { candidate ->
+            if (candidate.contains(" ")) {
+                text.contains(candidate)
+            } else {
+                Regex("\\b${Regex.escape(candidate)}\\b").containsMatchIn(text)
+            }
+        }
     }
 
     private suspend fun tryHandleAppIntegrations(rawInput: String, clean: String): OfflineMatchResult? {

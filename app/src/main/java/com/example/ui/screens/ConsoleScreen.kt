@@ -51,6 +51,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -409,11 +410,13 @@ fun ConsoleScreen(
         if (selectedMode == 1) {
             GeminiLiveVoicePanel(
                 liveState = liveVoiceState,
+                screenShareState = screenShareState,
                 settings = settings,
                 hasMicPermission = hasMicPermission,
                 onRequestMicPermission = onRequestMicPermission,
                 onStart = onStartLiveSession,
                 onStop = onStopLiveSession,
+                onToggleScreenShare = onToggleScreenShare,
                 onDismissError = onClearLiveError,
                 modifier = Modifier.weight(1f)
             )
@@ -781,16 +784,19 @@ private fun StreamingBubbleItem(state: StreamingUiState.Streaming) {
 @Composable
 private fun GeminiLiveVoicePanel(
     liveState: LiveVoiceState,
+    screenShareState: ScreenShareState,
     settings: JarvisSettings,
     hasMicPermission: Boolean,
     onRequestMicPermission: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
+    onToggleScreenShare: () -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isConnecting = liveState is LiveVoiceState.Connecting
-    val isActive = liveState is LiveVoiceState.Active
+    val activeState = liveState as? LiveVoiceState.Active
+    val isActive = activeState != null
     val errorMsg = (liveState as? LiveVoiceState.Error)?.message
 
     Column(
@@ -838,6 +844,60 @@ private fun GeminiLiveVoicePanel(
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
+
+        // Live screen-streaming & executed device-action feedback pills
+        if (activeState != null && (activeState.isStreamingScreen || screenShareState.isSharing)) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                modifier = Modifier.testTag("live_screen_streaming_pill")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ScreenShare,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (activeState.screenFramesSent > 0) {
+                            "Tela ao vivo (${activeState.screenFramesSent} quadros)"
+                        } else {
+                            "Tela compartilhada conectada ao Live"
+                        },
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+        }
+
+        if (activeState != null && activeState.lastToolAction.isNotBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .testTag("live_last_tool_action_pill")
+            ) {
+                Text(
+                    text = "Ação executada: ${activeState.lastToolAction}",
+                    style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                )
+            }
+        }
+
         if (errorMsg != null) {
             Spacer(modifier = Modifier.height(12.dp))
             Surface(
@@ -855,31 +915,50 @@ private fun GeminiLiveVoicePanel(
             }
         }
         Spacer(modifier = Modifier.height(24.dp))
-        if (isActive || isConnecting) {
-            Button(
-                onClick = onStop,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError
-                ),
-                modifier = Modifier
-                    .height(52.dp)
-                    .testTag("stop_live_session_button")
-            ) {
-                Icon(Icons.Rounded.CallEnd, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.live_stop))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isActive || isConnecting) {
+                Button(
+                    onClick = onStop,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier
+                        .height(52.dp)
+                        .testTag("stop_live_session_button")
+                ) {
+                    Icon(Icons.Rounded.CallEnd, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.live_stop))
+                }
+            } else {
+                Button(
+                    onClick = { if (!hasMicPermission) onRequestMicPermission() else onStart() },
+                    modifier = Modifier
+                        .height(52.dp)
+                        .testTag("start_live_session_button")
+                ) {
+                    Icon(Icons.Rounded.GraphicEq, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.live_start))
+                }
             }
-        } else {
-            Button(
-                onClick = { if (!hasMicPermission) onRequestMicPermission() else onStart() },
+
+            OutlinedButton(
+                onClick = onToggleScreenShare,
                 modifier = Modifier
                     .height(52.dp)
-                    .testTag("start_live_session_button")
+                    .testTag("live_toggle_screen_share_button")
             ) {
-                Icon(Icons.Rounded.GraphicEq, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.live_start))
+                Icon(
+                    imageVector = if (screenShareState.isSharing) Icons.Rounded.Stop else Icons.Rounded.ScreenShare,
+                    contentDescription = null
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(if (screenShareState.isSharing) "Parar Tela" else "Ver Tela")
             }
         }
     }

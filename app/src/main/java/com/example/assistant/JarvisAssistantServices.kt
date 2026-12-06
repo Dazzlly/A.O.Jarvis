@@ -67,7 +67,28 @@ class JarvisVoiceInteractionSession(context: Context) : VoiceInteractionSession(
     override fun onHandleAssist(state: AssistState) {
         super.onHandleAssist(state)
         val webUri = state.assistContent?.webUri?.toString()
-        val title = state.assistStructure?.getWindowNodeAt(0)?.title?.toString()
+        val structure = state.assistStructure
+        val title = runCatching {
+            if (structure != null && structure.windowNodeCount > 0) {
+                structure.getWindowNodeAt(0)?.title?.toString()
+            } else {
+                null
+            }
+        }.getOrNull()
+
+        // Extract visible text hierarchy from the active screen for direct AI screen reading
+        val extractedText = extractVisibleTextFromAssistStructure(structure)
+        if (!title.isNullOrBlank() || !webUri.isNullOrBlank() || extractedText.isNotBlank()) {
+            runCatching {
+                val coordinator = JarvisRuntimeCoordinator.getInstance(context.applicationContext)
+                coordinator.screenVisionManager.updateAssistTextContext(
+                    windowTitle = title,
+                    webUri = webUri,
+                    visibleText = extractedText
+                )
+            }
+        }
+
         val hint = listOfNotNull(
             title?.takeIf { it.isNotBlank() },
             webUri?.takeIf { it.isNotBlank() }
@@ -76,6 +97,41 @@ class JarvisVoiceInteractionSession(context: Context) : VoiceInteractionSession(
         if (!hasLaunchedAssistantUi) {
             launchJarvisAssistantActivity(contextHint = hint)
         }
+    }
+
+    private fun extractVisibleTextFromAssistStructure(
+        structure: android.app.assist.AssistStructure?
+    ): String {
+        if (structure == null) return ""
+        val sb = StringBuilder()
+        val maxChars = 2_400
+
+        fun visit(node: android.app.assist.AssistStructure.ViewNode?) {
+            if (node == null || sb.length >= maxChars) return
+            if (node.visibility == android.view.View.VISIBLE) {
+                val text = node.text?.toString()?.trim().orEmpty()
+                val desc = node.contentDescription?.toString()?.trim().orEmpty()
+                val chosen = text.ifBlank { desc }
+                if (chosen.isNotBlank() && chosen.length <= 280) {
+                    if (sb.isNotEmpty()) sb.append(" | ")
+                    sb.append(chosen)
+                }
+            }
+            val count = node.childCount
+            for (i in 0 until count) {
+                if (sb.length >= maxChars) break
+                visit(node.getChildAt(i))
+            }
+        }
+
+        runCatching {
+            val windows = structure.windowNodeCount
+            for (w in 0 until windows) {
+                if (sb.length >= maxChars) break
+                visit(structure.getWindowNodeAt(w)?.rootViewNode)
+            }
+        }
+        return sb.toString().take(maxChars)
     }
 
     private fun launchJarvisAssistantActivity(contextHint: String?) {
