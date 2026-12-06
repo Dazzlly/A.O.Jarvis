@@ -1,0 +1,299 @@
+================================================================================
+A.O.JARVIS — INSTRUÇÕES DE CONSTRUÇÃO, ARQUITETURA, COMPILAÇÃO E RELEASE
+Arquivo oculto de governança técnica para ferramentas e agentes de IA
+Última sincronização: v1.11.0 (versionCode 22)
+================================================================================
+
+Este arquivo define os parâmetros técnicos, padrões de código, regras
+invioláveis, fluxo de testes e checklist obrigatório de versionamento e release
+do projeto A.O.Jarvis. Ele deve ser lido antes de qualquer alteração por
+qualquer agente ou ferramenta de IA e mantido atualizado a cada nova versão.
+
+--------------------------------------------------------------------------------
+1. IDENTIDADE E METADADOS DO PROJETO
+--------------------------------------------------------------------------------
+- Nome do App          : A.O.Jarvis
+- applicationId        : com.aistudio.openjarvis.vkmqrx
+- Namespace Kotlin     : com.example
+- Versão Atual         : 1.11.0 (versionCode = 22)
+- Repositório Oficial  : https://github.com/Dazzlly/A.O.Jarvis
+- GitHub Pages (docs/) : https://dazzlly.github.io/A.O.Jarvis/
+- Licença              : MIT (arquivo LICENSE na raiz)
+- Stack Principal      : Android (minSdk 24, compileSdk/targetSdk 36),
+                         Kotlin, Jetpack Compose, Material Design 3 (M3),
+                         Gradle Kotlin DSL (9.3.1), KSP, Coroutines/Flow,
+                         Room, DataStore, OkHttp/Retrofit, Moshi,
+                         kotlinx-serialization-json, Firebase (AI Logic,
+                         Auth + Credential Manager, Firestore, App Check,
+                         Crashlytics).
+- Regra de Sincronia   : O nome em `app/src/main/res/values/strings.xml`
+                         (`app_name`) e em `metadata.json` (`name`) deve
+                         permanecer idêntico. Em `metadata.json`, NUNCA remover
+                         `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API`.
+
+--------------------------------------------------------------------------------
+2. ARQUITETURA E MAPA DE PACOTES (`app/src/main/java/com/example/`)
+--------------------------------------------------------------------------------
+Padrão arquitetural: MVVM + Coordinator singleton (`JarvisRuntimeCoordinator`)
++ Orquestrador unificado (`OpenJarvisOrchestrator`). Injeção manual por
+construtor (evitar DI pesado sem necessidade explícita).
+
+Pacotes principais:
+- `MainActivity.kt`   : Entry point Compose, permissões em runtime, MediaProjection
+                        (compartilhamento de tela), SAF (exportação JSON) e intents
+                        do HUD/Assistente.
+- `ai/`               : Protocolos auxiliares e abstrações de IA.
+- `assistant/`        : `JarvisAssistantServices.kt` (VoiceInteractionService,
+                        VoiceInteractionSession com extração de `AssistStructure`
+                        para leitura de texto visível da tela, e RecognitionService).
+- `automation/`       : Fluxos visuais estilo n8n, Casa Inteligente (Home Assistant,
+                        Hue, Tuya/IFTTT, ESPHome/Tasmota, HTTP), rotinas, IA
+                        agendada/continuidade com condições de parada, Webhooks,
+                        Meta WhatsApp Cloud API v21.0 e conectores abertos.
+- `cloud/`            : Firebase Auth (Google Sign-In via CredentialManager),
+                        Firestore sync zero-trust, App Check e diagnóstico OAuth/SHA-1.
+- `coding/`           : AutoCode (Code Studio com leitura/escrita, diffs unificados,
+                        workspace e integração GitHub).
+- `core/`             : `AppSelfController` (`AppDestination` e autocontrole),
+                        `AppReleaseHistory` (notas estruturadas por build),
+                        `BatteryStatusMonitor`, `DeviceSettingsController`,
+                        `AppIntegrationManager`, `PrivacyExportFormatter`.
+- `data/`             : Room (`JarvisDatabase`, DAOs, entidades de sessão/chat/
+                        memória/telemetria) e `SettingsDataStore` (preferências).
+- `engine/`           : `OpenJarvisOrchestrator` (cérebro unificado),
+                        `GeminiCloudEngine`, `GeminiLiveManager`,
+                        `GeminiLiveToolBridge` (11 ferramentas nativas no Live),
+                        `ExternalAiInferenceEngine` (Claude, OpenAI, DeepSeek, Groq,
+                        OpenAI-compatible), `OllamaInferenceEngine`,
+                        `OfflineCommandEngine`, `WebResearchEngine`,
+                        `NetworkEngineManager`.
+- `extensions/`       : Hub de Agentes, Skills (`/comandos`) e Plugins HTTP.
+- `localmodels/`      : Catálogo de modelos locais/offline (Gemma 3n/4 E2B/E4B
+                        recomendados, Qwen3.5, Llama 3.2, Moondream 2, Phi-4 Mini,
+                        SmolLM3 + modelo personalizado), gerenciador de download
+                        Ollama/GGUF com cancelamento e botão dinâmico "Apagar".
+- `overlay/`          : `JarvisFloatingHudService` e `FloatingHudConfigHelper`
+                        (disco flutuante vazado com glow, 40% opaco / 60%
+                        transparente padrão, HUD minimalista com mini-chat, Mic,
+                        Live, Tela e 4 a 6 atalhos AssistiveTouch personalizáveis).
+- `state/`            : Máquina de estados conversacionais (`AssistantPhase`).
+- `ui/`               : `OpenJarvisViewModel`, `theme/` (M3 centralizado: Tron
+                        Legacy, Obsidian Pro, Daylight e Personalizado),
+                        `components/` (Waveform, Orb, Logo Tron, Badges) e
+                        `screens/` (telas Compose correspondentes às abas).
+- `vision/`           : `ScreenVisionManager` (estado, frames, `waitForFreshFrame`,
+                        JPEG para Live e contexto `AssistStructure`) e
+                        `ScreenShareService` (MediaProjection).
+- `voice/`            : `JarvisRuntimeCoordinator`, `NativeSpeechController`
+                        (STT/TTS nativo), wake word ("Hey Jarvis"), serviço em
+                        segundo plano e ponte LAN (`desktop_bridge/`).
+
+Diretórios auxiliares na raiz:
+- `docs/`             : Portal oficial no GitHub Pages (tema TRON: Apresentação,
+                        Manual, Desenvolvedores, Objetivo, Privacidade & LGPD,
+                        Versões & Download/F-Droid). Mantém `.nojekyll`.
+- `fastlane/metadata/`: Changelogs por `versionCode` em `pt-BR` e `en-US`.
+- `.github/workflows/`: Pipeline CI/CD (`release-fdroid.yml`).
+- `desktop_bridge/`   : Ponte desktop LAN (HMAC-SHA256 + SSE + mDNS).
+- Documentos legais   : `LICENSE`, `PRIVACY.md`, `SECURITY.md`,
+                        `THIRD_PARTY_LICENSES.md`, `CHANGELOG.md`, `README.md`.
+
+--------------------------------------------------------------------------------
+3. PADRÕES DE NAVEGAÇÃO, UI E COMPORTAMENTO DO PRODUTO
+--------------------------------------------------------------------------------
+- Navegação Lateral (Drawer): acionada pelo botão `#` no topo esquerdo, exibindo
+  a logo oficial do disco Tron ao lado do nome `A.O.Jarvis`.
+- Ordem fixa das abas em `AppDestination` (validada em testes unitários):
+  1. `CONSOLE`      -> Início (Chat + Streaming + Microfone + Gemini Live)
+  2. `ENGINES`      -> Configurações
+  3. `TOOLS`        -> AutoCode
+  4. `AUTOMATIONS`  -> Automações
+  5. `LOCAL_MODELS` -> Modelos Locais (sempre posicionada logo abaixo de Configurações no menu)
+  6. `TELEMETRY`    -> Histórico
+  7. `PRIVACY`      -> Privacidade e Segurança (sempre imediatamente antes de Sobre o App)
+  8. `ABOUT`        -> Sobre o App (sempre a última posição)
+- UI/Compose:
+  - 100% Jetpack Compose + Material Design 3; nunca hardcodar cores hex fora de
+    `Theme.kt`.
+  - Todo controle interativo primário deve possuir `Modifier.testTag("snake_case")`,
+    `contentDescription` não-nulo (salvo ícones puramente decorativos) e alvo de
+    toque mínimo de 48dp x 48dp.
+  - Responsividade por container (`BoxWithConstraints`, `widthIn(max = 600.dp)`),
+    sem depender de pixels fixos de tela.
+  - Arquivos Kotlin devem permanecer modulares (preferencialmente < 500 linhas
+    ao criar novos módulos).
+  - Sem elementos mortos ("dead-end UI"): todo botão exibido deve ter lógica real
+    implementada.
+- Comportamento unificado de IA, Voz e Hardware:
+  - Cérebro unificado: todos os motores (Gemini Cloud, APIs externas, Ollama
+    local/LAN e Gemini Live) devem integrar-se às funções reais do app conforme
+    permissões concedidas, incluindo pesquisa web em tempo real (`WebResearchEngine`
+    + `Tool.googleSearch()`).
+  - Gemini Live: deve registrar ferramentas reais via `GeminiLiveToolBridge`
+    (`Tool.functionDeclarations`) e enviar quadros da tela compartilhada via
+    `sendVideoRealtime` quando o compartilhamento estiver ativo.
+  - STT/TTS (`NativeSpeechController`): NUNCA permitir auto-bind no próprio
+    `JarvisRecognitionService` stub; preferir reconhecedor externo (Google/Samsung
+    ou on-device API 31+), manter watchdogs de inicialização/silêncio/pós-fala
+    com envio automático da transcrição capturada, espelhar `waveformSamples` e
+    `isSpeaking` em tempo real, e proteger TTS contra travamento.
+  - Hardware real:
+    - Bateria: leitura ao vivo (`ACTION_BATTERY_CHANGED` + `BatteryManager`),
+      nunca cache estático.
+    - Brilho: respeitar escala real do aparelho (`config_screenBrightnessSettingMaximum`
+      e `screen_brightness_float` Android 10–16) e orientar `WRITE_SETTINGS`.
+    - Bluetooth: ler estado real do adaptador, alternar diretamente quando
+      permitido e abrir painel nativo com mensagem clara no Android 13+.
+    - Tela (`ScreenShareService`): sempre chamar `buffer.rewind()` antes de
+      `copyPixelsFromBuffer`, usar `waitForFreshFrame()` em análises sob demanda
+      e combinar imagem com texto extraído de `AssistStructure`.
+
+--------------------------------------------------------------------------------
+4. REGRAS INVIOLÁVEIS DE BUILD, SEGURANÇA E POLÍTICAS
+--------------------------------------------------------------------------------
+1. NUNCA modificar ou apagar `debug.keystore`, `debug.keystore.base64`,
+   `signingConfigs` (`release` e `debugConfig`) ou suas atribuições em
+   `app/build.gradle.kts`.
+2. NUNCA alterar `applicationId`, adicionar `productFlavors` ou mudar a pasta de
+   saída dos APKs/AABs.
+3. NUNCA criar, editar ou commitar `local.properties` (o ambiente usa
+   `ANDROID_SDK_ROOT`).
+4. NUNCA hardcodar API keys, tokens ou credenciais no código, Gradle ou
+   `metadata.json`. Usar Firebase AI Logic para Gemini, Android Keystore /
+   `EncryptedSharedPreferences` para chaves do usuário em runtime, e Secrets /
+   `.env.example` + `BuildConfig` quando aplicável.
+5. NUNCA usar autenticação anônima no Firebase (`signInAnonymously()`); todo
+   acesso ao Cloud Firestore exige Google Sign-In via `CredentialManager` e
+   regras zero-trust em `firestore.rules`.
+6. Conformidade Google Play e LGPD:
+   - Proibido `READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES` ou `READ_MEDIA_VIDEO`
+     para seleção/exportação de arquivos (usar Android Photo Picker e SAF).
+   - Proibido Dynamic Code Loading (`.dex`, `.jar`, `.so` externos).
+   - Preservar exportação de dados em JSON (sem exportar API keys/tokens),
+     exclusão seletiva e exclusão total (Local + Firestore) na aba Privacidade.
+7. Dependências:
+   - Gerenciar versões em `gradle/libs.versions.toml` usando notação com pontos
+     em `app/build.gradle.kts`.
+   - Manter alinhamento entre Kotlin, KSP, Room e Compose BOM; não alterar versões
+     do AGP/Kotlin sem necessidade comprovada.
+   - Comentar dependências não utilizadas para manter APK enxuto.
+8. Testes:
+   - NUNCA criar ou executar testes instrumentados em `androidTest/` com Espresso
+     ou `adb`. Usar exclusivamente testes JVM locais (JUnit / Robolectric) em
+     `app/src/test/`.
+
+--------------------------------------------------------------------------------
+5. FLUXO OBRIGATÓRIO PARA QUALQUER NOVA ATUALIZAÇÃO OU RELEASE
+--------------------------------------------------------------------------------
+Ao implementar qualquer nova funcionalidade, correção ou melhoria, execute
+rigorosamente todos os passos abaixo na ordem indicada:
+
+Passo 1 — Análise e Implementação Limpa
+  - Ler os arquivos afetados antes de editar.
+  - Fazer alterações cirúrgicas preservando funcionalidades existentes.
+  - Manter todos os textos voltados ao usuário em `pt-BR` claro e consistente
+    (e recursos em `strings.xml` quando aplicável).
+  - Não deixar dados fictícios (mock), botões sem ação ou simulações ocultas.
+
+Passo 2 — Incremento de Versão e Notas Obrigatórias (7 ARQUIVOS SINCRONIZADOS)
+  Toda nova build/versão DEVE atualizar o `versionCode` (+1) e `versionName`
+  (SemVer) e descrever claramente o que foi alterado ou adicionado em TODOS os
+  7 locais abaixo:
+  [1] `app/build.gradle.kts`
+      -> `versionCode = <N>` e `versionName = "<X.Y.Z>"`
+  [2] `CHANGELOG.md`
+      -> Nova seção no topo `## [<X.Y.Z>] - Build <N>` com itens em
+         `### Adicionado`, `### Alterado` e/ou `### Corrigido`.
+  [3] `app/src/main/java/com/example/core/AppReleaseHistory.kt`
+      -> Nova entrada `AppReleaseEntry` no topo de `entries` correspondendo
+         exatamente a `BuildConfig.VERSION_CODE` e `BuildConfig.VERSION_NAME`
+         (validado automaticamente em `ExampleUnitTest`!).
+  [4] `fastlane/metadata/android/pt-BR/changelogs/<N>.txt`
+      -> Notas concisas da build em português.
+  [5] `fastlane/metadata/android/en-US/changelogs/<N>.txt`
+      -> Notas concisas da build em inglês.
+  [6] `docs/index.html`
+      -> Atualizar `#live-version-badge`, `#live-whats-new` e adicionar nova
+         linha no topo da tabela `#versoes`.
+      -> (Se houver novas funcionalidades principais ou permissões/integrações,
+         atualizar também o Manual em `docs/index.html`, `README.md` e/ou
+         `PRIVACY.md` conforme o impacto.)
+  [7] `.github/workflows/release-fdroid.yml`
+      -> Atualizar o exemplo de tag em `inputs.release_tag.description` para
+         `v<X.Y.Z>`.
+
+Passo 3 — Atualização deste Próprio Arquivo (`.AI-instructionConstructApp.txt`)
+  - Atualizar o cabeçalho ("Última sincronização") e a Seção 7 ("Snapshot do
+    Estado Atual"), além de refletir qualquer novo pacote, aba, ferramenta,
+    permissão ou regra arquitetural introduzida.
+
+Passo 4 — Testes Unitários
+  - Adicionar ou atualizar testes em `app/src/test/java/com/example/ExampleUnitTest.kt`
+    cobrindo a nova lógica de negócio, parsers, normalizadores ou contratos.
+  - Garantir que o teste `privacySectionLgpdCategoriesAndReleaseHistoryMatchCurrentBuild`
+    continue validando a correspondência exata entre `BuildConfig.VERSION_CODE`,
+    `BuildConfig.VERSION_NAME` e `AppReleaseHistory`.
+
+Passo 5 — Compilação e Verificação Obrigatória
+  - Compilar o APK debug e rodar os testes unitários locais (ver Seção 6).
+  - NUNCA encerrar uma atualização sem `BUILD SUCCESSFUL` na compilação e nos
+    testes unitários.
+
+--------------------------------------------------------------------------------
+6. COMANDOS DE COMPILAÇÃO, TESTES E CI/CD
+--------------------------------------------------------------------------------
+Observação: em containers sem wrapper funcional, preferir `gradle` instalado no
+sistema em vez de `./gradlew` (no GitHub Actions o workflow configura Gradle
+9.3.1 + JDK 21 automaticamente). Evitar `gradle clean` salvo último recurso.
+
+- Compilar APK Debug:
+    gradle :app:assembleDebug
+
+- Executar testes unitários principais:
+    gradle :app:testDebugUnitTest --tests "com.example.ExampleUnitTest"
+
+- Executar toda a suíte unitária JVM:
+    gradle :app:testDebugUnitTest
+
+- Testes de regras Firestore (quando `firestore.rules` for alterado):
+    node --test firestore.test.js   (com emulador Firestore ativo)
+
+- Pipeline CI/CD (`.github/workflows/release-fdroid.yml`):
+  - Acionado em push para `main`/`master`, tags `v*` ou `workflow_dispatch`.
+  - Lê `versionCode` e `versionName` de `app/build.gradle.kts`.
+  - Extrai automaticamente as notas de `fastlane/metadata/android/pt-BR/changelogs/<N>.txt`
+    e `CHANGELOG.md`, gera `RELEASE_NOTES.txt`, publica no `$GITHUB_STEP_SUMMARY`,
+    cria/atualiza a GitHub Release com APK + SHA-256, atualiza o repositório
+    F-Droid e publica `docs/` no branch `gh-pages` preservando `fdroid/`.
+  - `app/google-services.json` é opcional no repositório; se o pacote não bater
+    ou o arquivo não existir, `app/build.gradle.kts` ignora os plugins Google
+    Services/Crashlytics com aviso sem quebrar a compilação, permitindo
+    importação em runtime ou injeção via secret `GOOGLE_SERVICES_JSON(_BASE64)`.
+
+--------------------------------------------------------------------------------
+7. SNAPSHOT DO ESTADO ATUAL DO APP (MANTER SEMPRE ATUALIZADO)
+--------------------------------------------------------------------------------
+- Versão / Build       : v1.11.0 (versionCode 22)
+- Abas ativas (8)      : Início, Configurações, AutoCode, Automações,
+                         Modelos Locais, Histórico, Privacidade e Segurança,
+                         Sobre o App.
+- Motores de IA        : Firebase AI Logic (Gemini Cloud + Google Search +
+                         Gemini Live com 11 ferramentas nativas + vídeo de tela),
+                         APIs externas (Claude, OpenAI, DeepSeek, Groq, Custom),
+                         Ollama Local/LAN + GGUF offline (15 modelos no catálogo
+                         + personalizado), OfflineCommandEngine e WebResearchEngine.
+- Recursos de Sistema  : HUD Flutuante AssistiveTouch (disco Tron vazado 40%
+                         opaco, 4–6 atalhos), Wake Word ("Hey Jarvis"), serviço
+                         em segundo plano, STT/TTS nativo com watchdogs e
+                         waveform real, MediaProjection + AssistStructure,
+                         controles reais de hardware (bateria, brilho dinâmico,
+                         Bluetooth, Wi-Fi, volume, lanterna, DND), Casa
+                         Inteligente, fluxos n8n, Meta WhatsApp Cloud API,
+                         AutoCode, Ponte Desktop LAN e Central de Privacidade
+                         LGPD (exportação JSON + exclusão local/nuvem).
+- Suíte de Testes      : `ExampleUnitTest` passando 100% (OAuth/SHA-1, modelos
+                         Gemini, APIs externas, SSE, extensões, AutoCode diff,
+                         HUD, automações/WhatsApp Meta, catálogo local, pesquisa
+                         web, links oficiais, Privacidade/LGPD, ReleaseHistory
+                         v1.11.0 Build 22 e GeminiLiveToolBridge 11 ferramentas).
+================================================================================
