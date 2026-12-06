@@ -6,6 +6,19 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.11.2] - Build 24
+### Corrigido (Segurança — Dependências Transitivas)
+- **Endurecimento completo das dependências transitivas em `settings.gradle.kts`** (sem remover nem alterar nenhuma funcionalidade do app):
+  - **Bouncy Castle (`bcprov-jdk18on`, `bcpkix-jdk18on`, `bcutil-jdk18on`)**: forçado `1.79`/`1.81` → **`1.87`** (corrige Name Constraints bypass, GOST 28147 CTR keystream reuse, timing channels, ASN.1 nesting-depth, bcpkix e LDAP injection).
+  - **Netty 4.1 (`io.netty:netty-*`)**: forçado `4.1.93.Final`/`4.1.110.Final` → **`4.1.137.Final`** (corrige SNI Routing Bypass, HTTP/2 Rapid Reset / MadeYouReset / CONTINUATION Flood, Request Smuggling, decompression bomb DoS, vazamentos de `ByteBuf` e CORS/CRLF/Proxy).
+  - **Google Guava (`com.google.guava:guava`)**: forçado → **`33.7.2-android`** (APK) e **`33.7.2-jre`** (build/testes JVM), corrigindo alocação descontrolada na desserialização de `CompactHashMap`/`CompactHashSet`/`MapMakerInternalMap`.
+  - **JDOM2 (`org.jdom:jdom2`)**: forçado `2.0.6` → **`2.0.6.1`** (corrige XXE Injection).
+  - **jose4j (`org.bitbucket.b_c:jose4j`)**: forçado `0.9.5` → **`0.9.7`** (corrige DoS por JWE comprimido).
+  - **Apache Commons Lang (`org.apache.commons:commons-lang3`)**: forçado `3.16.0` → **`3.20.0`** (corrige recursão descontrolada).
+  - **Apache HttpClient (`org.apache.httpcomponents:httpclient`)**: forçado `4.5.6` → **`4.5.14`** (corrige XSS em versões `< 4.5.13`).
+
+---
+
 ## [1.11.1] - Build 23
 ### Corrigido
 - **Correção do GitHub CodeQL (`:app:validateSigningDebug`)**: adicionado workflow dedicado `.github/workflows/codeql.yml` em modo manual (`java-kotlin`) que restaura `debug.keystore` a partir de `debug.keystore.base64` (com fallback seguro via `keytool`) antes do build Gradle e limpa o keystore temporário ao final.

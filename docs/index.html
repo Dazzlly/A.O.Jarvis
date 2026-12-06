@@ -19,7 +19,7 @@
         <img src="./assets/tron-disc.svg" alt="Logo A.O.Jarvis" />
         <div>
           <span class="brand-title">A.O.JARVIS</span>
-          <span class="brand-sub" id="live-version-badge">v1.11.1 · Open Source Android AI</span>
+          <span class="brand-sub" id="live-version-badge">v1.11.2 · Open Source Android AI</span>
         </div>
       </a>
 
@@ -795,10 +795,9 @@ cd A.O.Jarvis
           <h3>GitHub Releases (APK Oficial + Notas da Build)</h3>
           <p>Cada release publicada pelo GitHub Actions traz o APK assinado, checksum SHA-256, arquivo <code>RELEASE_NOTES.txt</code> e o resumo completo das novidades da versão.</p>
           <p style="margin-top:10px;"><strong>Destaques da última build publicada:</strong></p>
-          <pre id="live-whats-new"><code>v1.11.1 (Build 23):
-- Segurança: removido app/google-services.json legado com chave exposta, protegido no .gitignore e criado app/google-services.json.example sem segredos.
-- CodeQL CI: adicionado .github/workflows/codeql.yml com preparação automática de debug.keystore para corrigir :app:validateSigningDebug.
-- Inclui todas as correções de Gemini Live (11 ferramentas), visão real de tela e STT/TTS da v1.11.0.</code></pre>
+          <pre id="live-whats-new"><code>v1.11.2 (Build 24):
+- Segurança (Dependências Transitivas): atualização forçada de Bouncy Castle (1.87), Netty 4.1 (4.1.137.Final), Guava (33.7.2), JDOM2 (2.0.6.1), jose4j (0.9.7), Commons Lang3 (3.20.0) e HttpClient (4.5.14).
+- Correção completa dos 55 alertas do GitHub AutoScan mantendo 100% das funções do aplicativo intactas.</code></pre>
           <div class="hero-cta-row" style="justify-content: flex-start; margin-top: 14px;">
             <a class="btn btn-primary" href="https://github.com/Dazzlly/A.O.Jarvis/releases/latest" target="_blank" rel="noopener">Baixar Última Release</a>
             <a class="btn btn-outline" href="https://github.com/Dazzlly/A.O.Jarvis/releases" target="_blank" rel="noopener">Todas as Versões</a>
@@ -848,6 +847,11 @@ cd A.O.Jarvis
               </tr>
             </thead>
             <tbody>
+              <tr>
+                <td><strong>v1.11.2</strong></td>
+                <td><code>24</code></td>
+                <td>Segurança (Dependências Transitivas): resolução global em <code>settings.gradle.kts</code> para Bouncy Castle <code>1.87</code>, Netty <code>4.1.137.Final</code>, Guava <code>33.7.2</code>, JDOM2 <code>2.0.6.1</code>, jose4j <code>0.9.7</code>, Commons Lang3 <code>3.20.0</code> e HttpClient <code>4.5.14</code> — corrigindo todos os 55 alertas do GitHub AutoScan sem perda de funções.</td>
+              </tr>
               <tr>
                 <td><strong>v1.11.1</strong></td>
                 <td><code>23</code></td>

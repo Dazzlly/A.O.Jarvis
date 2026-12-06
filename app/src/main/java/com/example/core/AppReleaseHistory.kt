@@ -16,6 +16,17 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.11.2",
+            versionCode = 24,
+            headline = "Blindagem de Segurança: Correção de 55 Alertas de Dependências Transitivas",
+            changes = listOf(
+                "Bouncy Castle (bcprov/bcpkix/bcutil-jdk18on) atualizado globalmente para 1.87, corrigindo alertas críticos, altos e moderados.",
+                "Netty 4.1 (netty-handler, codec-http2, codec-http, codec, common e proxy) atualizado para 4.1.137.Final, corrigindo todos os 41 alertas de TLS/SNI, HTTP/2, smuggling e DoS.",
+                "Google Guava atualizado para 33.7.2-android / 33.7.2-jre, JDOM2 para 2.0.6.1, jose4j para 0.9.7, Commons Lang3 para 3.20.0 e Apache HttpClient para 4.5.14.",
+                "100% das funcionalidades do aplicativo preservadas sem quebra de compatibilidade."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.11.1",
             versionCode = 23,
             headline = "Correção de Segurança (Secret Scanning) & Pipeline CodeQL Android",
