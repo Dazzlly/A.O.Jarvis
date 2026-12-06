@@ -1,0 +1,4 @@
+v1.11.1 (Build 23):
+- Segurança: removido o arquivo legado app/google-services.json com chave Google exposta, adicionadas regras no .gitignore para impedir commits futuros e incluído modelo seguro sem segredos (app/google-services.json.example).
+- CI/CD & CodeQL: adicionado workflow .github/workflows/codeql.yml em modo manual com preparação prévia de debug.keystore para corrigir falhas na tarefa :app:validateSigningDebug.
+- Documentação técnica: adicionado arquivo oculto .AI-instructionConstructApp.txt com parâmetros de arquitetura, build, testes e releases.

@@ -16,6 +16,17 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.11.1",
+            versionCode = 23,
+            headline = "Correção de Segurança (Secret Scanning) & Pipeline CodeQL Android",
+            changes = listOf(
+                "Removido o arquivo legado app/google-services.json que continha uma Google API Key exposta no repositório e protegido contra commits futuros via .gitignore.",
+                "Criado modelo seguro sem segredos (app/google-services.json.example) mantendo injeção via GitHub Secrets no CI e importação em runtime no app.",
+                "Adicionado workflow dedicado .github/workflows/codeql.yml com restauração prévia de debug.keystore para corrigir falhas do CodeQL na tarefa :app:validateSigningDebug.",
+                "Criado arquivo oculto .AI-instructionConstructApp.txt com guia técnico de arquitetura, compilação, testes e releases."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.11.0",
             versionCode = 22,
             headline = "Modo Live com Controle Real, Visão de Tela ao Vivo & STT/TTS Confiável",

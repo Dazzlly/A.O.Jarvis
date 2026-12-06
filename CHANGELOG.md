@@ -6,6 +6,17 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.11.1] - Build 23
+### Corrigido
+- **Correção do GitHub CodeQL (`:app:validateSigningDebug`)**: adicionado workflow dedicado `.github/workflows/codeql.yml` em modo manual (`java-kotlin`) que restaura `debug.keystore` a partir de `debug.keystore.base64` (com fallback seguro via `keytool`) antes do build Gradle e limpa o keystore temporário ao final.
+- **Correção de alerta de Secret Scanning (Google API Key)**: removido o arquivo legado `app/google-services.json` do controle de versão, bloqueado o versionamento futuro em `.gitignore` (`app/google-services.json` e `public/assets/aistudio/google-services*.json`) e criado modelo seguro sem segredos `app/google-services.json.example`.
+- **Higiene de CI**: limpeza automática do `app/google-services.json` temporário restaurado via secret no `release-fdroid.yml` ao encerrar a etapa de build.
+
+### Adicionado
+- Arquivo oculto de governança técnica `.AI-instructionConstructApp.txt` com padrões de arquitetura, build, testes e release para desenvolvimento contínuo assistido por IA.
+
+---
+
 ## [1.11.0] - Build 22
 ### Corrigido
 - **Modo Gemini Live com controle real do celular (estilo Google Assistente)**: registradas 11 ferramentas nativas (`GeminiLiveToolBridge`) para leitura ao vivo de bateria, ajuste de brilho, volume, Bluetooth, Wi-Fi, lanterna, Não Perturbe, abertura de apps, chamadas/WhatsApp/SMS, alarmes/timers, mídia/Maps, agenda/GPS, pesquisa web em tempo real, Casa Inteligente e memórias diretamente por voz durante sessões Live.
