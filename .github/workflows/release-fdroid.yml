@@ -1,4 +1,4 @@
-name: A.O.Jarvis — CI, Segurança (CodeQL), Release & F-Droid
+name: A.O.Jarvis — Pipeline Unificado (CodeQL, APK, Release & F-Droid)
 
 on:
   push:
@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Tag opcional da Release (vazio = usa v<versionName> do app/build.gradle.kts, ex: v1.11.3)'
+        description: 'Tag opcional da Release (vazio = usa v<versionName> do app/build.gradle.kts, ex: v1.11.4)'
         required: false
         default: ''
       purge_old_apks:
@@ -29,115 +29,36 @@ on:
         type: boolean
         required: false
         default: true
+      codeql_sarif_upload:
+        description: 'Envio do SARIF para Code Scanning (auto detecta e evita conflito com Default Setup)'
+        type: choice
+        required: false
+        default: 'auto'
+        options:
+          - auto
+          - always
+          - never
 
 permissions:
-  contents: read
+  actions: read
+  contents: write
+  security-events: write
 
 concurrency:
   group: aojarvis-unified-pipeline-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  security-codeql:
-    name: Análise de Segurança CodeQL (${{ matrix.language }})
-    if: github.event_name != 'workflow_dispatch' || inputs.run_codeql != false
+  pipeline:
+    name: Pipeline Unificado (${{ matrix.language }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    permissions:
-      actions: read
-      contents: read
-      security-events: write
     strategy:
       fail-fast: false
       matrix:
         include:
           - language: java-kotlin
             build-mode: manual
-
-    steps:
-      - name: Checkout do repositório
-        uses: actions/checkout@v6
-
-      - name: Configurar JDK 21
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Configurar Gradle 9.3.1 (sem cache para extração limpa do CodeQL)
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '9.3.1'
-          cache-disabled: true
-
-      - name: Preparar licenças do Android SDK e keystore de debug
-        run: |
-          set -euo pipefail
-
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
-
-          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
-          fi
-
-          if [ ! -s debug.keystore ]; then
-            rm -f debug.keystore
-            if [ -s debug.keystore.base64 ]; then
-              tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore || true
-            fi
-          fi
-          if ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
-            rm -f debug.keystore
-            keytool -genkeypair -v -noprompt \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=A.O.Jarvis Debug,O=A.O.Jarvis,C=BR"
-          fi
-
-      - name: Inicializar CodeQL
-        uses: github/codeql-action/init@v4
-        with:
-          languages: ${{ matrix.language }}
-          build-mode: ${{ matrix.build-mode }}
-
-      - name: Compilar Kotlin/Java para análise CodeQL
-        env:
-          GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
-        run: |
-          set -euo pipefail
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          gradle :app:compileDebugKotlin :app:compileDebugJavaWithJavac \
-            --no-daemon \
-            --no-configuration-cache \
-            --no-build-cache \
-            --no-parallel \
-            --max-workers=2 \
-            --stacktrace \
-            "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
-
-      - name: Limpar keystore temporário de debug
-        if: always()
-        run: rm -f debug.keystore
-
-      - name: Executar análise CodeQL e enviar resultados
-        uses: github/codeql-action/analyze@v4
-        with:
-          category: "/language:${{ matrix.language }}"
-
-  release-and-fdroid:
-    name: Build APK, GitHub Release & F-Droid Repo
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: write
 
     steps:
       - name: Checkout do repositório
@@ -157,6 +78,7 @@ jobs:
           gradle-version: '9.3.1'
 
       - name: Restaurar cache de keystore de debug estável (fallback sem secrets)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: actions/cache@v4
         with:
           path: .ci-debug-keystore
@@ -165,6 +87,7 @@ jobs:
             aojarvis-debug-keystore-
 
       - name: Restaurar cache da chave de assinatura do repositório F-Droid
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: actions/cache@v4
         with:
           path: .fdroid-repo-keystore
@@ -172,8 +95,8 @@ jobs:
           restore-keys: |
             fdroid-repo-keystore-aojarvis-
 
-      - name: Preparar keystore e compilar APK
-        id: build_apk
+      - name: Preparar Android SDK, credenciais e variante de build
+        id: prep_env
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -182,24 +105,17 @@ jobs:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           set -euo pipefail
-          RESTORED_GOOGLE_SERVICES=0
-          cleanup_ci_secrets() {
-            rm -f my-upload-key.jks
-            if [ "$RESTORED_GOOGLE_SERVICES" = "1" ]; then
-              rm -f app/google-services.json
-            fi
-          }
-          trap cleanup_ci_secrets EXIT
 
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
 
-          # Aceita licenças do Android SDK para permitir download automático do compileSdk
+          # Aceita licenças do Android SDK uma única vez para todo o pipeline
           if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           fi
 
-          # Restaura app/google-services.json via secret (JSON puro ou Base64) caso não esteja versionado
+          # Restaura app/google-services.json via secret (JSON puro ou Base64) quando disponível
+          RESTORED_GOOGLE_SERVICES=0
           if [ ! -f app/google-services.json ]; then
             if [ -n "$GOOGLE_SERVICES_JSON" ]; then
               printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
@@ -209,19 +125,275 @@ jobs:
               printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\n\r ' | base64 -d > app/google-services.json
               RESTORED_GOOGLE_SERVICES=1
               echo "app/google-services.json restaurado a partir do secret GOOGLE_SERVICES_JSON_BASE64."
-            else
+            elif [ "${GITHUB_EVENT_NAME}" = "push" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
               echo "::warning::app/google-services.json ausente no repositório e secrets GOOGLE_SERVICES_JSON / GOOGLE_SERVICES_JSON_BASE64 não definidos. O APK será compilado com suporte a importação em runtime do google-services.json."
             fi
           else
             echo "app/google-services.json encontrado no repositório."
           fi
+          echo "restored_google_services=${RESTORED_GOOGLE_SERVICES}" >> "$GITHUB_OUTPUT"
+
+          # Determina variante alvo (release se secrets válidos em push/dispatch; caso contrário debug estável)
+          BUILD_VARIANT="debug"
+          if { [ "${GITHUB_EVENT_NAME}" = "push" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; } \
+            && [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Secrets de Release detectados; validando keystore..."
+            RELEASE_KS="$RUNNER_TEMP/my-upload-key.jks"
+            if printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$RELEASE_KS" && [ -s "$RELEASE_KS" ]; then
+              if keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" >/dev/null 2>&1; then
+                if ! keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
+                  DETECTED_ALIAS=$(keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" 2>/dev/null | awk -F',' '/PrivateKeyEntry/ {print $1; exit}' || true)
+                  if [ -n "$DETECTED_ALIAS" ]; then
+                    echo "Alias 'upload' não encontrado; renomeando temporariamente alias '${DETECTED_ALIAS}' -> 'upload' na cópia de build..."
+                    keytool -changealias \
+                      -keystore "$RELEASE_KS" \
+                      -storepass "$STORE_PASSWORD" \
+                      -alias "$DETECTED_ALIAS" \
+                      -destalias upload \
+                      -keypass "$KEY_PASSWORD" >/dev/null 2>&1 || true
+                  fi
+                fi
+                if keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
+                  cp "$RELEASE_KS" my-upload-key.jks
+                  echo "KEYSTORE_PATH=${RELEASE_KS}" >> "$GITHUB_ENV"
+                  BUILD_VARIANT="release"
+                else
+                  echo "::warning::Keystore de Release não possui alias 'upload' acessível com KEY_PASSWORD/STORE_PASSWORD. Usando fallback para build debug estável."
+                fi
+              else
+                echo "::warning::Falha ao abrir keystore de Release com STORE_PASSWORD. Usando fallback para build debug estável."
+              fi
+            else
+              echo "::warning::KEYSTORE_BASE64 inválido ou vazio após decodificação Base64. Usando fallback para build debug estável."
+            fi
+          fi
+
+          # Prepara e valida debug.keystore (necessário para variante debug e fallback seguro)
+          if [ ! -s debug.keystore ]; then
+            rm -f debug.keystore
+            if [ -s debug.keystore.base64 ]; then
+              tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore || true
+            elif [ -s .ci-debug-keystore/debug.keystore ]; then
+              cp .ci-debug-keystore/debug.keystore debug.keystore
+            fi
+          fi
+          if ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+            rm -f debug.keystore
+            mkdir -p .ci-debug-keystore
+            keytool -genkeypair -v -noprompt \
+              -keystore .ci-debug-keystore/debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=A.O.Jarvis Debug,O=A.O.Jarvis,C=BR"
+            cp .ci-debug-keystore/debug.keystore debug.keystore
+          fi
+
+          echo "Variante de build selecionada: ${BUILD_VARIANT}"
+          echo "build_variant=${BUILD_VARIANT}" >> "$GITHUB_OUTPUT"
+
+      - name: Inicializar CodeQL
+        if: github.event_name != 'workflow_dispatch' || inputs.run_codeql != false
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - name: Compilar fontes Kotlin/Java (extração CodeQL + base reaproveitada pelo APK)
+        if: github.event_name != 'workflow_dispatch' || inputs.run_codeql != false
+        env:
+          GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+          if [ "${{ steps.prep_env.outputs.build_variant }}" = "release" ]; then
+            COMPILE_TASKS=(:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac)
+          else
+            COMPILE_TASKS=(:app:compileDebugKotlin :app:compileDebugJavaWithJavac)
+          fi
+
+          echo "Compilando ${COMPILE_TASKS[*]} sob rastreamento CodeQL..."
+          gradle "${COMPILE_TASKS[@]}" \
+            --no-daemon \
+            --no-configuration-cache \
+            --no-build-cache \
+            --no-parallel \
+            --max-workers=2 \
+            --stacktrace \
+            "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+
+      - name: Detectar configuração do Code Scanning (evita conflito com Default Setup)
+        id: codeql_mode
+        if: github.event_name != 'workflow_dispatch' || inputs.run_codeql != false
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUESTED_MODE: ${{ github.event.inputs.codeql_sarif_upload || 'auto' }}
+        run: |
+          set -euo pipefail
+          unset LD_PRELOAD SEMMLE_PRELOAD_libtrace CODEQL_EXTRACTOR_JAVA_WIP_DATABASE CODEQL_TRACER_LOG || true
+
+          UPLOAD_MODE="always"
+          REASON="default-setup desativado (envio direto para GitHub Code Scanning)"
+
+          if [ "$REQUESTED_MODE" = "always" ]; then
+            UPLOAD_MODE="always"
+            REASON="forçado manualmente via input codeql_sarif_upload=always"
+          elif [ "$REQUESTED_MODE" = "never" ]; then
+            UPLOAD_MODE="never"
+            REASON="desativado manualmente via input codeql_sarif_upload=never (SARIF local)"
+          else
+            DETECTION=$(python3 - "$GITHUB_REPOSITORY" <<'PYDETECT'
+          import json, os, sys, urllib.error, urllib.request
+
+          repo = sys.argv[1]
+          token = os.environ.get("GH_TOKEN", "")
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "A.O.Jarvis-CI",
+          }
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
+
+          def api_get(path):
+              req = urllib.request.Request(f"https://api.github.com/repos/{repo}/{path}", headers=headers)
+              try:
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      return resp.status, json.loads(resp.read().decode("utf-8"))
+              except urllib.error.HTTPError as e:
+                  return e.code, None
+              except Exception:
+                  return 0, None
+
+          status, data = api_get("code-scanning/default-setup")
+          if status == 200 and isinstance(data, dict):
+              state = data.get("state", "")
+              if state == "configured":
+                  print("never|GitHub CodeQL Default Setup está ativo nas configurações do repositório; SARIF salvo localmente sem conflito.")
+                  sys.exit(0)
+              if state == "not-configured":
+                  print("always|GitHub CodeQL Default Setup está desativado; SARIF será enviado ao GitHub Code Scanning.")
+                  sys.exit(0)
+
+          # Fallback quando o token não tem permissão para consultar default-setup diretamente
+          a_status, analyses = api_get("code-scanning/analyses?per_page=20")
+          if a_status == 200 and isinstance(analyses, list):
+              has_default = any(
+                  isinstance(item, dict)
+                  and str(item.get("analysis_key", "")).startswith("dynamic/github-code-scanning/codeql")
+                  for item in analyses
+              )
+              if has_default:
+                  print("never|Análise do GitHub CodeQL Default Setup detectada no histórico; SARIF salvo localmente sem conflito.")
+                  sys.exit(0)
+              print("always|Nenhuma análise conflitante do Default Setup detectada; SARIF será enviado ao GitHub Code Scanning.")
+              sys.exit(0)
+
+          print(f"never|API Code Scanning indisponível (status default-setup={status}, analyses={a_status}); SARIF salvo localmente por segurança.")
+          PYDETECT
+            )
+            UPLOAD_MODE="${DETECTION%%|*}"
+            REASON="${DETECTION#*|}"
+          fi
+
+          echo "Modo de envio SARIF CodeQL: ${UPLOAD_MODE} (${REASON})"
+          echo "upload_mode=${UPLOAD_MODE}" >> "$GITHUB_OUTPUT"
+          echo "reason=${REASON}" >> "$GITHUB_OUTPUT"
+
+      - name: Executar análise CodeQL
+        if: github.event_name != 'workflow_dispatch' || inputs.run_codeql != false
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
+          output: codeql-results
+          upload: ${{ steps.codeql_mode.outputs.upload_mode }}
+
+      - name: Publicar resumo da análise CodeQL no Job Summary
+        if: github.event_name != 'workflow_dispatch' || inputs.run_codeql != false
+        env:
+          UPLOAD_MODE: ${{ steps.codeql_mode.outputs.upload_mode }}
+          MODE_REASON: ${{ steps.codeql_mode.outputs.reason }}
+        run: |
+          set -euo pipefail
+          unset LD_PRELOAD SEMMLE_PRELOAD_libtrace CODEQL_EXTRACTOR_JAVA_WIP_DATABASE CODEQL_TRACER_LOG || true
+          mkdir -p codeql-results
+
+          python3 - "$UPLOAD_MODE" "$MODE_REASON" <<'PYSARIF' >> "$GITHUB_STEP_SUMMARY"
+          import glob, json, os, sys
+
+          upload_mode, reason = sys.argv[1:3]
+          sarif_files = sorted(glob.glob("codeql-results/*.sarif"))
+          total = 0
+          by_level = {"error": 0, "warning": 0, "note": 0}
+          samples = []
+
+          for path in sarif_files:
+              try:
+                  with open(path, "r", encoding="utf-8") as f:
+                      doc = json.load(f)
+                  for run in doc.get("runs", []):
+                      for res in run.get("results", []):
+                          total += 1
+                          lvl = str(res.get("level", "warning")).lower()
+                          by_level[lvl] = by_level.get(lvl, 0) + 1
+                          if len(samples) < 10:
+                              rule_id = res.get("ruleId", "unknown")
+                              msg = (res.get("message", {}) or {}).get("text", "").splitlines()[0][:140]
+                              samples.append(f"- `[{lvl.upper()}]` **{rule_id}**: {msg}")
+              except Exception as exc:
+                  samples.append(f"- Erro ao ler `{os.path.basename(path)}`: {exc}")
+
+          print("## Análise de Segurança CodeQL (java-kotlin)")
+          print(f"- **Arquivos SARIF gerados:** `{len(sarif_files)}`")
+          print(f"- **Total de achados:** `{total}` (`error`: `{by_level.get('error', 0)}`, `warning`: `{by_level.get('warning', 0)}`, `note`: `{by_level.get('note', 0)}`)")
+          print(f"- **Envio SARIF para aba Security:** `{upload_mode}` — {reason}")
+          if upload_mode == "never":
+              print("> **Dica:** Para publicar estes achados diretamente na aba *Security → Code scanning* do GitHub, desative o *Default setup* em **Settings → Code security → Code scanning** (mudando para *Advanced*). O workflow detectará a mudança automaticamente na próxima execução.")
+          if samples:
+              print("\n### Amostra de Achados")
+              for line in samples:
+                  print(line)
+          print()
+          PYSARIF
+
+      - name: Anexar relatório SARIF (PR / Execução Agendada)
+        if: (github.event_name == 'pull_request' || github.event_name == 'schedule') && (github.event_name != 'workflow_dispatch' || inputs.run_codeql != false)
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeql-sarif-java-kotlin
+          path: codeql-results/*.sarif
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Empacotar, assinar APK e gerar notas da versão
+        id: build_apk
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          BUILD_VARIANT: ${{ steps.prep_env.outputs.build_variant }}
+          GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+        run: |
+          set -euo pipefail
+          # Desativa o rastreador nativo do CodeQL antes do empacotamento/assinatura do APK
+          unset LD_PRELOAD SEMMLE_PRELOAD_libtrace CODEQL_EXTRACTOR_JAVA_WIP_DATABASE CODEQL_TRACER_LOG || true
+
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
 
           GRADLE_CI_FLAGS=(
             --no-daemon
             --no-configuration-cache
             --no-build-cache
             --stacktrace
-            "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+            "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
           )
 
           # Localiza o APK gerado sem risco de SIGPIPE em set -o pipefail e consultando output-metadata.json
@@ -271,86 +443,11 @@ jobs:
             return 1
           }
 
-          prepare_debug_keystore() {
-            if [ ! -s debug.keystore ]; then
-              rm -f debug.keystore
-              if [ -s debug.keystore.base64 ]; then
-                tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
-              elif [ -s .ci-debug-keystore/debug.keystore ]; then
-                cp .ci-debug-keystore/debug.keystore debug.keystore
-              else
-                mkdir -p .ci-debug-keystore
-                keytool -genkeypair -v -noprompt \
-                  -keystore .ci-debug-keystore/debug.keystore \
-                  -storepass android \
-                  -alias androiddebugkey \
-                  -keypass android \
-                  -keyalg RSA \
-                  -keysize 2048 \
-                  -validity 10000 \
-                  -dname "CN=A.O.Jarvis Debug,O=A.O.Jarvis,C=BR"
-                cp .ci-debug-keystore/debug.keystore debug.keystore
-              fi
-            fi
-            if ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
-              echo "::warning::debug.keystore inválido; recriando a partir de debug.keystore.base64 ou gerando novo..."
-              rm -f debug.keystore
-              if [ -s debug.keystore.base64 ]; then
-                tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
-              else
-                mkdir -p .ci-debug-keystore
-                keytool -genkeypair -v -noprompt \
-                  -keystore .ci-debug-keystore/debug.keystore \
-                  -storepass android \
-                  -alias androiddebugkey \
-                  -keypass android \
-                  -keyalg RSA \
-                  -keysize 2048 \
-                  -validity 10000 \
-                  -dname "CN=A.O.Jarvis Debug,O=A.O.Jarvis,C=BR"
-                cp .ci-debug-keystore/debug.keystore debug.keystore
-              fi
-            fi
-          }
-
           APK_PATH=""
           BUILD_TYPE=""
-          USE_RELEASE_BUILD=false
 
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "Secrets de Release detectados; validando keystore..."
-            RELEASE_KS="$RUNNER_TEMP/my-upload-key.jks"
-            if printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$RELEASE_KS" && [ -s "$RELEASE_KS" ]; then
-              if keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" >/dev/null 2>&1; then
-                if ! keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
-                  DETECTED_ALIAS=$(keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" 2>/dev/null | awk -F',' '/PrivateKeyEntry/ {print $1; exit}' || true)
-                  if [ -n "$DETECTED_ALIAS" ]; then
-                    echo "Alias 'upload' não encontrado; renomeando temporariamente alias '${DETECTED_ALIAS}' -> 'upload' na cópia de build..."
-                    keytool -changealias \
-                      -keystore "$RELEASE_KS" \
-                      -storepass "$STORE_PASSWORD" \
-                      -alias "$DETECTED_ALIAS" \
-                      -destalias upload \
-                      -keypass "$KEY_PASSWORD" >/dev/null 2>&1 || true
-                  fi
-                fi
-                if keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
-                  export KEYSTORE_PATH="$RELEASE_KS"
-                  cp "$RELEASE_KS" my-upload-key.jks
-                  USE_RELEASE_BUILD=true
-                else
-                  echo "::warning::Keystore de Release não possui alias 'upload' acessível com KEY_PASSWORD/STORE_PASSWORD. Usando fallback para build debug estável."
-                fi
-              else
-                echo "::warning::Falha ao abrir keystore de Release com STORE_PASSWORD. Usando fallback para build debug estável."
-              fi
-            else
-              echo "::warning::KEYSTORE_BASE64 inválido ou vazio após decodificação Base64. Usando fallback para build debug estável."
-            fi
-          fi
-
-          if [ "$USE_RELEASE_BUILD" = "true" ]; then
-            echo "Compilando APK de Release assinado..."
+          if [ "$BUILD_VARIANT" = "release" ]; then
+            echo "Empacotando e assinando APK de Release (reaproveitando classes já compiladas)..."
             gradle :app:assembleRelease :app:packageRelease "${GRADLE_CI_FLAGS[@]}"
             APK_PATH=$(find_built_apk release || true)
             if [ -n "$APK_PATH" ] && [ -f "$APK_PATH" ]; then
@@ -363,8 +460,7 @@ jobs:
           fi
 
           if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
-            echo "Compilando APK debug com chave estável..."
-            prepare_debug_keystore
+            echo "Empacotando e assinando APK debug com chave estável (reaproveitando classes já compiladas)..."
             gradle :app:assembleDebug :app:packageDebug "${GRADLE_CI_FLAGS[@]}"
             APK_PATH=$(find_built_apk debug || true)
             BUILD_TYPE="debug"
@@ -584,7 +680,8 @@ jobs:
 
           cat RELEASE_NOTES.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Anexar artefato da Build com APK e Descrição das Alterações
+      - name: Anexar artefato da Build (APK, Notas e SARIF)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: A.O.Jarvis-${{ steps.build_apk.outputs.tag_name }}-build-${{ steps.build_apk.outputs.version_code }}
@@ -592,9 +689,11 @@ jobs:
             ${{ steps.build_apk.outputs.apk_file }}
             RELEASE_NOTES.txt
             RELEASE_NOTES.md
+            codeql-results/*.sarif
           retention-days: 30
 
       - name: Publicar GitHub Release com APK e Notas da Versão
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.build_apk.outputs.tag_name }}
@@ -608,6 +707,7 @@ jobs:
 
       - name: Gerar repositório estático F-Droid válido e íntegro
         id: build_fdroid
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
           FDROID_KEYSTORE_BASE64: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
           FDROID_KEYSTORE_PASS: ${{ secrets.FDROID_KEYSTORE_PASS }}
@@ -618,6 +718,7 @@ jobs:
           PURGE_OLD_APKS: ${{ github.event.inputs.purge_old_apks || 'false' }}
         run: |
           set -euo pipefail
+          unset LD_PRELOAD SEMMLE_PRELOAD_libtrace CODEQL_EXTRACTOR_JAVA_WIP_DATABASE CODEQL_TRACER_LOG || true
           sudo apt-get update -qq
           sudo apt-get install -y -qq fdroidserver apksigner aapt python3
 
@@ -1016,9 +1117,18 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publicar repositório F-Droid no branch gh-pages
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./fdroid-site
           publish_branch: gh-pages
           force_orphan: true
+
+      - name: Limpeza segura de credenciais e arquivos temporários
+        if: always()
+        run: |
+          rm -f my-upload-key.jks debug.keystore "${RUNNER_TEMP:-/tmp}/my-upload-key.jks"
+          if [ "${{ steps.prep_env.outputs.restored_google_services }}" = "1" ]; then
+            rm -f app/google-services.json
+          fi

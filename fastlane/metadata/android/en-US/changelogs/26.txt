@@ -1,0 +1,4 @@
+v1.11.4 (Build 26):
+- Refactored CI/CD into a single optimized sequential job (CodeQL + APK Build/Sign + GitHub Release + F-Droid + GitHub Pages), eliminating duplicate checkout, JDK, Gradle, keystore, and compilation steps.
+- Resolved GitHub CodeQL Default Setup SARIF upload conflict automatically: runs full CodeQL analysis in a compatible java-kotlin matrix, writes SARIF summary & artifact safely when Default Setup is enabled, and auto-enables direct Code Scanning uploads once Default Setup is disabled.
+- Isolated CodeQL native tracer before APK signing/F-Droid steps and enforced guaranteed credential cleanup.

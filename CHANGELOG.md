@@ -6,6 +6,17 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.11.4] - Build 26
+### Alterado & Corrigido (Pipeline Unificado & CodeQL)
+- **Refatoração para um único Job sequencial otimizado (`.github/workflows/release-fdroid.yml`)**:
+  - Eliminadas redundâncias de checkout, JDK 21, Gradle 9.3.1, licenças Android SDK, preparo de keystores e compilação dupla — o APK agora reaproveita diretamente as classes Kotlin/Java e saídas KSP já compiladas na etapa do CodeQL, reduzindo o tempo total de execução.
+  - Desativação explícita do rastreador nativo do CodeQL (`LD_PRELOAD`) após a extração para manter empacotamento, assinatura (`apksigner`) e publicação F-Droid rápidos e isolados, com etapa garantida `if: always()` de limpeza de credenciais temporárias.
+- **Resolução automática do conflito CodeQL *Default Setup* vs SARIF**:
+  - Mantida matriz compatível `java-kotlin` (`build-mode: manual`) em `codeql-action@v4`.
+  - Adicionada detecção automática via API do GitHub (`code-scanning/default-setup` + fallback `code-scanning/analyses`): quando o *Default Setup* ainda está habilitado no repositório, a análise CodeQL roda integralmente com `upload: never`, gera e resume o SARIF no *Job Summary* e o anexa ao artefato sem falhar; ao desativar o *Default Setup* nas configurações do repositório, o envio direto para a aba *Security* é reativado automaticamente.
+
+---
+
 ## [1.11.3] - Build 25
 ### Alterado & Corrigido (CI/CD & CodeQL)
 - **Unificação de Workflows do GitHub Actions**: o workflow separado `codeql.yml` foi mesclado dentro de `.github/workflows/release-fdroid.yml` (**A.O.Jarvis — CI, Segurança (CodeQL), Release & F-Droid**), centralizando análise de segurança CodeQL, build do APK, GitHub Release, F-Droid e GitHub Pages em um único fluxo.

@@ -16,6 +16,16 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.11.4",
+            versionCode = 26,
+            headline = "Job Único Sequencial Otimizado & Fim do Conflito CodeQL Default Setup",
+            changes = listOf(
+                "Pipeline CI/CD refatorado em um único job sequencial: checkout, JDK 21, Gradle 9.3.1, SDK, keystores e compilação Kotlin/Java executados uma única vez e reaproveitados no empacotamento do APK.",
+                "Detecção automática de conflito com o CodeQL Default Setup do GitHub: quando o Default Setup está ativo, o SARIF é gerado, resumido no Job Summary e anexado ao artefato sem falhar; ao desativá-lo, o envio direto para a aba Security ativa automaticamente.",
+                "Isolamento seguro do rastreador CodeQL antes da assinatura do APK e F-Droid, com limpeza garantida (if: always()) de credenciais temporárias."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.11.3",
             versionCode = 25,
             headline = "Workflow Unificado de CI/Segurança/Release & Correção do CodeQL v4",
