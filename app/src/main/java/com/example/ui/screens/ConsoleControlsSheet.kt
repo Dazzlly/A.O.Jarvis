@@ -85,6 +85,7 @@ fun ConsoleControlsSheet(
     onClearChat: () -> Unit,
     onSelectAgent: (String) -> Unit,
     onSelectRoutingMode: (RoutingMode) -> Unit,
+    onSelectGeminiModel: (String) -> Unit = {},
     onSelectExternalProvider: (String) -> Unit,
     onSelectConsoleMode: (Int) -> Unit,
     onToggleWakeWord: () -> Unit,
@@ -164,6 +165,27 @@ fun ConsoleControlsSheet(
                             selected = settings.routingMode == mode,
                             onClick = { onSelectRoutingMode(mode) },
                             label = { Text(mode.label) }
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "gemini-4-hydrogen" to "4 Hydrogen",
+                        "gemini-3.5-flash-lite" to "3.5 Flash-Lite",
+                        "gemini-3.8-flash" to "3.8 Flash",
+                        "gemini-4-argon" to "4 Argon"
+                    ).forEach { (modelId, label) ->
+                        FilterChip(
+                            selected = settings.geminiModel.equals(modelId, ignoreCase = true),
+                            onClick = { onSelectGeminiModel(modelId) },
+                            leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("console_gemini_tier_$modelId")
                         )
                     }
                 }

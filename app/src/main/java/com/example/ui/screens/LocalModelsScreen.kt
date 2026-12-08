@@ -119,7 +119,12 @@ fun LocalModelsScreen(
     onDeleteModelAndFreeSpace: (LocalModelSpec, String, String?, Long, Boolean) -> Unit,
     onAddCustomModel: (String, String, String, String, Boolean, Boolean, Boolean, Boolean) -> Unit,
     onDeleteCustomModel: (String) -> Unit,
-    onSetModelAsDefault: (LocalModelSpec, String, Boolean) -> Unit,
+    onSetModelAsDefault: (LocalModelSpec, String, Boolean, String?) -> Unit,
+    lastModelTestResult: com.example.engine.OllamaModelTestResult? = null,
+    isTestingModel: Boolean = false,
+    onTestSelectedModel: (String, String) -> Unit = { _, _ -> },
+    onAutoDetectOllama: () -> Unit = {},
+    onImportGgufIntoOllama: (LocalModelSpec, DownloadedLocalModelFile, String) -> Unit = { _, _, _ -> },
     onToggleAutoSpeak: (Boolean) -> Unit,
     onOpenTtsSettings: () -> Unit,
     onToggleScreenShare: () -> Unit,
@@ -269,7 +274,92 @@ fun LocalModelsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        val activeModelIsInstalled = installedOllamaModels.any { installed ->
+                            val cleanActive = settings.ollamaModel.trim().lowercase()
+                            val cleanInst = installed.name.trim().lowercase()
+                            cleanActive == cleanInst || cleanActive.removeSuffix(":latest") == cleanInst.removeSuffix(":latest")
+                        }
+                        val readinessLabel = when {
+                            ollamaHealth?.isReachable != true -> "Status: Ollama offline ou não verificado"
+                            activeModelIsInstalled && settings.routingMode == RoutingMode.OLLAMA -> "Status: Instalado e pronto em uso local!"
+                            activeModelIsInstalled -> "Status: Instalado no Ollama (roteamento: ${settings.routingMode.label})"
+                            else -> "Status: '${settings.ollamaModel}' ainda não baixado no Ollama"
+                        }
+                        Text(
+                            text = readinessLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (activeModelIsInstalled && ollamaHealth?.isReachable == true) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.tertiary
+                            }
+                        )
                     }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // 1-Tap Verify Chosen Model & Auto-Detect Ollama Bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onAutoDetectOllama,
+                    enabled = !isProbingOllama,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("local_models_autodetect_button")
+                ) {
+                    Text("Auto-Detectar", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Button(
+                    onClick = { onTestSelectedModel(ollamaUrlDraft, settings.ollamaModel) },
+                    enabled = !isTestingModel && settings.ollamaModel.isNotBlank(),
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .testTag("local_models_test_selected_button")
+                ) {
+                    if (isTestingModel) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Testando…", maxLines = 1)
+                    } else {
+                        Text("Testar Modelo Ativo", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+
+            if (lastModelTestResult != null) {
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (lastModelTestResult.isSuccess) {
+                        MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f)
+                    } else {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("local_models_test_result_card")
+                ) {
+                    Text(
+                        text = if (lastModelTestResult.isSuccess) {
+                            val speed = if (lastModelTestResult.tokensPerSec > 0.0) {
+                                String.format(Locale.US, " · %.1f tok/s", lastModelTestResult.tokensPerSec)
+                            } else ""
+                            "Teste OK (${lastModelTestResult.modelTag} · ${lastModelTestResult.latencyMs}ms$speed): \"${lastModelTestResult.replyPreview}\""
+                        } else {
+                            "Teste falhou (${lastModelTestResult.modelTag}): ${lastModelTestResult.errorMessage ?: "erro"}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(10.dp)
+                    )
                 }
             }
         }
@@ -564,7 +654,8 @@ fun LocalModelsScreen(
                                                 selected = isDefault,
                                                 onClick = {
                                                     onUpdateOllamaConfig(ollamaUrlDraft, installed.name)
-                                                    Toast.makeText(context, "${installed.name} definido como padrão", Toast.LENGTH_SHORT).show()
+                                                    onUpdateRoutingMode(RoutingMode.OLLAMA)
+                                                    Toast.makeText(context, "${installed.name} ativado como modelo local padrão", Toast.LENGTH_SHORT).show()
                                                 },
                                                 label = {
                                                     Text(
@@ -672,8 +763,21 @@ fun LocalModelsScreen(
                     }
                 },
                 onSetDefault = {
-                    onSetModelAsDefault(model, ollamaUrlDraft, false)
-                    Toast.makeText(context, "${model.displayName} definido como modelo padrão", Toast.LENGTH_SHORT).show()
+                    onSetModelAsDefault(model, ollamaUrlDraft, true, installedOllamaMatch?.name)
+                    val msg = if (isInstalledInOllama) {
+                        "${model.displayName} ativado e pronto para uso no Chat!"
+                    } else if (downloadedFile != null) {
+                        "${model.displayName} selecionado. Toque em 'Importar no Ollama' para executá-lo."
+                    } else {
+                        "${model.displayName} selecionado como padrão. Baixe no Ollama antes de conversar."
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                },
+                onImportGgufToOllama = {
+                    if (downloadedFile != null) {
+                        onUpdateOllamaConfig(ollamaUrlDraft, model.ollamaTag)
+                        onImportGgufIntoOllama(model, downloadedFile, ollamaUrlDraft)
+                    }
                 },
                 onRequestDelete = {
                     if (isInstalledInOllama || downloadedFile != null) {
@@ -754,14 +858,17 @@ fun LocalModelsScreen(
 
     // Post-Download Prompt: "Definir como Padrão?"
     if (pendingDefaultPrompt != null) {
+        val exactMatch = installedOllamaModels.firstOrNull {
+            LocalModelCatalogHelper.matchesActiveOllamaModel(pendingDefaultPrompt, it.name)
+        }?.name
         SetDownloadedModelDefaultDialog(
             model = pendingDefaultPrompt,
             onSetDefaultAndSwitchToOllama = {
-                onSetModelAsDefault(pendingDefaultPrompt, ollamaUrlDraft, true)
+                onSetModelAsDefault(pendingDefaultPrompt, ollamaUrlDraft, true, exactMatch)
                 onDismissDefaultPrompt()
             },
             onSetDefaultOnly = {
-                onSetModelAsDefault(pendingDefaultPrompt, ollamaUrlDraft, false)
+                onSetModelAsDefault(pendingDefaultPrompt, ollamaUrlDraft, false, exactMatch)
                 onDismissDefaultPrompt()
             },
             onDismiss = onDismissDefaultPrompt
@@ -787,6 +894,7 @@ private fun LocalModelCatalogCard(
     onCancelDownload: () -> Unit,
     onDownloadDirectFile: () -> Unit,
     onSetDefault: () -> Unit,
+    onImportGgufToOllama: () -> Unit = {},
     onRequestDelete: () -> Unit
 ) {
     val isDownloaded = isInstalledInOllama || downloadedFile != null
@@ -1023,6 +1131,20 @@ private fun LocalModelCatalogCard(
                     ) {
                         Text("Usar Padrão", maxLines = 1)
                     }
+                }
+            }
+
+            if (downloadedFile != null && !isInstalledInOllama) {
+                FilledTonalButton(
+                    onClick = onImportGgufToOllama,
+                    enabled = !isDownloadBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("import_gguf_ollama_${model.id}")
+                ) {
+                    Icon(Icons.Rounded.Hub, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Importar peso .gguf no Ollama para usar")
                 }
             }
 

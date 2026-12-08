@@ -1,11 +1,18 @@
 package com.example.engine
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.location.Location
+import android.location.LocationManager
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.cloud.CrashlyticsLogger
 import com.example.cloud.FirebaseRuntimeConfig
+import com.example.data.DEFAULT_GEMINI_MODEL
 import com.example.data.JarvisSettings
 import com.example.data.MemoryEntity
 import com.google.firebase.Firebase
@@ -13,11 +20,14 @@ import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.LatLng
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.RetrievalConfig
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.Tool
+import com.google.firebase.ai.type.ToolConfig
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
@@ -30,7 +40,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
 
 private const val TAG = "GeminiInferenceEngine"
-private const val PRIMARY_TIMEOUT_MS = 28_000L
+private const val PRIMARY_TIMEOUT_MS = 26_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
 private const val FALLBACK_GEMINI_MODEL = "gemini-3.5-flash-lite"
 
@@ -46,6 +56,29 @@ private val TRANSIENT_PHRASES = listOf(
     "rate limit",
     "too many requests",
     "deadline exceeded"
+)
+
+private val MAPS_INTENT_KEYWORDS = listOf(
+    "perto de mim",
+    "próximo de mim",
+    "proximo de mim",
+    "onde fica",
+    "endereço de",
+    "endereco de",
+    "restaurante",
+    "cafeteria",
+    "farmácia",
+    "farmacia",
+    "hospital",
+    "posto de gasolina",
+    "hotel",
+    "mercado",
+    "padaria",
+    "rota para",
+    "como chegar",
+    "google maps",
+    "no mapa",
+    "lugares para"
 )
 
 data class GeminiApiProbeResult(
@@ -77,12 +110,33 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         }
     }
 
+    private fun shouldEnableMapsGrounding(prompt: String): Boolean {
+        val lower = prompt.lowercase()
+        return MAPS_INTENT_KEYWORDS.any { lower.contains(it) }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun readDeviceLatLngSafely(): LatLng? {
+        val ctx = appContext ?: return null
+        val hasFine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) return null
+        return runCatching {
+            val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+            val best: Location = lm.getProviders(true)
+                .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+                .minByOrNull { it.accuracy } ?: return null
+            LatLng(best.latitude, best.longitude)
+        }.getOrNull()
+    }
+
     private fun buildModel(
         modelName: String,
         settings: JarvisSettings,
         memories: List<MemoryEntity>,
         selfAwarenessContext: String,
-        enableGoogleSearch: Boolean
+        enableGoogleSearch: Boolean,
+        enableGoogleMaps: Boolean
     ): GenerativeModel {
         val memoryBlock = if (memories.isNotEmpty()) {
             buildString {
@@ -98,6 +152,22 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         }
         val fullInstruction = baseInstruction + selfAwarenessContext + memoryBlock
 
+        val toolsList = buildList {
+            if (enableGoogleSearch) add(Tool.googleSearch())
+            if (enableGoogleMaps) add(Tool.googleMaps())
+        }.takeIf { it.isNotEmpty() }
+
+        val toolConfig = if (enableGoogleMaps) {
+            ToolConfig(
+                retrievalConfig = RetrievalConfig.builder()
+                    .setLatLng(readDeviceLatLngSafely())
+                    .setLanguageCode("pt-BR")
+                    .build()
+            )
+        } else {
+            null
+        }
+
         val level = resolveThinkingLevel(modelName)
         return Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = modelName,
@@ -107,7 +177,8 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
                     thinkingLevel = level
                 }
             },
-            tools = if (enableGoogleSearch) listOf(Tool.googleSearch()) else null,
+            tools = toolsList,
+            toolConfig = toolConfig,
             systemInstruction = content { text(fullInstruction) }
         )
     }
@@ -128,7 +199,7 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
     /**
      * Testa a conectividade real com o Gemini via Firebase AI Logic (incluindo App Check).
      */
-    suspend fun probeConnectivity(modelNameOverride: String = "gemini-3.8-flash"): GeminiApiProbeResult {
+    suspend fun probeConnectivity(modelNameOverride: String = DEFAULT_GEMINI_MODEL): GeminiApiProbeResult {
         val modelName = com.example.data.normalizeSupportedGeminiModel(modelNameOverride)
         val startMs = System.currentTimeMillis()
         val initError = ensureFirebaseReady()
@@ -246,6 +317,7 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         settings: JarvisSettings,
         selfAwarenessContext: String = "",
         attachedBitmap: Bitmap? = null,
+        attachedDocument: AttachedDocumentPayload? = null,
         modelOverride: String? = null
     ): Flow<InferenceStreamEvent> = flow {
         val startMs = System.currentTimeMillis()
@@ -254,6 +326,7 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         )
         var usedModelName = primaryModelName
         val accumulated = StringBuilder()
+        val groundedSources = linkedMapOf<String, String>() // uri -> label
 
         val initError = ensureFirebaseReady()
         if (initError != null) {
@@ -269,33 +342,55 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         }
 
         val chatHistory = sanitizeChatHistory(history)
+        val wantMapsTool = attachedDocument == null && shouldEnableMapsGrounding(prompt)
 
         suspend fun runStreamAttempt(
             targetModel: String,
             timeoutMs: Long,
-            useGoogleSearch: Boolean
+            useGoogleSearch: Boolean,
+            useGoogleMaps: Boolean
         ) {
             accumulated.clear()
+            groundedSources.clear()
             usedModelName = targetModel
             val model = buildModel(
                 modelName = targetModel,
                 settings = settings,
                 memories = memories,
                 selfAwarenessContext = selfAwarenessContext,
-                enableGoogleSearch = useGoogleSearch
+                enableGoogleSearch = useGoogleSearch,
+                enableGoogleMaps = useGoogleMaps
             )
             withTimeout(timeoutMs) {
                 val chat = model.startChat(history = chatHistory)
-                val streamFlow = if (attachedBitmap != null && !attachedBitmap.isRecycled) {
-                    val visionPrompt = buildString {
-                        append("[IMAGEM DA TELA DO USUÁRIO COMPARTILHADA EM TEMPO REAL]\n")
-                        append("Analise atentamente o conteúdo visível na tela anexada (textos, apps, botões, imagens, erros ou contexto) para responder ao pedido do usuário.\n\n")
-                        append(prompt)
-                    }
+                val hasBitmap = attachedBitmap != null && !attachedBitmap.isRecycled
+                val hasDoc = attachedDocument != null && attachedDocument.isReady
+
+                val streamFlow = if (hasBitmap || hasDoc) {
                     chat.sendMessageStream(
                         content(role = "user") {
-                            image(attachedBitmap)
-                            text(visionPrompt)
+                            if (hasBitmap && attachedBitmap != null) {
+                                image(attachedBitmap)
+                            }
+                            if (hasDoc && attachedDocument != null) {
+                                val pdfBytes = attachedDocument.inlinePdfBytes
+                                if (pdfBytes != null && pdfBytes.isNotEmpty()) {
+                                    inlineData(pdfBytes, "application/pdf")
+                                }
+                            }
+                            val combinedPrompt = buildString {
+                                if (hasBitmap) {
+                                    append("[IMAGEM DA TELA DO USUÁRIO COMPARTILHADA EM TEMPO REAL]\n")
+                                    append("Analise atentamente o conteúdo visível na tela anexada (textos, apps, botões, imagens, erros ou contexto) para responder ao pedido do usuário.\n\n")
+                                }
+                                if (hasDoc && attachedDocument != null && attachedDocument.inlinePdfBytes == null) {
+                                    append("[DOCUMENTO ANEXADO: ${attachedDocument.displayName} (${attachedDocument.kind.label})]\n")
+                                    append(attachedDocument.extractedText.take(26_000))
+                                    append("\n\n")
+                                }
+                                append(prompt)
+                            }
+                            text(combinedPrompt)
                         }
                     )
                 } else {
@@ -303,6 +398,20 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
                 }
 
                 streamFlow.collect { chunk ->
+                    // Collect grounding citations from Google Search & Google Maps metadata
+                    chunk.candidates.firstOrNull()?.groundingMetadata?.groundingChunks?.forEach { gChunk ->
+                        val web = gChunk.web
+                        if (web != null && !web.uri.isNullOrBlank()) {
+                            val title = web.title?.takeIf { it.isNotBlank() } ?: web.domain.orEmpty()
+                            groundedSources[web.uri.orEmpty()] = title.ifBlank { web.uri.orEmpty() }
+                        }
+                        val maps = gChunk.maps
+                        if (maps != null && !maps.uri.isNullOrBlank()) {
+                            val title = maps.title?.takeIf { it.isNotBlank() } ?: "Google Maps"
+                            groundedSources[maps.uri.orEmpty()] = "📍 $title"
+                        }
+                    }
+
                     val chunkText = chunk.text.orEmpty()
                     if (chunkText.isNotEmpty()) {
                         accumulated.append(chunkText)
@@ -322,11 +431,12 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         try {
             var succeeded = false
             try {
-                // Primary attempt with live Google Search grounding enabled
+                // Primary attempt with live Google Search (+ Google Maps when location/places intent detected)
                 runStreamAttempt(
                     targetModel = primaryModelName,
                     timeoutMs = PRIMARY_TIMEOUT_MS,
-                    useGoogleSearch = true
+                    useGoogleSearch = true,
+                    useGoogleMaps = wantMapsTool
                 )
                 succeeded = true
             } catch (e: TimeoutCancellationException) {
@@ -336,15 +446,18 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
                 throw e
             } catch (e: Exception) {
                 val msgLower = e.message.orEmpty().lowercase()
-                val isSearchToolUnsupported = msgLower.contains("google_search") ||
+                val isToolUnsupported = msgLower.contains("google_search") ||
+                    msgLower.contains("google_maps") ||
                     msgLower.contains("search grounding") ||
+                    msgLower.contains("maps grounding") ||
                     (msgLower.contains("400") && msgLower.contains("tool"))
-                if (isSearchToolUnsupported && accumulated.isEmpty()) {
-                    Log.w(TAG, "Google Search tool unsupported on $primaryModelName, retrying without tool", e)
+                if (isToolUnsupported && accumulated.isEmpty()) {
+                    Log.w(TAG, "Grounding tool unsupported on $primaryModelName, retrying without grounding tools", e)
                     runStreamAttempt(
                         targetModel = primaryModelName,
                         timeoutMs = PRIMARY_TIMEOUT_MS,
-                        useGoogleSearch = false
+                        useGoogleSearch = false,
+                        useGoogleMaps = false
                     )
                     succeeded = true
                 } else if (isTransientAiFailure(e) && !primaryModelName.equals(FALLBACK_GEMINI_MODEL, ignoreCase = true) && accumulated.isEmpty()) {
@@ -358,12 +471,25 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
                 runStreamAttempt(
                     targetModel = FALLBACK_GEMINI_MODEL,
                     timeoutMs = FALLBACK_TIMEOUT_MS,
-                    useGoogleSearch = false
+                    useGoogleSearch = false,
+                    useGoogleMaps = false
                 )
             }
 
             val elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
-            val finalText = accumulated.toString().trim()
+            val baseText = accumulated.toString().trim()
+            val finalText = if (baseText.isNotEmpty() && groundedSources.isNotEmpty() && !baseText.contains("[[ACTION:")) {
+                buildString {
+                    append(baseText)
+                    append("\n\nFontes verificadas:")
+                    groundedSources.entries.take(4).forEach { (uri, label) ->
+                        append("\n• $label — $uri")
+                    }
+                }
+            } else {
+                baseText
+            }
+
             if (finalText.isNotEmpty()) {
                 val approxTokens = (finalText.length / 4.0).coerceAtLeast(1.0)
                 val tokPerSec = approxTokens / (elapsedMs / 1000.0)

@@ -111,16 +111,22 @@ private data class GeminiModelPreset(
 
 private val GEMINI_MODELS = listOf(
     GeminiModelPreset(
-        id = "gemini-3.8-flash",
-        title = "Gemini 3.8 Flash",
+        id = "gemini-4-hydrogen",
+        title = "Gemini 4 Hydrogen",
         badge = "Padrão",
-        description = "Equilíbrio ideal entre velocidade, custo e inteligência geral."
+        description = "Modelo principal para chat, Google Search/Maps Grounding, visão e documentos."
     ),
     GeminiModelPreset(
         id = "gemini-3.5-flash-lite",
         title = "Gemini 3.5 Flash-Lite",
         badge = "Ultra Rápido",
-        description = "Respostas com latência mínima para comandos curtos e voz."
+        description = "Latência mínima para triagem, decisões rápidas e comandos curtos."
+    ),
+    GeminiModelPreset(
+        id = "gemini-3.8-flash",
+        title = "Gemini 3.8 Flash",
+        badge = "Equilibrado",
+        description = "Alternativa rápida com ótimo equilíbrio para conversas cotidianas."
     ),
     GeminiModelPreset(
         id = "gemini-4-argon",

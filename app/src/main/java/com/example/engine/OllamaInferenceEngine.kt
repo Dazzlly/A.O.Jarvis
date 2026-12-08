@@ -5,25 +5,45 @@ import android.util.Base64
 import android.util.Log
 import com.example.data.JarvisSettings
 import com.example.data.MemoryEntity
+import com.example.localmodels.LocalModelCatalogHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
+import okio.source
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
 import java.io.InputStreamReader
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 private const val TAG = "OllamaInferenceEngine"
 private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+private val OCTET_MEDIA_TYPE = "application/octet-stream".toMediaType()
+
+data class OllamaModelTestResult(
+    val isSuccess: Boolean,
+    val modelTag: String,
+    val baseUrl: String,
+    val latencyMs: Long,
+    val tokensPerSec: Double = 0.0,
+    val replyPreview: String = "",
+    val errorMessage: String? = null,
+    val checkedAt: Long = System.currentTimeMillis()
+)
 
 class OllamaInferenceEngine {
 
@@ -109,6 +129,115 @@ class OllamaInferenceEngine {
             }
         }
 
+    /**
+     * Executa um teste real de inferência (`POST /api/chat`) no modelo local escolhido
+     * para confirmar que o modelo está baixado, carregável em RAM e respondendo corretamente.
+     */
+    suspend fun testModelInference(rawBaseUrl: String, modelTag: String): OllamaModelTestResult =
+        withContext(Dispatchers.IO) {
+            val baseUrl = normalizeBaseUrl(rawBaseUrl)
+            val cleanModel = modelTag.trim().ifBlank { "gemma3n:e2b" }
+            val startMs = System.currentTimeMillis()
+            try {
+                val payload = JSONObject().apply {
+                    put("model", cleanModel)
+                    put("stream", false)
+                    put("keep_alive", "5m")
+                    put(
+                        "messages",
+                        JSONArray().put(
+                            JSONObject()
+                                .put("role", "user")
+                                .put("content", "Responda apenas: OK, modelo local operacional.")
+                        )
+                    )
+                    put(
+                        "options",
+                        JSONObject()
+                            .put("temperature", 0.1)
+                            .put("num_predict", 28)
+                    )
+                }
+                val request = Request.Builder()
+                    .url("$baseUrl/api/chat")
+                    .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
+
+                streamClient.newCall(request).execute().use { resp ->
+                    val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                    val body = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        val hint = if (resp.code == 404 || body.contains("not found", ignoreCase = true)) {
+                            "Modelo '$cleanModel' não encontrado no Ollama ($baseUrl). Clique em 'Baixar' ou importe um arquivo .gguf primeiro."
+                        } else {
+                            "HTTP ${resp.code}: ${body.take(220).ifBlank { resp.message }}"
+                        }
+                        return@withContext OllamaModelTestResult(
+                            isSuccess = false,
+                            modelTag = cleanModel,
+                            baseUrl = baseUrl,
+                            latencyMs = elapsed,
+                            errorMessage = hint
+                        )
+                    }
+                    val json = JSONObject(body)
+                    val errField = json.optString("error", "")
+                    if (errField.isNotBlank()) {
+                        return@withContext OllamaModelTestResult(
+                            isSuccess = false,
+                            modelTag = cleanModel,
+                            baseUrl = baseUrl,
+                            latencyMs = elapsed,
+                            errorMessage = errField
+                        )
+                    }
+                    val reply = json.optJSONObject("message")?.optString("content", "").orEmpty().trim()
+                    val evalCount = json.optLong("eval_count", 0L)
+                    val evalDurationNs = json.optLong("eval_duration", 0L)
+                    val tps = if (evalCount > 0L && evalDurationNs > 0L) {
+                        evalCount / (evalDurationNs / 1_000_000_000.0)
+                    } else {
+                        0.0
+                    }
+                    if (reply.isBlank()) {
+                        OllamaModelTestResult(
+                            isSuccess = false,
+                            modelTag = cleanModel,
+                            baseUrl = baseUrl,
+                            latencyMs = elapsed,
+                            errorMessage = "O modelo '$cleanModel' respondeu vazio."
+                        )
+                    } else {
+                        OllamaModelTestResult(
+                            isSuccess = true,
+                            modelTag = cleanModel,
+                            baseUrl = baseUrl,
+                            latencyMs = elapsed,
+                            tokensPerSec = tps,
+                            replyPreview = reply.take(120)
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                val isLocal = baseUrl.contains("127.0.0.1") || baseUrl.contains("localhost")
+                val hint = if (isLocal) {
+                    "Ollama local offline em $baseUrl. Inicie `ollama serve` (ex: no Termux) ou troque para o IP do PC na LAN."
+                } else {
+                    "Ollama LAN inacessível em $baseUrl. Verifique Wi-Fi e `OLLAMA_HOST=0.0.0.0 ollama serve` no PC."
+                }
+                OllamaModelTestResult(
+                    isSuccess = false,
+                    modelTag = cleanModel,
+                    baseUrl = baseUrl,
+                    latencyMs = elapsed,
+                    errorMessage = "$hint (${e.localizedMessage ?: "sem resposta"})"
+                )
+            }
+        }
+
     fun streamChat(
         prompt: String,
         history: List<ConversationTurn>,
@@ -130,120 +259,146 @@ class OllamaInferenceEngine {
                     memories.take(12).joinToString("\n") { "- [${it.category}] ${it.key}: ${it.content}" }
             } else ""
 
-            val encodedImageBase64 = if (attachedBitmap != null && !attachedBitmap.isRecycled) {
+            // Only attach images to models that actually support vision to avoid HTTP 400 crashes during screen sharing
+            val canAttachImage = attachedBitmap != null &&
+                !attachedBitmap.isRecycled &&
+                LocalModelCatalogHelper.supportsVisionTag(modelName)
+            val encodedImageBase64 = if (canAttachImage && attachedBitmap != null) {
                 encodeBitmapToBase64Jpeg(attachedBitmap)
             } else {
                 null
             }
 
-            val messages = JSONArray().apply {
-                put(
-                    JSONObject().apply {
-                        put("role", "system")
-                        put("content", settings.systemPrompt + selfAwarenessContext + memoryContext)
-                    }
-                )
-                history.takeLast(10).forEach { turn ->
+            fun buildChatPayload(includeImageBase64: String?): String {
+                val messages = JSONArray().apply {
                     put(
                         JSONObject().apply {
-                            put("role", if (turn.role == "user") "user" else "assistant")
-                            put("content", turn.content)
+                            put("role", "system")
+                            put("content", settings.systemPrompt + selfAwarenessContext + memoryContext)
+                        }
+                    )
+                    history.takeLast(10).forEach { turn ->
+                        put(
+                            JSONObject().apply {
+                                put("role", if (turn.role == "user") "user" else "assistant")
+                                put("content", turn.content)
+                            }
+                        )
+                    }
+                    put(
+                        JSONObject().apply {
+                            put("role", "user")
+                            put("content", prompt)
+                            if (!includeImageBase64.isNullOrBlank()) {
+                                put("images", JSONArray().put(includeImageBase64))
+                            }
                         }
                     )
                 }
-                put(
-                    JSONObject().apply {
-                        put("role", "user")
-                        put("content", prompt)
-                        if (!encodedImageBase64.isNullOrBlank()) {
-                            put("images", JSONArray().put(encodedImageBase64))
+                return JSONObject().apply {
+                    put("model", modelName)
+                    put("stream", true)
+                    put("keep_alive", "5m")
+                    put("messages", messages)
+                    put(
+                        "options",
+                        JSONObject().apply {
+                            put("temperature", settings.temperature.toDouble())
                         }
-                    }
-                )
+                    )
+                }.toString()
             }
-
-            val payload = JSONObject().apply {
-                put("model", modelName)
-                put("stream", true)
-                put("messages", messages)
-                put(
-                    "options",
-                    JSONObject().apply {
-                        put("temperature", settings.temperature.toDouble())
-                    }
-                )
-            }
-
-            val request = Request.Builder()
-                .url("$baseUrl/api/chat")
-                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
-                .build()
 
             var tokensPerSec = 0.0
-            val call = streamClient.newCall(request)
-            try {
-                call.execute().use { response ->
-                    if (!response.isSuccessful) {
-                        val errText = response.body?.string()?.take(280).orEmpty()
-                        val elapsed = System.currentTimeMillis() - startMs
-                        val friendlyMessage = if (response.code == 404 || errText.contains("not found", ignoreCase = true)) {
-                            "O modelo '$modelName' ainda não está instalado no Ollama ($baseUrl). Abra a aba Modelos Locais para baixar '$modelName' ou selecione um modelo já instalado."
-                        } else {
-                            "Ollama retornou HTTP ${response.code}: ${errText.ifBlank { response.message }}"
-                        }
-                        emit(
-                            InferenceStreamEvent.Error(
-                                message = friendlyMessage,
-                                engineType = EngineType.OLLAMA,
-                                modelName = modelName,
-                                latencyMs = elapsed
-                            )
-                        )
-                        return@flow
-                    }
+            var imagePayloadToTry = encodedImageBase64
+            var attempt = 0
 
-                    val bodyStream = response.body?.byteStream()
-                        ?: throw IllegalStateException("Corpo de resposta vazio do Ollama.")
+            while (attempt < 2) {
+                attempt++
+                val request = Request.Builder()
+                    .url("$baseUrl/api/chat")
+                    .post(buildChatPayload(imagePayloadToTry).toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
 
-                    BufferedReader(InputStreamReader(bodyStream)).use { reader ->
-                        var line: String? = reader.readLine()
-                        while (line != null) {
-                            val trimmedLine = line.trim()
-                            if (trimmedLine.isNotEmpty()) {
-                                val obj = JSONObject(trimmedLine)
-                                val errField = obj.optString("error", "")
-                                if (errField.isNotBlank()) {
-                                    throw IllegalStateException(errField)
-                                }
-                                val msgObj = obj.optJSONObject("message")
-                                val delta = msgObj?.optString("content", "").orEmpty()
-                                if (delta.isNotEmpty()) {
-                                    accumulated.append(delta)
-                                    val visiblePreview = stripInternalTagsForPreview(accumulated.toString())
-                                    emit(
-                                        InferenceStreamEvent.Chunk(
-                                            accumulatedText = visiblePreview,
-                                            engineType = EngineType.OLLAMA,
-                                            modelName = modelName
-                                        )
-                                    )
-                                }
-                                if (obj.optBoolean("done", false)) {
-                                    val evalCount = obj.optLong("eval_count", 0L)
-                                    val evalDurationNs = obj.optLong("eval_duration", 0L)
-                                    if (evalCount > 0L && evalDurationNs > 0L) {
-                                        tokensPerSec = evalCount / (evalDurationNs / 1_000_000_000.0)
-                                    }
-                                    break
-                                }
+                val call = streamClient.newCall(request)
+                var retryWithoutImage = false
+                try {
+                    call.execute().use { response ->
+                        if (!response.isSuccessful) {
+                            val errText = response.body?.string()?.take(280).orEmpty()
+                            val errLower = errText.lowercase()
+                            val isImageUnsupported = response.code == 400 &&
+                                !imagePayloadToTry.isNullOrBlank() &&
+                                (errLower.contains("image") || errLower.contains("vision") ||
+                                    errLower.contains("multimodal") || errLower.contains("projector") ||
+                                    errLower.contains("clip"))
+                            if (isImageUnsupported && attempt == 1) {
+                                Log.w(TAG, "Model $modelName rejected image attachment; retrying text-only")
+                                imagePayloadToTry = null
+                                retryWithoutImage = true
+                                return@use
                             }
-                            line = reader.readLine()
+                            val elapsed = System.currentTimeMillis() - startMs
+                            val friendlyMessage = if (response.code == 404 || errLower.contains("not found")) {
+                                "O modelo '$modelName' ainda não está instalado no Ollama ($baseUrl). Abra a aba Modelos Locais para baixar '$modelName' ou selecione um modelo já instalado."
+                            } else {
+                                "Ollama retornou HTTP ${response.code}: ${errText.ifBlank { response.message }}"
+                            }
+                            emit(
+                                InferenceStreamEvent.Error(
+                                    message = friendlyMessage,
+                                    engineType = EngineType.OLLAMA,
+                                    modelName = modelName,
+                                    latencyMs = elapsed
+                                )
+                            )
+                            return@flow
+                        }
+
+                        val bodyStream = response.body?.byteStream()
+                            ?: throw IllegalStateException("Corpo de resposta vazio do Ollama.")
+
+                        BufferedReader(InputStreamReader(bodyStream)).use { reader ->
+                            var line: String? = reader.readLine()
+                            while (line != null) {
+                                val trimmedLine = line.trim()
+                                if (trimmedLine.isNotEmpty()) {
+                                    val obj = JSONObject(trimmedLine)
+                                    val errField = obj.optString("error", "")
+                                    if (errField.isNotBlank()) {
+                                        throw IllegalStateException(errField)
+                                    }
+                                    val msgObj = obj.optJSONObject("message")
+                                    val delta = msgObj?.optString("content", "").orEmpty()
+                                    if (delta.isNotEmpty()) {
+                                        accumulated.append(delta)
+                                        val visiblePreview = stripInternalTagsForPreview(accumulated.toString())
+                                        emit(
+                                            InferenceStreamEvent.Chunk(
+                                                accumulatedText = visiblePreview,
+                                                engineType = EngineType.OLLAMA,
+                                                modelName = modelName
+                                            )
+                                        )
+                                    }
+                                    if (obj.optBoolean("done", false)) {
+                                        val evalCount = obj.optLong("eval_count", 0L)
+                                        val evalDurationNs = obj.optLong("eval_duration", 0L)
+                                        if (evalCount > 0L && evalDurationNs > 0L) {
+                                            tokensPerSec = evalCount / (evalDurationNs / 1_000_000_000.0)
+                                        }
+                                        break
+                                    }
+                                }
+                                line = reader.readLine()
+                            }
                         }
                     }
+                } catch (e: CancellationException) {
+                    call.cancel()
+                    throw e
                 }
-            } catch (e: CancellationException) {
-                call.cancel()
-                throw e
+                if (!retryWithoutImage) break
             }
 
             val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
@@ -365,7 +520,12 @@ class OllamaInferenceEngine {
             call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val errBody = response.body?.string().orEmpty().take(240)
-                    throw IllegalStateException("Ollama HTTP ${response.code}: ${errBody.ifBlank { response.message }}")
+                    val friendly = if (response.code == 404 || errBody.contains("manifest", ignoreCase = true)) {
+                        "Tag '$cleanTag' não encontrada no registro do Ollama ou versão do servidor desatualizada. Tente atualizar o Ollama ou baixar 'gemma3n:e2b', 'gemma3:1b' ou 'llama3.2:1b'."
+                    } else {
+                        "Ollama HTTP ${response.code}: ${errBody.ifBlank { response.message }}"
+                    }
+                    throw IllegalStateException(friendly)
                 }
                 val stream = response.body?.byteStream()
                     ?: throw IllegalStateException("Resposta vazia do Ollama ao baixar $cleanTag.")
@@ -379,7 +539,12 @@ class OllamaInferenceEngine {
                             val obj = JSONObject(trimmed)
                             val error = obj.optString("error", "")
                             if (error.isNotBlank()) {
-                                throw IllegalStateException(error)
+                                val friendly = if (error.contains("manifest", ignoreCase = true) || error.contains("file does not exist", ignoreCase = true)) {
+                                    "Manifesto de '$cleanTag' não disponível neste servidor Ollama ($error). Atualize o Ollama ou teste 'gemma3n:e2b', 'gemma3:1b' ou 'llama3.2:1b'."
+                                } else {
+                                    error
+                                }
+                                throw IllegalStateException(friendly)
                             }
                             val status = obj.optString("status", "Baixando…")
                             lastStatus = status
@@ -425,6 +590,156 @@ class OllamaInferenceEngine {
             )
         }
     }.flowOn(Dispatchers.IO)
+
+    /**
+     * Registra um arquivo `.gguf` baixado offline diretamente no servidor Ollama via
+     * `POST /api/blobs/sha256:<digest>` + `POST /api/create` (streaming sem carregar o arquivo inteiro em RAM).
+     */
+    fun importGgufModel(
+        rawBaseUrl: String,
+        modelTag: String,
+        ggufFile: File,
+        onCallCreated: ((okhttp3.Call) -> Unit)? = null
+    ): Flow<OllamaPullProgress> = flow {
+        val baseUrl = normalizeBaseUrl(rawBaseUrl)
+        val cleanTag = modelTag.trim().ifBlank { ggufFile.nameWithoutExtension.lowercase() }
+        require(ggufFile.exists() && ggufFile.length() > 0L) {
+            "Arquivo GGUF não encontrado no armazenamento do app."
+        }
+
+        val uploadClient = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.SECONDS)
+            .writeTimeout(0, TimeUnit.SECONDS)
+            .build()
+
+        emit(OllamaPullProgress(modelTag = cleanTag, status = "Calculando SHA-256 do arquivo .gguf…", totalBytes = ggufFile.length()))
+        val digestHex = computeFileSha256(ggufFile)
+        val shaRef = "sha256:$digestHex"
+
+        // 1. Check if blob already exists in Ollama
+        val headReq = Request.Builder()
+            .url("$baseUrl/api/blobs/$shaRef")
+            .head()
+            .build()
+        val blobExists = runCatching {
+            probeClient.newCall(headReq).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+
+        if (!blobExists) {
+            emit(
+                OllamaPullProgress(
+                    modelTag = cleanTag,
+                    status = "Enviando peso .gguf para o Ollama…",
+                    completedBytes = 0L,
+                    totalBytes = ggufFile.length(),
+                    progressFraction = 0.1f
+                )
+            )
+            val streamingBody = object : RequestBody() {
+                override fun contentType(): MediaType = OCTET_MEDIA_TYPE
+                override fun contentLength(): Long = ggufFile.length()
+                override fun writeTo(sink: BufferedSink) {
+                    ggufFile.source().use { src -> sink.writeAll(src) }
+                }
+            }
+            val uploadReq = Request.Builder()
+                .url("$baseUrl/api/blobs/$shaRef")
+                .post(streamingBody)
+                .build()
+            val uploadCall = uploadClient.newCall(uploadReq)
+            onCallCreated?.invoke(uploadCall)
+            try {
+                uploadCall.execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        val err = resp.body?.string().orEmpty().take(200)
+                        throw IllegalStateException("Falha ao enviar blob GGUF (HTTP ${resp.code}): ${err.ifBlank { resp.message }}")
+                    }
+                }
+            } catch (e: CancellationException) {
+                uploadCall.cancel()
+                throw e
+            }
+        }
+
+        // 2. Register model in Ollama via POST /api/create
+        emit(
+            OllamaPullProgress(
+                modelTag = cleanTag,
+                status = "Registrando modelo '$cleanTag' no Ollama…",
+                completedBytes = ggufFile.length(),
+                totalBytes = ggufFile.length(),
+                progressFraction = 0.85f
+            )
+        )
+        val filesObj = JSONObject().put(ggufFile.name, shaRef)
+        val createPayload = JSONObject()
+            .put("model", cleanTag)
+            .put("files", filesObj)
+            .put("stream", true)
+            .toString()
+
+        val createReq = Request.Builder()
+            .url("$baseUrl/api/create")
+            .post(createPayload.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        val createCall = uploadClient.newCall(createReq)
+        onCallCreated?.invoke(createCall)
+        var succeeded = false
+        try {
+            createCall.execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val err = resp.body?.string().orEmpty().take(220)
+                    throw IllegalStateException("Falha ao criar modelo no Ollama (HTTP ${resp.code}): ${err.ifBlank { resp.message }}")
+                }
+                val stream = resp.body?.byteStream() ?: throw IllegalStateException("Resposta vazia de /api/create.")
+                BufferedReader(InputStreamReader(stream)).use { reader ->
+                    var line = reader.readLine()
+                    while (line != null) {
+                        val trimmed = line.trim()
+                        if (trimmed.isNotEmpty()) {
+                            val obj = JSONObject(trimmed)
+                            val err = obj.optString("error", "")
+                            if (err.isNotBlank()) throw IllegalStateException(err)
+                            val status = obj.optString("status", "Criando modelo…")
+                            val done = status.equals("success", ignoreCase = true)
+                            if (done) succeeded = true
+                            emit(
+                                OllamaPullProgress(
+                                    modelTag = cleanTag,
+                                    status = if (done) "Importado no Ollama!" else status,
+                                    completedBytes = ggufFile.length(),
+                                    totalBytes = ggufFile.length(),
+                                    progressFraction = if (done) 1f else 0.92f,
+                                    isDone = done
+                                )
+                            )
+                        }
+                        line = reader.readLine()
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            createCall.cancel()
+            throw e
+        }
+        if (!succeeded) {
+            throw IllegalStateException("Importação de '$cleanTag' não confirmou conclusão no servidor Ollama.")
+        }
+    }.flowOn(Dispatchers.IO)
+
+    private fun computeFileSha256(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { fis ->
+            val buf = ByteArray(128 * 1024)
+            while (true) {
+                val read = fis.read(buf)
+                if (read == -1) break
+                md.update(buf, 0, read)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
 
     /**
      * Remove um modelo instalado do servidor Ollama (`DELETE /api/delete`).

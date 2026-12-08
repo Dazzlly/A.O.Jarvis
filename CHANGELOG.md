@@ -6,6 +6,24 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.11.5] - Build 27
+### Adicionado (Inteligência Cotidiana & Tradutor ao Vivo)
+- **Central de Inteligência Cotidiana (`EverydayToolsSheet`) acessível no Console**:
+  - **Análise de Documentos e Arquivos (PDF, Word `.docx`, Excel `.xlsx`, PowerPoint `.pptx`, `.txt`, `.csv`, `.json`)** via seletor seguro SAF (zero permissões amplas de armazenamento), com leitura nativa de PDF em `inlineData` e extração OOXML real para Office.
+  - **Pesquisa Profunda Autônoma multi-etapas**: planeja sub-consultas, pesquisa na web, lê o conteúdo das páginas encontradas e sintetiza relatório completo com fontes clicáveis e progresso ao vivo.
+  - **Google Maps & Locais com Grounding real**: usa o GPS do aparelho (quando autorizado) junto a `Tool.googleMaps()` + `Tool.googleSearch()` e abre rotas/locais diretamente no Google Maps com 1 toque.
+  - **Decidir, Classificar & Pontuar**: gera parecer estruturado em JSON (`SIM` / `NÃO` / `DEPENDE`), nota de 0 a 100, prós, contras, critérios ponderados e próxima ação.
+  - **Busca Semântica Inteligente**: combinação híbrida de similaridade vetorial offline + reranqueamento semântico Gemini sobre Memórias, Chat atual ou lista personalizada.
+- **Tradutor ao Vivo (Speech-to-Speech)** no painel **Gemini Live**: interpretação bidirecional em tempo real entre 8 idiomas com troca rápida de direção.
+- **Atualização da família Gemini no Firebase AI Logic**: padrão atualizado para `gemini-4-hydrogen` com failover automático para `gemini-3.5-flash-lite` e seletor de modelos (`4 Hydrogen`, `3.5 Flash-Lite`, `3.8 Flash`, `4 Argon`) no Console e em Motores.
+
+### Corrigido (Modelos Locais & Offline)
+- **Ativação real do modelo local escolhido**: clicar em **Usar Padrão** na tela de Modelos Locais agora alterna imediatamente o roteamento ativo para `Ollama` usando a tag exata instalada.
+- **Fim do erro HTTP 400 com Compartilhamento de Tela**: modelos locais somente-texto não recebem mais payload de imagem indevido (com fallback automático para texto caso um modelo customizado rejeite imagens).
+- **Download direto `.gguf` + Importação funcional no Ollama**: adicionadas URLs GGUF verificadas para modelos compactos, validação do cabeçalho mágico `GGUF`, importação real no Ollama via `POST /api/blobs` + `POST /api/create`, botão **Auto-Detectar** servidor e **Testar Modelo Ativo** com medição real de latência e tokens/s.
+
+---
+
 ## [1.11.4] - Build 26
 ### Alterado & Corrigido (Pipeline Unificado & CodeQL)
 - **Refatoração para um único Job sequencial otimizado (`.github/workflows/release-fdroid.yml`)**:

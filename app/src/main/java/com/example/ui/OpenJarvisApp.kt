@@ -221,6 +221,9 @@ fun OpenJarvisApp(
     val privacyInventory by viewModel.privacyInventory.collectAsStateWithLifecycle()
     val isPrivacyBusy by viewModel.isPrivacyBusy.collectAsStateWithLifecycle()
     val privacyStatusBanner by viewModel.privacyStatusBanner.collectAsStateWithLifecycle()
+    val everydayToolsState by viewModel.everydayToolsState.collectAsStateWithLifecycle()
+    val lastLocalModelTestResult by viewModel.lastLocalModelTestResult.collectAsStateWithLifecycle()
+    val isTestingLocalModel by viewModel.isTestingLocalModel.collectAsStateWithLifecycle()
 
     val activeExternalProviderLabel = remember(externalProviders, activeExternalProviderId) {
         externalProviders.firstOrNull { it.id == activeExternalProviderId }?.name
@@ -246,6 +249,8 @@ fun OpenJarvisApp(
     var autoPermissionsPrompted by rememberSaveable { mutableStateOf(false) }
     var autoUpdateChecked by rememberSaveable { mutableStateOf(false) }
     var updateBannerDismissed by rememberSaveable { mutableStateOf(false) }
+    var showEverydayToolsSheet by rememberSaveable { mutableStateOf(false) }
+    var everydayToolsInitialTab by rememberSaveable { mutableStateOf(com.example.ui.screens.EverydayToolTab.DOCUMENTS) }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val openDrawer: () -> Unit = {
@@ -356,6 +361,14 @@ fun OpenJarvisApp(
             setActiveTab(JarvisTab.CONSOLE)
             selectedConsoleMode = 0
             viewModel.analyzePickedImageUri(uri)
+        }
+    }
+
+    val documentPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.loadDocumentFromUri(uri)
         }
     }
 
@@ -1064,6 +1077,11 @@ fun OpenJarvisApp(
                                             viewModel.startLiveSession()
                                         }
                                     },
+                                    onStartLiveTranslation = { srcLang, tgtLang ->
+                                        requestPermissionsAndRun(requireMic = true, includeNotifications = false) {
+                                            viewModel.startLiveTranslationSession(srcLang, tgtLang)
+                                        }
+                                    },
                                     onStopLiveSession = { viewModel.stopLiveSession() },
                                     onClearChat = { viewModel.clearChat() },
                                     onDismissStreamError = { viewModel.dismissStreamError() },
@@ -1074,7 +1092,12 @@ fun OpenJarvisApp(
                                     activeExternalProviderId = activeExternalProviderId,
                                     onSelectAgent = { viewModel.selectActiveAgent(it) },
                                     onSelectRoutingMode = { viewModel.updateRoutingMode(it) },
+                                    onSelectGeminiModel = { viewModel.updateGeminiModel(it) },
                                     onSelectExternalProvider = { viewModel.selectActiveExternalProvider(it) },
+                                    onOpenEverydayTools = { initialTab ->
+                                        everydayToolsInitialTab = initialTab
+                                        showEverydayToolsSheet = true
+                                    },
                                     onOpenCodingStudio = {
                                         selectedToolsTab = 2
                                         setActiveTab(JarvisTab.TOOLS)
@@ -1450,8 +1473,17 @@ fun OpenJarvisApp(
                                         viewModel.addCustomLocalModel(name, tag, url, size, audio, vision, video, downloadNow)
                                     },
                                     onDeleteCustomModel = { viewModel.deleteCustomLocalModel(it) },
-                                    onSetModelAsDefault = { model, ollamaUrl, switchToOllama ->
-                                        viewModel.setLocalModelAsDefault(model, ollamaUrl, switchToOllama)
+                                    onSetModelAsDefault = { model, ollamaUrl, switchToOllama, exactTag ->
+                                        viewModel.setLocalModelAsDefault(model, ollamaUrl, switchToOllama, exactTag)
+                                    },
+                                    lastModelTestResult = lastLocalModelTestResult,
+                                    isTestingModel = isTestingLocalModel,
+                                    onTestSelectedModel = { url, modelTag ->
+                                        viewModel.testSelectedLocalModel(url, modelTag)
+                                    },
+                                    onAutoDetectOllama = { viewModel.autoDetectOllamaServer() },
+                                    onImportGgufIntoOllama = { model, file, url ->
+                                        viewModel.importDownloadedGgufIntoOllama(model, file, url)
                                     },
                                     onToggleAutoSpeak = { enabled ->
                                         viewModel.updateVoicePreferences(
@@ -1522,6 +1554,52 @@ fun OpenJarvisApp(
                             },
                             onDismiss = {
                                 showBatteryOptPromptDialog = false
+                            }
+                        )
+                    }
+
+                    if (showEverydayToolsSheet) {
+                        com.example.ui.screens.EverydayToolsSheet(
+                            state = everydayToolsState,
+                            initialTab = everydayToolsInitialTab,
+                            onDismiss = { showEverydayToolsSheet = false },
+                            onPickDocument = {
+                                runCatching {
+                                    documentPickerLauncher.launch(
+                                        com.example.engine.DocumentParserHelper.SUPPORTED_OPEN_DOCUMENT_MIMES
+                                    )
+                                }.onFailure { err ->
+                                    Toast.makeText(
+                                        context,
+                                        "Não foi possível abrir o seletor de documentos: ${err.message}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            onClearDocument = { viewModel.clearAttachedDocument() },
+                            onAnalyzeDocument = { mode, question ->
+                                viewModel.analyzeAttachedDocument(mode, question)
+                            },
+                            onRunDeepResearch = { topic -> viewModel.runDeepResearch(topic) },
+                            onCancelDeepResearch = { viewModel.cancelDeepResearch() },
+                            onSearchPlaces = { query -> viewModel.searchPlacesGrounded(query) },
+                            onOpenMapsPlace = { dest ->
+                                val res = viewModel.openMapsDestination(dest)
+                                Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                            },
+                            onEvaluateDecision = { scenario, criteria, deep ->
+                                viewModel.evaluateDecision(scenario, criteria, deep)
+                            },
+                            onRunSemanticSearch = { query, scopeIdx, custom ->
+                                viewModel.runSemanticSearch(query, scopeIdx, custom)
+                            },
+                            onSendToChat = { title, body ->
+                                viewModel.postEverydayToolResultToChat(title, body)
+                            },
+                            onSpeakText = { text -> viewModel.speakText(text) },
+                            onOpenLiveTranslator = {
+                                setActiveTab(JarvisTab.CONSOLE)
+                                selectedConsoleMode = 1
                             }
                         )
                     }

@@ -1,0 +1,4 @@
+v1.11.5 (Build 27):
+• Nova Central Cotidiana com Gemini 4 Hydrogen: Análise de PDF/Word/Excel/PPT, Pesquisa Profunda com fontes, Google Maps com GPS, Decidir & Pontuar e Busca Semântica.
+• Novo Tradutor ao Vivo (voz para voz em tempo real) no painel Gemini Live entre 8 idiomas.
+• Modelos Locais corrigidos: ativação real do modelo escolhido, fim de erros HTTP 400 com tela compartilhada, download GGUF verificado com importação no Ollama, Auto-Detectar e Testar Modelo Ativo.

@@ -54,10 +54,10 @@ class ExampleUnitTest {
             "BF:28:7D:77:56:66:C0:C2:8E:B8:64:09:86:87:E2:B6:15:74:4D:80",
             FirebaseRuntimeConfig.normalizeSha1("bf287d775666c0c28eb864098687e2b615744d80")
         )
-        assertEquals("gemini-3.8-flash", normalizeSupportedGeminiModel("gemini-2.0-flash"))
-        assertEquals("gemini-3.8-flash", normalizeSupportedGeminiModel("gemini-2.5-flash"))
-        assertEquals("gemini-3.8-flash", normalizeSupportedGeminiModel("gemini-1.5-pro"))
-        assertEquals("gemini-3.8-flash", normalizeSupportedGeminiModel(""))
+        assertEquals("gemini-4-hydrogen", normalizeSupportedGeminiModel("gemini-2.0-flash"))
+        assertEquals("gemini-4-hydrogen", normalizeSupportedGeminiModel("gemini-2.5-flash"))
+        assertEquals("gemini-4-hydrogen", normalizeSupportedGeminiModel("gemini-1.5-pro"))
+        assertEquals("gemini-4-hydrogen", normalizeSupportedGeminiModel(""))
         assertEquals("gemini-4-argon", normalizeSupportedGeminiModel("gemini-4-argon"))
     }
 
@@ -482,6 +482,177 @@ class ExampleUnitTest {
         assertTrue("calendar_and_location" in names)
         assertTrue("search_web_realtime" in names)
         assertTrue("smart_home_and_memory" in names)
+    }
+
+    @Test
+    fun documentParserHelper_detectsKindsAndExtractsOoxmlFiles() {
+        assertEquals(
+            com.example.engine.DocumentKind.PDF,
+            com.example.engine.DocumentParserHelper.detectKind("contrato.pdf", "application/pdf")
+        )
+        assertEquals(
+            com.example.engine.DocumentKind.DOCX,
+            com.example.engine.DocumentParserHelper.detectKind("relatorio.docx", "")
+        )
+        assertEquals(
+            com.example.engine.DocumentKind.XLSX,
+            com.example.engine.DocumentParserHelper.detectKind("financeiro.xlsx", "")
+        )
+        assertEquals(
+            com.example.engine.DocumentKind.PPTX,
+            com.example.engine.DocumentParserHelper.detectKind("pitch.pptx", "")
+        )
+        assertEquals(
+            com.example.engine.DocumentKind.TEXT,
+            com.example.engine.DocumentParserHelper.detectKind("notas.md", "text/markdown")
+        )
+
+        fun buildZip(entries: Map<String, String>): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(out).use { zos ->
+                entries.forEach { (name, xml) ->
+                    zos.putNextEntry(java.util.zip.ZipEntry(name))
+                    zos.write(xml.toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+                }
+            }
+            return out.toByteArray()
+        }
+
+        val docxBytes = buildZip(
+            mapOf(
+                "word/document.xml" to """
+                    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+                      <w:body>
+                        <w:p><w:r><w:t>Resumo Executivo A.O.Jarvis</w:t></w:r></w:p>
+                        <w:p><w:r><w:t>Meta concluída com sucesso.</w:t></w:r></w:p>
+                      </w:body>
+                    </w:document>
+                """.trimIndent()
+            )
+        )
+        val docxText = com.example.engine.DocumentParserHelper.extractDocxText(docxBytes)
+        assertTrue(docxText.contains("Resumo Executivo A.O.Jarvis"))
+        assertTrue(docxText.contains("Meta concluída com sucesso."))
+
+        val xlsxBytes = buildZip(
+            mapOf(
+                "xl/sharedStrings.xml" to """
+                    <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+                      <si><t>Categoria</t></si>
+                      <si><t>Mercado</t></si>
+                    </sst>
+                """.trimIndent(),
+                "xl/worksheets/sheet1.xml" to """
+                    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+                      <sheetData>
+                        <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><v>450</v></c></row>
+                        <row r="2"><c r="A2" t="s"><v>1</v></c><c r="B2"><v>180</v></c></row>
+                      </sheetData>
+                    </worksheet>
+                """.trimIndent()
+            )
+        )
+        val xlsxText = com.example.engine.DocumentParserHelper.extractXlsxText(xlsxBytes)
+        assertTrue(xlsxText.contains("Categoria | 450"))
+        assertTrue(xlsxText.contains("Mercado | 180"))
+
+        val pptxBytes = buildZip(
+            mapOf(
+                "ppt/slides/slide1.xml" to """
+                    <p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
+                           xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+                      <p:cSld><p:spTree><p:sp><p:txBody>
+                        <a:p><a:r><a:t>Slide Inicial Jarvis</a:t></a:r></a:p>
+                      </p:txBody></p:sp></p:spTree></p:cSld>
+                    </p:sld>
+                """.trimIndent()
+            )
+        )
+        val pptxText = com.example.engine.DocumentParserHelper.extractPptxText(pptxBytes)
+        assertTrue(pptxText.contains("Slide 1"))
+        assertTrue(pptxText.contains("Slide Inicial Jarvis"))
+    }
+
+    @Test
+    fun everydayIntelligenceHelpers_parseDecisionsAndRankSemanticMatches() {
+        val rawDecision = """
+            ```json
+            {
+              "verdict": "SIM",
+              "category": "Finanças",
+              "score": 84,
+              "confidencePercent": 91,
+              "summary": "A troca de plano economiza 28% ao ano sem perda de cobertura.",
+              "pros": ["Redução imediata de custo", "Sem fidelidade"],
+              "cons": ["Migração leva 2 dias úteis"],
+              "criteria": [
+                {"name": "Custo-benefício", "score": 92, "note": "Economia recorrente"},
+                {"name": "Risco", "score": 78, "note": "Baixo risco operacional"}
+              ],
+              "nextAction": "Solicitar portabilidade após fechar a fatura atual."
+            }
+            ```
+        """.trimIndent()
+
+        val parsed = com.example.engine.EverydayIntelligenceParser.parseDecisionJson(
+            rawJson = rawDecision,
+            modelUsed = "gemini-3.5-flash-lite",
+            latencyMs = 420L
+        )
+        assertTrue(parsed.isSuccess)
+        assertEquals("SIM", parsed.verdict)
+        assertEquals("Finanças", parsed.category)
+        assertEquals(84, parsed.score)
+        assertEquals(2, parsed.pros.size)
+        assertEquals(2, parsed.criteria.size)
+
+        val candidates = listOf(
+            com.example.engine.SemanticCandidateItem(
+                id = "1",
+                title = "Manutenção da bateria do carro",
+                body = "Trocar a bateria automotiva e revisar o alternador antes da viagem.",
+                sourceLabel = "Memória"
+            ),
+            com.example.engine.SemanticCandidateItem(
+                id = "2",
+                title = "Receita de bolo de cenoura",
+                body = "Bater cenouras, ovos e óleo com cobertura de chocolate.",
+                sourceLabel = "Memória"
+            ),
+            com.example.engine.SemanticCandidateItem(
+                id = "3",
+                title = "Revisão do veículo",
+                body = "Checar pneus, freios e carga das baterias.",
+                sourceLabel = "Memória"
+            )
+        )
+        val ranked = com.example.engine.SemanticMatchHelper.rankLocally(
+            query = "bateria carro alternador",
+            candidates = candidates,
+            maxResults = 3
+        )
+        assertTrue(ranked.isNotEmpty())
+        assertEquals("1", ranked.first().item.id)
+        assertTrue(ranked.first().similarityPercent > (ranked.lastOrNull()?.similarityPercent ?: 0))
+    }
+
+    @Test
+    fun localModelCatalogHelper_checksVisionCapabilitiesAndGgufHeader() {
+        assertTrue(com.example.localmodels.LocalModelCatalogHelper.supportsVisionTag("gemma3n:e2b"))
+        assertTrue(com.example.localmodels.LocalModelCatalogHelper.supportsVisionTag("moondream:latest"))
+        assertTrue(com.example.localmodels.LocalModelCatalogHelper.supportsVisionTag("qwen3.5:2b"))
+        assertFalse(com.example.localmodels.LocalModelCatalogHelper.supportsVisionTag("llama3.2:1b"))
+        assertFalse(com.example.localmodels.LocalModelCatalogHelper.supportsVisionTag("phi4-mini:latest"))
+
+        assertTrue(com.example.localmodels.LocalModelCatalogHelper.hasValidGgufHeader("GGUF\u0003\u0000".toByteArray()))
+        assertFalse(com.example.localmodels.LocalModelCatalogHelper.hasValidGgufHeader("<html>404</html>".toByteArray()))
+        assertFalse(com.example.localmodels.LocalModelCatalogHelper.hasValidGgufHeader(byteArrayOf(0x47, 0x47)))
+
+        val modelsWithDirectGguf = com.example.localmodels.LocalModelCatalog.BUILTIN_MODELS.count {
+            it.directDownloadUrl.endsWith(".gguf")
+        }
+        assertTrue("Expected direct HuggingFace GGUF URLs for compact text models", modelsWithDirectGguf >= 6)
     }
 }
 

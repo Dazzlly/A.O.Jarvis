@@ -236,6 +236,13 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
         ollamaEngine = ollamaEngine,
         networkEngineManager = networkEngineManager
     )
+    val documentAnalyzerEngine: com.example.engine.DocumentAnalyzerEngine =
+        com.example.engine.DocumentAnalyzerEngine(appContext)
+    val everydayIntelligenceEngine: com.example.engine.EverydayIntelligenceEngine =
+        com.example.engine.EverydayIntelligenceEngine(
+            appContext = appContext,
+            webResearchEngine = webResearchEngine
+        )
 
     fun updateVoiceState(transform: (VoiceRuntimeState) -> VoiceRuntimeState) {
         _voiceState.update(transform)

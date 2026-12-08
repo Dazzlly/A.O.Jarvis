@@ -37,6 +37,17 @@ private const val TAG = "GeminiLiveManager"
 private const val LIVE_MODEL_NAME = "gemini-3.8-live"
 private const val LIVE_SCREEN_FRAME_INTERVAL_MS = 1_400L
 
+val LIVE_TRANSLATION_LANGUAGES: List<String> = listOf(
+    "Português (Brasil)",
+    "Inglês",
+    "Espanhol",
+    "Francês",
+    "Alemão",
+    "Italiano",
+    "Japonês",
+    "Mandarim"
+)
+
 sealed interface LiveVoiceState {
     data object Idle : LiveVoiceState
     data object Connecting : LiveVoiceState
@@ -45,7 +56,10 @@ sealed interface LiveVoiceState {
         val startedAt: Long,
         val lastToolAction: String = "",
         val isStreamingScreen: Boolean = false,
-        val screenFramesSent: Int = 0
+        val screenFramesSent: Int = 0,
+        val isTranslationMode: Boolean = false,
+        val sourceLanguage: String = "Português (Brasil)",
+        val targetLanguage: String = "Inglês"
     ) : LiveVoiceState
     data class Error(val message: String) : LiveVoiceState
 }
@@ -64,6 +78,88 @@ class GeminiLiveManager(
 
     private val _state = MutableStateFlow<LiveVoiceState>(LiveVoiceState.Idle)
     val state: StateFlow<LiveVoiceState> = _state.asStateFlow()
+
+    @SuppressLint("MissingPermission")
+    fun startTranslationSession(
+        settings: JarvisSettings,
+        sourceLanguage: String,
+        targetLanguage: String,
+        onSessionEnded: (durationMs: Long, error: String?) -> Unit = { _, _ -> }
+    ) {
+        if (_state.value is LiveVoiceState.Connecting || _state.value is LiveVoiceState.Active) {
+            return
+        }
+        if (appContext != null && !com.example.cloud.FirebaseRuntimeConfig.ensureFirebaseInitialized(appContext)) {
+            val msg = "Firebase não inicializado neste APK. Importe google-services.json na aba Motores."
+            _state.value = LiveVoiceState.Error(msg)
+            onSessionEnded(0L, msg)
+            return
+        }
+
+        val cleanSource = sourceLanguage.trim().ifBlank { "Português (Brasil)" }
+        val cleanTarget = targetLanguage.trim().ifBlank { "Inglês" }
+        val voiceName = settings.liveVoiceName.ifBlank { "CHARON" }
+        _state.value = LiveVoiceState.Connecting
+        val startMs = System.currentTimeMillis()
+
+        sessionJob = scope.launch {
+            try {
+                val liveConfig = liveGenerationConfig {
+                    responseModality = ResponseModality.AUDIO
+                    speechConfig = SpeechConfig(voice = Voice(voiceName))
+                }
+                val interpreterPrompt = buildString {
+                    append("Você é um intérprete simultâneo profissional em tempo real entre $cleanSource e $cleanTarget.\n")
+                    append("REGRAS ESTRITAS:\n")
+                    append("1. Se a pessoa falar em $cleanSource, traduza imediata e fielmente para $cleanTarget em voz natural.\n")
+                    append("2. Se a pessoa falar em $cleanTarget, traduza imediata e fielmente para $cleanSource em voz natural.\n")
+                    append("3. Fale APENAS a tradução — nunca adicione comentários, explicações, cumprimentos extras ou meta-frases como 'ele disse'.\n")
+                    append("4. Preserve o tom, emoção, formalidade e clareza do falante original.")
+                }
+
+                // Pure speech-to-speech interpreter: tools = null for minimum audio latency
+                val liveModel = Firebase.ai(backend = GenerativeBackend.googleAI()).liveModel(
+                    modelName = LIVE_MODEL_NAME,
+                    generationConfig = liveConfig,
+                    tools = null,
+                    systemInstruction = content { text(interpreterPrompt) }
+                )
+
+                val session = withTimeout(30_000L) { liveModel.connect() }
+                liveSession = session
+                _state.value = LiveVoiceState.Active(
+                    voiceName = voiceName,
+                    startedAt = System.currentTimeMillis(),
+                    lastToolAction = "Intérprete: $cleanSource ⇄ $cleanTarget",
+                    isStreamingScreen = false,
+                    screenFramesSent = 0,
+                    isTranslationMode = true,
+                    sourceLanguage = cleanSource,
+                    targetLanguage = cleanTarget
+                )
+
+                session.startAudioConversation()
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Gemini Live translation connection timed out", e)
+                val msg = "Tempo limite excedido ao conectar o tradutor ao vivo."
+                _state.value = LiveVoiceState.Error(msg)
+                onSessionEnded(System.currentTimeMillis() - startMs, msg)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Gemini Live translation error", e)
+                com.example.cloud.CrashlyticsLogger.recordNonFatal(
+                    tag = "GeminiLive.Translation",
+                    throwable = e,
+                    metadata = mapOf("pair" to "$cleanSource->$cleanTarget")
+                )
+                val msg = e.localizedMessage
+                    ?: "Não foi possível iniciar o tradutor de voz ao vivo."
+                _state.value = LiveVoiceState.Error(msg)
+                onSessionEnded(System.currentTimeMillis() - startMs, msg)
+            }
+        }
+    }
 
     @SuppressLint("MissingPermission")
     fun startSession(

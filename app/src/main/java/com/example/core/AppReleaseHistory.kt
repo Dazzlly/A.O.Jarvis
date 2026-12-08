@@ -16,6 +16,16 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.11.5",
+            versionCode = 27,
+            headline = "Inteligência Cotidiana Completa, Tradutor Live & Correções nos Modelos Locais",
+            changes = listOf(
+                "Central de Ferramentas Cotidianas com Gemini 4 Hydrogen padrão (e failover rápido 3.5 Flash-Lite): Google Search e Google Maps com GPS/fontes verificadas, Pesquisa Profunda autônoma multi-etapas, Análise de Documentos (PDF nativo + Word .docx, Excel .xlsx, PowerPoint .pptx e texto via SAF), Pontuação & Decisão estruturada e Busca Semântica inteligente.",
+                "Modo Tradutor ao Vivo (fala para fala em tempo real) integrado diretamente ao painel Gemini Live com seleção e inversão de 8 idiomas.",
+                "Modelos Locais corrigidos de ponta a ponta: ativar 'Usar Padrão' agora troca o roteamento automaticamente para o modelo Ollama escolhido, proteção contra erro HTTP 400 ao compartilhar tela com modelos somente-texto, URLs diretas .gguf com validação de cabeçalho + importação real no Ollama (/api/blobs + /api/create), auto-detecção de servidor e botão 'Testar Modelo Ativo'."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.11.4",
             versionCode = 26,
             headline = "Job Único Sequencial Otimizado & Fim do Conflito CodeQL Default Setup",

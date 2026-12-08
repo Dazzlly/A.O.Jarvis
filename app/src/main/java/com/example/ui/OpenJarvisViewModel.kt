@@ -118,6 +118,24 @@ sealed interface StreamingUiState {
     data class Error(val message: String) : StreamingUiState
 }
 
+data class EverydayToolsUiState(
+    val attachedDocument: com.example.engine.AttachedDocumentPayload? = null,
+    val isLoadingDocument: Boolean = false,
+    val isAnalyzingDocument: Boolean = false,
+    val documentResult: com.example.engine.DocumentAnalysisResult? = null,
+    val documentError: String? = null,
+    val isRunningResearch: Boolean = false,
+    val researchProgress: com.example.engine.DeepResearchUpdate.Progress? = null,
+    val researchCompleted: com.example.engine.DeepResearchUpdate.Completed? = null,
+    val researchError: String? = null,
+    val isSearchingPlaces: Boolean = false,
+    val placesResult: com.example.engine.PlacesSearchResult? = null,
+    val isEvaluatingDecision: Boolean = false,
+    val decisionResult: com.example.engine.DecisionEvaluationResult? = null,
+    val isRunningSemanticSearch: Boolean = false,
+    val semanticSearchResult: com.example.engine.SemanticSearchResult? = null
+)
+
 class OpenJarvisViewModel(
     application: Application,
     private val currentUserId: String?,
@@ -152,6 +170,8 @@ class OpenJarvisViewModel(
     private val automationRepository = coordinator.automationRepository
     private val automationEngine = coordinator.automationEngine
     private val localModelDownloadManager = coordinator.localModelDownloadManager
+    private val documentAnalyzerEngine = coordinator.documentAnalyzerEngine
+    private val everydayIntelligenceEngine = coordinator.everydayIntelligenceEngine
     private val batteryOptimizationManager = coordinator.batteryOptimizationManager
     private val wakeWordDetector = coordinator.wakeWordDetector
     private val defaultAssistantManager = DefaultAssistantManager(application.applicationContext)
@@ -460,6 +480,16 @@ class OpenJarvisViewModel(
 
     // ClaudeCode / Codex Autonomous Coding Studio
     val codingState: StateFlow<CodingSessionState> = codingAgentEngine.state
+
+    // Local Model Verification & Diagnostics
+    val lastLocalModelTestResult: StateFlow<com.example.engine.OllamaModelTestResult?> =
+        localModelDownloadManager.lastModelTestResult
+    val isTestingLocalModel: StateFlow<Boolean> = localModelDownloadManager.isTestingModel
+
+    // Everyday AI Intelligence Suite (Docs, Deep Research, Maps Grounding, Decide, Semantic Match)
+    private val _everydayToolsState = MutableStateFlow(EverydayToolsUiState())
+    val everydayToolsState: StateFlow<EverydayToolsUiState> = _everydayToolsState.asStateFlow()
+    private var deepResearchJob: Job? = null
 
     val deviceSettingsSnapshot: StateFlow<DeviceSettingsSnapshot> = deviceControlServiceState
         .map { it.snapshot }
@@ -1121,6 +1151,28 @@ class OpenJarvisViewModel(
             onSessionEnded = { durationMs, error ->
                 viewModelScope.launch {
                     orchestrator.recordLiveTrace(durationMs, currentSettings.liveVoiceName, error)
+                }
+                scheduleForegroundWakeWordResume(delayMs = 500L)
+            }
+        )
+    }
+
+    fun startLiveTranslationSession(sourceLanguage: String, targetLanguage: String) {
+        pauseForegroundWakeWord("Tradutor ao vivo ativo")
+        if (voiceState.value.isBackgroundRunning) {
+            coordinator.stopBackgroundService(getApplication())
+        }
+        speechController.stopListening()
+        speechController.stopSpeaking()
+
+        val currentSettings = settings.value
+        coordinator.geminiLiveManager.startTranslationSession(
+            settings = currentSettings,
+            sourceLanguage = sourceLanguage,
+            targetLanguage = targetLanguage,
+            onSessionEnded = { durationMs, error ->
+                viewModelScope.launch {
+                    orchestrator.recordLiveTrace(durationMs, "${currentSettings.liveVoiceName} (Tradutor)", error)
                 }
                 scheduleForegroundWakeWordResume(delayMs = 500L)
             }
@@ -2218,17 +2270,55 @@ class OpenJarvisViewModel(
     fun setLocalModelAsDefault(
         model: LocalModelSpec,
         ollamaUrl: String = settings.value.ollamaBaseUrl,
-        alsoSwitchRoutingToOllama: Boolean
+        alsoSwitchRoutingToOllama: Boolean,
+        exactInstalledTag: String? = null
     ) = viewModelScope.launch {
         val current = settings.value
         val targetUrl = ollamaUrl.trim().ifBlank { current.ollamaBaseUrl }
+        val resolvedTag = exactInstalledTag?.takeIf { it.isNotBlank() } ?: model.ollamaTag
         settingsDataStore.updateOllamaConfig(
             baseUrl = targetUrl,
-            model = model.ollamaTag
+            model = resolvedTag
         )
         if (alsoSwitchRoutingToOllama) {
             settingsDataStore.updateRoutingMode(RoutingMode.OLLAMA)
         }
+    }
+
+    fun testSelectedLocalModel(ollamaUrlOverride: String? = null, modelTagOverride: String? = null) =
+        viewModelScope.launch {
+            val current = settings.value
+            val targetUrl = ollamaUrlOverride?.trim()?.takeIf { it.isNotBlank() } ?: current.ollamaBaseUrl
+            val targetModel = modelTagOverride?.trim()?.takeIf { it.isNotBlank() } ?: current.ollamaModel
+            localModelDownloadManager.testSelectedModel(targetUrl, targetModel)
+        }
+
+    fun autoDetectOllamaServer() = viewModelScope.launch {
+        _isProbingOllama.value = true
+        try {
+            val found = localModelDownloadManager.autoDetectReachableServer(settings.value.ollamaBaseUrl)
+            if (found != null) {
+                val (detectedUrl, health) = found
+                val currentModel = settings.value.ollamaModel
+                val matchedExisting = health.models.firstOrNull {
+                    it.name.equals(currentModel, ignoreCase = true) ||
+                        it.name.removeSuffix(":latest").equals(currentModel.removeSuffix(":latest"), ignoreCase = true)
+                }?.name
+                val resolvedModel = matchedExisting ?: health.models.firstOrNull()?.name ?: currentModel
+                settingsDataStore.updateOllamaConfig(detectedUrl, resolvedModel)
+            }
+        } finally {
+            _isProbingOllama.value = false
+        }
+    }
+
+    fun importDownloadedGgufIntoOllama(
+        model: LocalModelSpec,
+        downloadedFile: DownloadedLocalModelFile,
+        ollamaUrl: String
+    ) {
+        val targetUrl = ollamaUrl.trim().ifBlank { settings.value.ollamaBaseUrl }
+        localModelDownloadManager.importDownloadedGgufIntoOllama(model, downloadedFile, targetUrl)
     }
 
     fun setLocalModelTag(modelTag: String) = viewModelScope.launch {
@@ -2237,6 +2327,221 @@ class OpenJarvisViewModel(
         settingsDataStore.updateOllamaConfig(
             baseUrl = settings.value.ollamaBaseUrl,
             model = clean
+        )
+    }
+
+    // -----------------------------------------------------------------------
+    // Inteligência Cotidiana (Documentos, Pesquisa Profunda, Mapas, Decidir, Busca Semântica)
+    // -----------------------------------------------------------------------
+
+    fun loadDocumentFromUri(uri: Uri) = viewModelScope.launch {
+        _everydayToolsState.value = _everydayToolsState.value.copy(
+            isLoadingDocument = true,
+            documentError = null,
+            documentResult = null
+        )
+        documentAnalyzerEngine.loadDocumentFromUri(uri).fold(
+            onSuccess = { payload ->
+                _everydayToolsState.value = _everydayToolsState.value.copy(
+                    attachedDocument = payload,
+                    isLoadingDocument = false,
+                    documentError = null
+                )
+            },
+            onFailure = { err ->
+                _everydayToolsState.value = _everydayToolsState.value.copy(
+                    isLoadingDocument = false,
+                    documentError = err.localizedMessage ?: "Não foi possível ler o arquivo selecionado."
+                )
+            }
+        )
+    }
+
+    fun clearAttachedDocument() {
+        _everydayToolsState.value = _everydayToolsState.value.copy(
+            attachedDocument = null,
+            documentResult = null,
+            documentError = null
+        )
+    }
+
+    fun analyzeAttachedDocument(
+        mode: com.example.engine.DocumentAnalysisMode,
+        question: String = ""
+    ) = viewModelScope.launch {
+        val doc = _everydayToolsState.value.attachedDocument ?: return@launch
+        _everydayToolsState.value = _everydayToolsState.value.copy(
+            isAnalyzingDocument = true,
+            documentError = null
+        )
+        val result = documentAnalyzerEngine.analyzeDocument(
+            document = doc,
+            mode = mode,
+            userQuestion = question,
+            preferredModel = settings.value.geminiModel
+        )
+        _everydayToolsState.value = _everydayToolsState.value.copy(
+            isAnalyzingDocument = false,
+            documentResult = result,
+            documentError = if (result.isSuccess) null else result.errorMessage
+        )
+    }
+
+    fun runDeepResearch(topic: String) {
+        deepResearchJob?.cancel()
+        _everydayToolsState.value = _everydayToolsState.value.copy(
+            isRunningResearch = true,
+            researchProgress = com.example.engine.DeepResearchUpdate.Progress(1, 4, "Iniciando pesquisa profunda…"),
+            researchCompleted = null,
+            researchError = null
+        )
+        deepResearchJob = viewModelScope.launch {
+            everydayIntelligenceEngine.runDeepResearch(
+                topic = topic,
+                preferredModel = settings.value.geminiModel
+            ).collect { update ->
+                when (update) {
+                    is com.example.engine.DeepResearchUpdate.Progress -> {
+                        _everydayToolsState.value = _everydayToolsState.value.copy(
+                            isRunningResearch = true,
+                            researchProgress = update
+                        )
+                    }
+                    is com.example.engine.DeepResearchUpdate.Completed -> {
+                        _everydayToolsState.value = _everydayToolsState.value.copy(
+                            isRunningResearch = false,
+                            researchProgress = null,
+                            researchCompleted = update,
+                            researchError = null
+                        )
+                    }
+                    is com.example.engine.DeepResearchUpdate.Failed -> {
+                        _everydayToolsState.value = _everydayToolsState.value.copy(
+                            isRunningResearch = false,
+                            researchProgress = null,
+                            researchError = update.message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun cancelDeepResearch() {
+        deepResearchJob?.cancel()
+        deepResearchJob = null
+        _everydayToolsState.value = _everydayToolsState.value.copy(
+            isRunningResearch = false,
+            researchProgress = null
+        )
+    }
+
+    fun searchPlacesGrounded(query: String) = viewModelScope.launch {
+        _everydayToolsState.value = _everydayToolsState.value.copy(
+            isSearchingPlaces = true,
+            placesResult = null
+        )
+        val res = everydayIntelligenceEngine.searchPlacesGrounded(
+            query = query,
+            preferredModel = settings.value.geminiModel
+        )
+        _everydayToolsState.value = _everydayToolsState.value.copy(
+            isSearchingPlaces = false,
+            placesResult = res
+        )
+    }
+
+    fun openMapsDestination(destinationOrUrl: String): IntegrationResult {
+        val clean = destinationOrUrl.trim()
+        return if (clean.startsWith("http://") || clean.startsWith("https://")) {
+            runCatching {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(clean)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                getApplication<Application>().startActivity(intent)
+                IntegrationResult(true, "Abrindo local no Google Maps.", "maps_grounded")
+            }.getOrElse {
+                coordinator.integrationManager.navigateWithMaps(clean)
+            }
+        } else {
+            coordinator.integrationManager.navigateWithMaps(clean)
+        }
+    }
+
+    fun evaluateDecision(scenario: String, criteriaHint: String = "", useDeepModel: Boolean = false) =
+        viewModelScope.launch {
+            _everydayToolsState.value = _everydayToolsState.value.copy(
+                isEvaluatingDecision = true,
+                decisionResult = null
+            )
+            val res = everydayIntelligenceEngine.evaluateDecision(
+                scenario = scenario,
+                criteriaHint = criteriaHint,
+                useDeepModel = useDeepModel
+            )
+            _everydayToolsState.value = _everydayToolsState.value.copy(
+                isEvaluatingDecision = false,
+                decisionResult = res
+            )
+        }
+
+    fun runSemanticSearch(query: String, scopeIndex: Int, customItemsText: String = "") =
+        viewModelScope.launch {
+            _everydayToolsState.value = _everydayToolsState.value.copy(
+                isRunningSemanticSearch = true,
+                semanticSearchResult = null
+            )
+            val candidates = when (scopeIndex) {
+                0 -> memories.value.map { mem ->
+                    com.example.engine.SemanticCandidateItem(
+                        id = "mem_${mem.id}",
+                        title = mem.key,
+                        body = mem.content,
+                        sourceLabel = "Memória · ${mem.category}"
+                    )
+                }
+                1 -> messages.value.takeLast(80).map { msg ->
+                    com.example.engine.SemanticCandidateItem(
+                        id = "msg_${msg.id}",
+                        title = if (msg.role == "USER") "Você" else "A.O.Jarvis",
+                        body = msg.content,
+                        sourceLabel = "Conversa Atual"
+                    )
+                }
+                else -> customItemsText.lines()
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .mapIndexed { idx, line ->
+                        com.example.engine.SemanticCandidateItem(
+                            id = "custom_$idx",
+                            title = "Item ${idx + 1}",
+                            body = line,
+                            sourceLabel = "Lista Personalizada"
+                        )
+                    }
+            }
+            val result = everydayIntelligenceEngine.smartSearchAndMatch(
+                query = query,
+                candidates = candidates
+            )
+            _everydayToolsState.value = _everydayToolsState.value.copy(
+                isRunningSemanticSearch = false,
+                semanticSearchResult = result
+            )
+        }
+
+    fun postEverydayToolResultToChat(title: String, body: String) = viewModelScope.launch {
+        val cleanBody = body.trim()
+        if (cleanBody.isBlank()) return@launch
+        val sessionId = activeSessionId.value
+        database.chatMessageDao().insertMessage(
+            ChatMessageEntity(
+                sessionId = sessionId,
+                role = "ASSISTANT",
+                content = "$title\n\n$cleanBody",
+                engineType = EngineType.GEMINI.name,
+                modelName = settings.value.geminiModel
+            )
         )
     }
 

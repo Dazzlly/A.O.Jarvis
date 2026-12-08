@@ -42,12 +42,21 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FactCheck
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -134,6 +143,7 @@ fun ConsoleScreen(
     onPickScreenshot: () -> Unit,
     onClearScreenShareError: () -> Unit,
     onStartLiveSession: () -> Unit,
+    onStartLiveTranslation: (String, String) -> Unit = { _, _ -> },
     onStopLiveSession: () -> Unit,
     onClearChat: () -> Unit,
     onDismissStreamError: () -> Unit,
@@ -144,7 +154,9 @@ fun ConsoleScreen(
     activeExternalProviderId: String? = null,
     onSelectAgent: (String) -> Unit = {},
     onSelectRoutingMode: (RoutingMode) -> Unit = {},
+    onSelectGeminiModel: (String) -> Unit = {},
     onSelectExternalProvider: (String) -> Unit = {},
+    onOpenEverydayTools: (EverydayToolTab) -> Unit = {},
     onOpenCodingStudio: () -> Unit = {},
     onOpenExtensionsHub: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
@@ -256,6 +268,16 @@ fun ConsoleScreen(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = { onOpenEverydayTools(EverydayToolTab.DOCUMENTS) },
+                    modifier = Modifier.testTag("open_everyday_tools_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = "Inteligência Cotidiana",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
                 IconButton(
                     onClick = onCreateNewSession,
                     modifier = Modifier.testTag("new_session_top_button")
@@ -415,6 +437,7 @@ fun ConsoleScreen(
                 hasMicPermission = hasMicPermission,
                 onRequestMicPermission = onRequestMicPermission,
                 onStart = onStartLiveSession,
+                onStartTranslation = onStartLiveTranslation,
                 onStop = onStopLiveSession,
                 onToggleScreenShare = onToggleScreenShare,
                 onDismissError = onClearLiveError,
@@ -432,6 +455,8 @@ fun ConsoleScreen(
                         rmsDb = voiceState.rmsDb,
                         engineLabel = engineSummaryLabel,
                         agentName = activeAgent?.name ?: "A.O.Jarvis",
+                        onOpenEverydayTools = onOpenEverydayTools,
+                        onOpenLiveTranslator = { onSelectMode(1) },
                         onOpenCodingStudio = onOpenCodingStudio,
                         onOpenExtensionsHub = onOpenExtensionsHub,
                         onToggleScreenShare = onToggleScreenShare
@@ -588,6 +613,7 @@ fun ConsoleScreen(
             onClearChat = onClearChat,
             onSelectAgent = onSelectAgent,
             onSelectRoutingMode = onSelectRoutingMode,
+            onSelectGeminiModel = onSelectGeminiModel,
             onSelectExternalProvider = onSelectExternalProvider,
             onSelectConsoleMode = onSelectMode,
             onToggleWakeWord = onToggleWakeWord,
@@ -606,6 +632,8 @@ private fun MinimalEmptyConsole(
     rmsDb: Float,
     engineLabel: String,
     agentName: String,
+    onOpenEverydayTools: (EverydayToolTab) -> Unit,
+    onOpenLiveTranslator: () -> Unit,
     onOpenCodingStudio: () -> Unit,
     onOpenExtensionsHub: () -> Unit,
     onToggleScreenShare: () -> Unit
@@ -645,7 +673,46 @@ private fun MinimalEmptyConsole(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
-        Spacer(modifier = Modifier.height(22.dp))
+        Spacer(modifier = Modifier.height(18.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AssistChip(
+                onClick = { onOpenEverydayTools(EverydayToolTab.DOCUMENTS) },
+                leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("Docs") },
+                modifier = Modifier.testTag("empty_docs_chip")
+            )
+            AssistChip(
+                onClick = { onOpenEverydayTools(EverydayToolTab.DEEP_RESEARCH) },
+                leadingIcon = { Icon(Icons.Rounded.TravelExplore, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("Pesquisa") },
+                modifier = Modifier.testTag("empty_research_chip")
+            )
+            AssistChip(
+                onClick = { onOpenEverydayTools(EverydayToolTab.MAPS) },
+                leadingIcon = { Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("Mapas") },
+                modifier = Modifier.testTag("empty_maps_chip")
+            )
+            AssistChip(
+                onClick = { onOpenEverydayTools(EverydayToolTab.DECIDE) },
+                leadingIcon = { Icon(Icons.Rounded.FactCheck, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("Decidir") },
+                modifier = Modifier.testTag("empty_decide_chip")
+            )
+            AssistChip(
+                onClick = onOpenLiveTranslator,
+                leadingIcon = { Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("Tradutor") },
+                modifier = Modifier.testTag("empty_translator_chip")
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -789,6 +856,7 @@ private fun GeminiLiveVoicePanel(
     hasMicPermission: Boolean,
     onRequestMicPermission: () -> Unit,
     onStart: () -> Unit,
+    onStartTranslation: (String, String) -> Unit,
     onStop: () -> Unit,
     onToggleScreenShare: () -> Unit,
     onDismissError: () -> Unit,
@@ -799,24 +867,110 @@ private fun GeminiLiveVoicePanel(
     val isActive = activeState != null
     val errorMsg = (liveState as? LiveVoiceState.Error)?.message
 
+    var translationMode by rememberSaveable { mutableStateOf(false) }
+    var sourceLanguage by rememberSaveable { mutableStateOf("Português (Brasil)") }
+    var targetLanguage by rememberSaveable { mutableStateOf("Inglês") }
+    val languages = com.example.engine.LIVE_TRANSLATION_LANGUAGES
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp),
+            .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        // Mode switch: Assistente Live vs Tradutor ao Vivo
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilterChip(
+                selected = !translationMode,
+                onClick = { if (!isActive && !isConnecting) translationMode = false },
+                leadingIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("Assistente Live") },
+                modifier = Modifier.testTag("live_mode_assistant_chip")
+            )
+            FilterChip(
+                selected = translationMode,
+                onClick = { if (!isActive && !isConnecting) translationMode = true },
+                leadingIcon = { Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("Tradutor ao Vivo") },
+                modifier = Modifier.testTag("live_mode_translator_chip")
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
         EngineBadge(
-            engineName = "GEMINI_LIVE",
+            engineName = if (translationMode || activeState?.isTranslationMode == true) "LIVE_TRANSLATOR" else "GEMINI_LIVE",
             modelName = "gemini-3.8-live · ${settings.liveVoiceName}"
         )
-        Spacer(modifier = Modifier.height(22.dp))
+
+        if (translationMode) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "$sourceLanguage ⇄ $targetLanguage",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        IconButton(
+                            onClick = {
+                                if (!isActive && !isConnecting) {
+                                    val prev = sourceLanguage
+                                    sourceLanguage = targetLanguage
+                                    targetLanguage = prev
+                                }
+                            },
+                            modifier = Modifier.testTag("live_swap_languages_button")
+                        ) {
+                            Icon(Icons.Rounded.SwapHoriz, contentDescription = "Inverter idiomas")
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        languages.forEach { lang ->
+                            FilterChip(
+                                selected = targetLanguage == lang,
+                                onClick = {
+                                    if (!isActive && !isConnecting && lang != sourceLanguage) {
+                                        targetLanguage = lang
+                                    }
+                                },
+                                label = { Text(lang, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
         VoiceOrbVisualizer(
             isActive = isActive || isConnecting,
             rmsDb = if (isActive) 7.5f else 0f,
             accentColor = MaterialTheme.colorScheme.primary,
             secondaryColor = MaterialTheme.colorScheme.secondary,
-            size = 190.dp
+            size = if (translationMode) 150.dp else 186.dp
         ) {
             if (isConnecting) {
                 CircularProgressIndicator(
@@ -825,28 +979,32 @@ private fun GeminiLiveVoicePanel(
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Rounded.GraphicEq,
+                    imageVector = if (translationMode) Icons.Rounded.Translate else Icons.Rounded.GraphicEq,
                     contentDescription = null,
                     tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.size(42.dp)
                 )
             }
         }
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(14.dp))
         Text(
             text = when (liveState) {
-                LiveVoiceState.Idle -> stringResource(R.string.live_title)
+                LiveVoiceState.Idle -> if (translationMode) "Tradutor Bidirecional ao Vivo" else stringResource(R.string.live_title)
                 LiveVoiceState.Connecting -> stringResource(R.string.live_connecting)
-                is LiveVoiceState.Active -> stringResource(R.string.live_active)
+                is LiveVoiceState.Active -> if (liveState.isTranslationMode) {
+                    "Traduzindo: ${liveState.sourceLanguage} ⇄ ${liveState.targetLanguage}"
+                } else {
+                    stringResource(R.string.live_active)
+                }
                 is LiveVoiceState.Error -> "Sessão interrompida"
             },
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
 
         // Live screen-streaming & executed device-action feedback pills
-        if (activeState != null && (activeState.isStreamingScreen || screenShareState.isSharing)) {
+        if (!translationMode && activeState != null && (activeState.isStreamingScreen || screenShareState.isSharing)) {
             Spacer(modifier = Modifier.height(10.dp))
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
@@ -888,7 +1046,7 @@ private fun GeminiLiveVoicePanel(
                     .testTag("live_last_tool_action_pill")
             ) {
                 Text(
-                    text = "Ação executada: ${activeState.lastToolAction}",
+                    text = activeState.lastToolAction,
                     style = MaterialTheme.typography.labelMedium,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
@@ -914,7 +1072,7 @@ private fun GeminiLiveVoicePanel(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(18.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -936,29 +1094,39 @@ private fun GeminiLiveVoicePanel(
                 }
             } else {
                 Button(
-                    onClick = { if (!hasMicPermission) onRequestMicPermission() else onStart() },
+                    onClick = {
+                        if (!hasMicPermission) {
+                            onRequestMicPermission()
+                        } else if (translationMode) {
+                            onStartTranslation(sourceLanguage, targetLanguage)
+                        } else {
+                            onStart()
+                        }
+                    },
                     modifier = Modifier
                         .height(52.dp)
                         .testTag("start_live_session_button")
                 ) {
-                    Icon(Icons.Rounded.GraphicEq, contentDescription = null)
+                    Icon(if (translationMode) Icons.Rounded.Translate else Icons.Rounded.GraphicEq, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.live_start))
+                    Text(if (translationMode) "Iniciar Tradutor" else stringResource(R.string.live_start))
                 }
             }
 
-            OutlinedButton(
-                onClick = onToggleScreenShare,
-                modifier = Modifier
-                    .height(52.dp)
-                    .testTag("live_toggle_screen_share_button")
-            ) {
-                Icon(
-                    imageVector = if (screenShareState.isSharing) Icons.Rounded.Stop else Icons.Rounded.ScreenShare,
-                    contentDescription = null
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(if (screenShareState.isSharing) "Parar Tela" else "Ver Tela")
+            if (!translationMode) {
+                OutlinedButton(
+                    onClick = onToggleScreenShare,
+                    modifier = Modifier
+                        .height(52.dp)
+                        .testTag("live_toggle_screen_share_button")
+                ) {
+                    Icon(
+                        imageVector = if (screenShareState.isSharing) Icons.Rounded.Stop else Icons.Rounded.ScreenShare,
+                        contentDescription = null
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (screenShareState.isSharing) "Parar Tela" else "Ver Tela")
+                }
             }
         }
     }

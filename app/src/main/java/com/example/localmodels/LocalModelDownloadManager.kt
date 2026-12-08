@@ -84,6 +84,12 @@ class LocalModelDownloadManager(
     private val _freeStorageBytes = MutableStateFlow(modelsDir.usableSpace)
     val freeStorageBytes: StateFlow<Long> = _freeStorageBytes.asStateFlow()
 
+    private val _lastModelTestResult = MutableStateFlow<com.example.engine.OllamaModelTestResult?>(null)
+    val lastModelTestResult: StateFlow<com.example.engine.OllamaModelTestResult?> = _lastModelTestResult.asStateFlow()
+
+    private val _isTestingModel = MutableStateFlow(false)
+    val isTestingModel: StateFlow<Boolean> = _isTestingModel.asStateFlow()
+
     private var activeDownloadJob: Job? = null
 
     @Volatile
@@ -110,6 +116,101 @@ class LocalModelDownloadManager(
 
     fun dismissDefaultPrompt() {
         _pendingDefaultModelPrompt.value = null
+    }
+
+    suspend fun testSelectedModel(ollamaBaseUrl: String, modelTag: String): com.example.engine.OllamaModelTestResult {
+        _isTestingModel.value = true
+        return try {
+            val result = ollamaEngine.testModelInference(ollamaBaseUrl, modelTag)
+            _lastModelTestResult.value = result
+            _statusBanner.value = if (result.isSuccess) {
+                val speed = if (result.tokensPerSec > 0.0) {
+                    String.format(java.util.Locale.US, " · %.1f tok/s", result.tokensPerSec)
+                } else ""
+                "Modelo '${result.modelTag}' aprovado (${result.latencyMs}ms$speed): \"${result.replyPreview}\""
+            } else {
+                result.errorMessage ?: "Falha ao testar '${result.modelTag}'."
+            }
+            result
+        } finally {
+            _isTestingModel.value = false
+        }
+    }
+
+    suspend fun autoDetectReachableServer(currentUrl: String): Pair<String, com.example.engine.OllamaHealthStatus>? {
+        val candidates = listOf(
+            "http://127.0.0.1:11434",
+            currentUrl.trim().ifBlank { "http://192.168.1.100:11434" },
+            "http://10.0.2.2:11434"
+        ).distinct()
+        for (url in candidates) {
+            val health = networkEngineManager.probeOllama(url)
+            if (health.isReachable) {
+                _statusBanner.value = "Servidor Ollama detectado automaticamente em $url (${health.models.size} modelo(s))."
+                return url to health
+            }
+        }
+        _statusBanner.value = "Nenhum servidor Ollama ativo encontrado em 127.0.0.1 nem em $currentUrl. Inicie `ollama serve` no aparelho (Termux) ou `OLLAMA_HOST=0.0.0.0 ollama serve` no PC."
+        return null
+    }
+
+    fun importDownloadedGgufIntoOllama(model: LocalModelSpec, downloadedFile: DownloadedLocalModelFile, ollamaBaseUrl: String) {
+        cancelActiveDownload()
+        activeDownloadJob = scope.launch {
+            try {
+                val targetUrl = ollamaBaseUrl.trim().ifBlank { "http://127.0.0.1:11434" }
+                val file = File(downloadedFile.filePath)
+                if (!file.exists()) {
+                    _statusBanner.value = "Arquivo '${downloadedFile.fileName}' não encontrado no armazenamento."
+                    return@launch
+                }
+                _activeDownload.value = ActiveLocalModelDownload(
+                    modelId = model.id,
+                    displayName = model.displayName,
+                    ollamaTag = model.ollamaTag,
+                    method = LocalDownloadMethod.OLLAMA_PULL,
+                    statusText = "Verificando Ollama em $targetUrl…"
+                )
+                val probe = networkEngineManager.probeOllama(targetUrl)
+                if (!probe.isReachable) {
+                    _activeDownload.value = null
+                    _statusBanner.value = "Ollama inacessível em $targetUrl para importar '${downloadedFile.fileName}'. Inicie `ollama serve` primeiro."
+                    return@launch
+                }
+                ollamaEngine.importGgufModel(
+                    rawBaseUrl = targetUrl,
+                    modelTag = model.ollamaTag,
+                    ggufFile = file,
+                    onCallCreated = { call -> activeHttpCall = call }
+                ).collect { progress ->
+                    _activeDownload.value = ActiveLocalModelDownload(
+                        modelId = model.id,
+                        displayName = model.displayName,
+                        ollamaTag = model.ollamaTag,
+                        method = LocalDownloadMethod.OLLAMA_PULL,
+                        statusText = progress.status,
+                        progressFraction = progress.progressFraction,
+                        downloadedBytes = progress.completedBytes,
+                        totalBytes = progress.totalBytes
+                    )
+                }
+                activeHttpCall = null
+                _activeDownload.value = null
+                networkEngineManager.probeOllama(targetUrl)
+                _statusBanner.value = "Peso offline '${downloadedFile.fileName}' importado no Ollama como '${model.ollamaTag}'! Pronto para uso."
+                _pendingDefaultModelPrompt.value = model
+            } catch (e: CancellationException) {
+                activeHttpCall?.cancel()
+                activeHttpCall = null
+                _activeDownload.value = null
+                _statusBanner.value = "Importação cancelada."
+                throw e
+            } catch (e: Exception) {
+                activeHttpCall = null
+                _activeDownload.value = null
+                _statusBanner.value = "Falha ao importar .gguf no Ollama: ${e.localizedMessage ?: "erro desconhecido"}"
+            }
+        }
     }
 
     fun addCustomModel(
@@ -309,6 +410,17 @@ class LocalModelDownloadManager(
                         throw IllegalStateException("Download incompleto (${LocalModelCatalogHelper.formatBytes(downloaded)} de ${LocalModelCatalogHelper.formatBytes(total)}).")
                     }
 
+                    if (safeName.endsWith(".gguf", ignoreCase = true)) {
+                        val header = ByteArray(4)
+                        val headerRead = runCatching {
+                            tempFile.inputStream().use { it.read(header) }
+                        }.getOrDefault(0)
+                        if (headerRead < 4 || !LocalModelCatalogHelper.hasValidGgufHeader(header)) {
+                            tempFile.delete()
+                            throw IllegalStateException("O arquivo baixado não tem cabeçalho GGUF válido (pode ser uma página de erro ou redirecionamento). Verifique o link direto .gguf.")
+                        }
+                    }
+
                     if (targetFile.exists()) targetFile.delete()
                     val moved = tempFile.renameTo(targetFile)
                     if (!moved) {
@@ -331,7 +443,7 @@ class LocalModelDownloadManager(
                     activeHttpCall = null
                     _activeDownload.value = null
                     refreshStorageAndRam()
-                    _statusBanner.value = "Modelo '${model.displayName}' salvo offline (${LocalModelCatalogHelper.formatBytes(entry.sizeBytes)}). Clique em 'Apagar' quando quiser liberar espaço."
+                    _statusBanner.value = "Peso offline '${model.displayName}' salvo (${LocalModelCatalogHelper.formatBytes(entry.sizeBytes)}). Toque em 'Importar no Ollama' no cartão para registrá-lo e usar agora!"
                     _pendingDefaultModelPrompt.value = model
                 }
             } catch (e: CancellationException) {

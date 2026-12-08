@@ -1,7 +1,7 @@
 ================================================================================
 A.O.JARVIS — INSTRUÇÕES DE CONSTRUÇÃO, ARQUITETURA, COMPILAÇÃO E RELEASE
 Arquivo oculto de governança técnica para ferramentas e agentes de IA
-Última sincronização: v1.11.4 (versionCode 26)
+Última sincronização: v1.11.5 (versionCode 27)
 ================================================================================
 
 Este arquivo define os parâmetros técnicos, padrões de código, regras
@@ -15,7 +15,7 @@ qualquer agente ou ferramenta de IA e mantido atualizado a cada nova versão.
 - Nome do App          : A.O.Jarvis
 - applicationId        : com.aistudio.openjarvis.vkmqrx
 - Namespace Kotlin     : com.example
-- Versão Atual         : 1.11.4 (versionCode = 26)
+- Versão Atual         : 1.11.5 (versionCode = 27)
 - Repositório Oficial  : https://github.com/Dazzlly/A.O.Jarvis
 - GitHub Pages (docs/) : https://dazzlly.github.io/A.O.Jarvis/
 - Licença              : MIT (arquivo LICENSE na raiz)
@@ -61,12 +61,19 @@ Pacotes principais:
 - `data/`             : Room (`JarvisDatabase`, DAOs, entidades de sessão/chat/
                         memória/telemetria) e `SettingsDataStore` (preferências).
 - `engine/`           : `OpenJarvisOrchestrator` (cérebro unificado),
-                        `GeminiCloudEngine`, `GeminiLiveManager`,
+                        `GeminiInferenceEngine` (Gemini 4 Hydrogen + failover
+                        3.5 Flash-Lite, Google Search + Google Maps Grounding,
+                        PDF inline), `DocumentAnalyzerEngine` (PDF + OOXML
+                        DOCX/XLSX/PPTX/TXT via SAF), `EverydayIntelligenceEngine`
+                        (Pesquisa Profunda multi-etapas, Maps GPS, Decidir &
+                        Pontuar JSON, Busca Semântica híbrida),
+                        `GeminiLiveManager` (Assistente Live + Tradutor ao Vivo),
                         `GeminiLiveToolBridge` (11 ferramentas nativas no Live),
                         `ExternalAiInferenceEngine` (Claude, OpenAI, DeepSeek, Groq,
-                        OpenAI-compatible), `OllamaInferenceEngine`,
-                        `OfflineCommandEngine`, `WebResearchEngine`,
-                        `NetworkEngineManager`.
+                        OpenAI-compatible), `OllamaInferenceEngine` (pull, import
+                        GGUF via /api/blobs + /api/create, testModelInference e
+                        proteção vision/texto), `OfflineCommandEngine`,
+                        `WebResearchEngine`, `NetworkEngineManager`.
 - `extensions/`       : Hub de Agentes, Skills (`/comandos`) e Plugins HTTP.
 - `localmodels/`      : Catálogo de modelos locais/offline (Gemma 3n/4 E2B/E4B
                         recomendados, Qwen3.5, Llama 3.2, Moondream 2, Phi-4 Mini,
@@ -281,15 +288,21 @@ sistema em vez de `./gradlew` (no GitHub Actions o workflow configura Gradle
 --------------------------------------------------------------------------------
 7. SNAPSHOT DO ESTADO ATUAL DO APP (MANTER SEMPRE ATUALIZADO)
 --------------------------------------------------------------------------------
-- Versão / Build       : v1.11.4 (versionCode 26)
+- Versão / Build       : v1.11.5 (versionCode 27)
 - Abas ativas (8)      : Início, Configurações, AutoCode, Automações,
                          Modelos Locais, Histórico, Privacidade e Segurança,
                          Sobre o App.
-- Motores de IA        : Firebase AI Logic (Gemini Cloud + Google Search +
-                         Gemini Live com 11 ferramentas nativas + vídeo de tela),
+- Motores de IA        : Firebase AI Logic (Gemini 4 Hydrogen padrão + failover
+                         3.5 Flash-Lite + 3.8 Flash + 4 Argon; Google Search &
+                         Google Maps Grounding; Análise de Documentos PDF/OOXML;
+                         Pesquisa Profunda multi-etapas; Pontuação & Decisão JSON;
+                         Busca Semântica híbrida; Gemini Live com 11 ferramentas
+                         nativas, vídeo de tela e Tradutor ao Vivo voz-para-voz),
                          APIs externas (Claude, OpenAI, DeepSeek, Groq, Custom),
-                         Ollama Local/LAN + GGUF offline (15 modelos no catálogo
-                         + personalizado), OfflineCommandEngine e WebResearchEngine.
+                         Ollama Local/LAN + GGUF offline verificado com importação
+                         `/api/blobs` + `/api/create`, teste de inferência ativo,
+                         auto-detecção de servidor e guarda de visão (15 modelos +
+                         personalizado), OfflineCommandEngine e WebResearchEngine.
 - Recursos de Sistema  : HUD Flutuante AssistiveTouch (disco Tron vazado 40%
                          opaco, 4–6 atalhos), Wake Word ("Hey Jarvis"), serviço
                          em segundo plano, STT/TTS nativo com watchdogs e
@@ -309,8 +322,10 @@ sistema em vez de `./gradlew` (no GitHub Actions o workflow configura Gradle
                          Netty 4.1.137.Final, Guava 33.7.2, JDOM2 2.0.6.1,
                          jose4j 0.9.7, Commons Lang3 3.20.0, HttpClient 4.5.14).
 - Suíte de Testes      : `ExampleUnitTest` passando 100% (OAuth/SHA-1, modelos
-                         Gemini, APIs externas, SSE, extensões, AutoCode diff,
-                         HUD, automações/WhatsApp Meta, catálogo local, pesquisa
-                         web, links oficiais, Privacidade/LGPD, ReleaseHistory
-                         v1.11.4 Build 26 e GeminiLiveToolBridge 11 ferramentas).
+                         Gemini 4 Hydrogen, APIs externas, SSE, extensões,
+                         AutoCode diff, HUD, automações/WhatsApp Meta, catálogo
+                         local + guarda visão/GGUF, pesquisa web, DocumentParser
+                         OOXML, EverydayIntelligenceParser/SemanticMatchHelper,
+                         links oficiais, Privacidade/LGPD, ReleaseHistory
+                         v1.11.5 Build 27 e GeminiLiveToolBridge 11 ferramentas).
 ================================================================================

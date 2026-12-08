@@ -176,7 +176,8 @@ object LocalModelCatalog {
             minRamGb = 3,
             tier = LocalModelTier.LOW_RAM_COMPACT,
             capabilities = setOf(LocalModelCapability.TEXT),
-            capabilityNote = "Somente texto. Muito rápido em celulares básicos com pouca RAM."
+            capabilityNote = "Somente texto. Muito rápido em celulares básicos com pouca RAM.",
+            directDownloadUrl = "https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF/resolve/main/google_gemma-3-1b-it-Q4_K_M.gguf"
         ),
         LocalModelSpec(
             id = "llama3_2_1b",
@@ -187,7 +188,8 @@ object LocalModelCatalog {
             minRamGb = 3,
             tier = LocalModelTier.LOW_RAM_COMPACT,
             capabilities = setOf(LocalModelCapability.TEXT),
-            capabilityNote = "Somente texto. Excelente fluidez e baixo consumo de memória."
+            capabilityNote = "Somente texto. Excelente fluidez e baixo consumo de memória.",
+            directDownloadUrl = "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf"
         ),
         LocalModelSpec(
             id = "qwen3_1_7b",
@@ -198,7 +200,8 @@ object LocalModelCatalog {
             minRamGb = 4,
             tier = LocalModelTier.LOW_RAM_COMPACT,
             capabilities = setOf(LocalModelCapability.TEXT),
-            capabilityNote = "Somente texto. Bom raciocínio lógico e tarefas cotidianas em aparelhos modestos."
+            capabilityNote = "Somente texto. Bom raciocínio lógico e tarefas cotidianas em aparelhos modestos.",
+            directDownloadUrl = "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf"
         ),
         LocalModelSpec(
             id = "qwen3_5_2b",
@@ -224,7 +227,8 @@ object LocalModelCatalog {
             minRamGb = 4,
             tier = LocalModelTier.LOW_RAM_COMPACT,
             capabilities = setOf(LocalModelCapability.TEXT),
-            capabilityNote = "Somente texto. Respostas naturais em português e ótimo equilíbrio de velocidade."
+            capabilityNote = "Somente texto. Respostas naturais em português e ótimo equilíbrio de velocidade.",
+            directDownloadUrl = "https://huggingface.co/bartowski/gemma-2-2b-it-GGUF/resolve/main/gemma-2-2b-it-Q4_K_M.gguf"
         ),
         LocalModelSpec(
             id = "moondream2",
@@ -248,7 +252,8 @@ object LocalModelCatalog {
             minRamGb = 6,
             tier = LocalModelTier.HIGH_RAM_STRONG,
             capabilities = setOf(LocalModelCapability.TEXT),
-            capabilityNote = "Somente texto. Só para celulares fortes (6 GB+ RAM); boa qualidade geral."
+            capabilityNote = "Somente texto. Só para celulares fortes (6 GB+ RAM); boa qualidade geral.",
+            directDownloadUrl = "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf"
         ),
         LocalModelSpec(
             id = "smollm3_3b",
@@ -270,7 +275,8 @@ object LocalModelCatalog {
             minRamGb = 6,
             tier = LocalModelTier.HIGH_RAM_STRONG,
             capabilities = setOf(LocalModelCapability.TEXT),
-            capabilityNote = "Somente texto. Ótimo em raciocínio, matemática e código; exige celular forte."
+            capabilityNote = "Somente texto. Ótimo em raciocínio, matemática e código; exige celular forte.",
+            directDownloadUrl = "https://huggingface.co/bartowski/microsoft_Phi-4-mini-instruct-GGUF/resolve/main/microsoft_Phi-4-mini-instruct-Q4_K_M.gguf"
         ),
         LocalModelSpec(
             id = "gemma3_4b",
@@ -318,6 +324,37 @@ object LocalModelCatalogHelper {
         return active == tag ||
             active == tag.removeSuffix(":latest") ||
             active.removeSuffix(":latest") == tag
+    }
+
+    /**
+     * Checks whether a given Ollama model tag is known to support image/vision inputs.
+     * Prevents HTTP 400 crashes when screen sharing is active with text-only local models.
+     */
+    fun supportsVisionTag(modelTag: String): Boolean {
+        val lower = modelTag.trim().lowercase()
+        if (lower.isBlank()) return false
+        val builtin = LocalModelCatalog.BUILTIN_MODELS.firstOrNull { matchesActiveOllamaModel(it, lower) }
+        if (builtin != null) {
+            return LocalModelCapability.VISION in builtin.capabilities
+        }
+        return lower.contains("vision") ||
+            lower.contains("llava") ||
+            lower.contains("moondream") ||
+            lower.contains("bakllava") ||
+            lower.contains("minicpm-v") ||
+            lower.contains("gemma3n") ||
+            lower.contains("gemma4") ||
+            lower.contains("qwen2.5vl") ||
+            lower.contains("qwen3.5") ||
+            lower.contains("-vl")
+    }
+
+    fun hasValidGgufHeader(headerBytes: ByteArray): Boolean {
+        return headerBytes.size >= 4 &&
+            headerBytes[0] == 'G'.code.toByte() &&
+            headerBytes[1] == 'G'.code.toByte() &&
+            headerBytes[2] == 'U'.code.toByte() &&
+            headerBytes[3] == 'F'.code.toByte()
     }
 
     fun formatBytes(bytes: Long): String {

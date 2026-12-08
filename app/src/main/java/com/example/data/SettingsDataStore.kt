@@ -69,7 +69,7 @@ enum class AppThemeMode(
 }
 
 const val DEFAULT_CUSTOM_ACCENT_COLOR: Long = 0xFF00C8FFL
-const val DEFAULT_GEMINI_MODEL: String = "gemini-3.8-flash"
+const val DEFAULT_GEMINI_MODEL: String = "gemini-4-hydrogen"
 
 fun normalizeSupportedGeminiModel(rawModel: String?): String {
     val cleaned = rawModel?.trim().orEmpty()
