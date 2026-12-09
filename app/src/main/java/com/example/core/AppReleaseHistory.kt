@@ -16,6 +16,16 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.11.6",
+            versionCode = 28,
+            headline = "Widgets na Tela Inicial para Chat de Voz, Gemini Live e HUD do Jarvis",
+            changes = listOf(
+                "3 novos widgets nativos para a tela inicial do Android no estilo TRON: Central Rápida (4×2 com Voz, Gemini Live e HUD), Chat de Voz Rápido (3×1) e Atalho HUD Flutuante (3×1 com botão abrir/expandir e liga/desliga).",
+                "Acesso instantâneo direto da tela inicial: o botão de Voz inicia a escuta no Console, o botão Live abre o Gemini Live em tempo real e o botão HUD abre/expande o overlay flutuante sobre a tela inicial sem precisar abrir o app (com fallback automático para permissão de sobreposição).",
+                "Sincronização automática de status do HUD nos widgets e novo cartão 'Widgets na Tela Inicial' em Configurações com fixação em 1 toque (requestPinAppWidget)."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.11.5",
             versionCode = 27,
             headline = "Inteligência Cotidiana Completa, Tradutor Live & Correções nos Modelos Locais",

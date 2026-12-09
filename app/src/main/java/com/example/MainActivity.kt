@@ -58,6 +58,12 @@ class MainActivity : ComponentActivity() {
     private val _assistantLaunchSignal = MutableStateFlow(0)
     private val assistantLaunchSignal = _assistantLaunchSignal.asStateFlow()
 
+    private val _liveVoiceLaunchSignal = MutableStateFlow(0)
+    private val liveVoiceLaunchSignal = _liveVoiceLaunchSignal.asStateFlow()
+
+    private val _widgetHudLaunchSignal = MutableStateFlow(0)
+    private val widgetHudLaunchSignal = _widgetHudLaunchSignal.asStateFlow()
+
     private val _hudScreenShareSignal = MutableStateFlow(0)
     private val hudScreenShareSignal = _hudScreenShareSignal.asStateFlow()
 
@@ -80,9 +86,13 @@ class MainActivity : ComponentActivity() {
         // STEP 4: Render auth-gated (with optional local Skip Step & safe fallback) Compose UI
         setContent {
             val assistSignal by assistantLaunchSignal.collectAsState()
+            val liveSignal by liveVoiceLaunchSignal.collectAsState()
+            val widgetHudSignal by widgetHudLaunchSignal.collectAsState()
             val hudScreenSignal by hudScreenShareSignal.collectAsState()
             AppAuthRoot(
                 assistantLaunchSignal = assistSignal,
+                liveVoiceLaunchSignal = liveSignal,
+                widgetHudLaunchSignal = widgetHudSignal,
                 hudScreenShareSignal = hudScreenSignal
             )
         }
@@ -109,6 +119,26 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        val widgetCommand = com.example.widget.JarvisWidgetContract.resolveLaunchCommand(
+            action = action,
+            extraCommand = launchIntent?.getStringExtra(com.example.widget.JarvisWidgetContract.EXTRA_WIDGET_COMMAND)
+        )
+        if (widgetCommand != null) {
+            launchIntent?.removeExtra(com.example.widget.JarvisWidgetContract.EXTRA_WIDGET_COMMAND)
+            when (widgetCommand) {
+                com.example.widget.WidgetLaunchCommand.VOICE_CHAT -> {
+                    _assistantLaunchSignal.value = _assistantLaunchSignal.value + 1
+                }
+                com.example.widget.WidgetLaunchCommand.LIVE_VOICE -> {
+                    _liveVoiceLaunchSignal.value = _liveVoiceLaunchSignal.value + 1
+                }
+                com.example.widget.WidgetLaunchCommand.OPEN_HUD -> {
+                    _widgetHudLaunchSignal.value = _widgetHudLaunchSignal.value + 1
+                }
+            }
+            return
+        }
+
         val triggeredByAssistant = launchIntent?.getBooleanExtra(EXTRA_TRIGGERED_AS_ASSISTANT, false) == true ||
             action == Intent.ACTION_ASSIST ||
             action == Intent.ACTION_VOICE_COMMAND ||
@@ -124,6 +154,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppAuthRoot(
     assistantLaunchSignal: Int,
+    liveVoiceLaunchSignal: Int,
+    widgetHudLaunchSignal: Int,
     hudScreenShareSignal: Int
 ) {
     val context = LocalContext.current
@@ -206,6 +238,8 @@ private fun AppAuthRoot(
                 OpenJarvisApp(
                     viewModel = viewModel,
                     assistantLaunchSignal = assistantLaunchSignal,
+                    liveVoiceLaunchSignal = liveVoiceLaunchSignal,
+                    widgetHudLaunchSignal = widgetHudLaunchSignal,
                     hudScreenShareSignal = hudScreenShareSignal,
                     currentTab = currentTab,
                     onTabChange = { currentTab = it }
@@ -235,6 +269,8 @@ private fun AppAuthRoot(
                 OpenJarvisApp(
                     viewModel = viewModel,
                     assistantLaunchSignal = assistantLaunchSignal,
+                    liveVoiceLaunchSignal = liveVoiceLaunchSignal,
+                    widgetHudLaunchSignal = widgetHudLaunchSignal,
                     hudScreenShareSignal = hudScreenShareSignal,
                     currentTab = currentTab,
                     onTabChange = { currentTab = it }
@@ -280,6 +316,8 @@ private fun AppAuthRoot(
                 OpenJarvisApp(
                     viewModel = viewModel,
                     assistantLaunchSignal = assistantLaunchSignal,
+                    liveVoiceLaunchSignal = liveVoiceLaunchSignal,
+                    widgetHudLaunchSignal = widgetHudLaunchSignal,
                     hudScreenShareSignal = hudScreenShareSignal,
                     currentTab = currentTab,
                     onTabChange = { currentTab = it }

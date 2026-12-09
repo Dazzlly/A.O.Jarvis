@@ -107,6 +107,7 @@ class JarvisFloatingHudService : Service(), LifecycleOwner, ViewModelStoreOwner,
             ACTION_STOP -> {
                 teardownOverlay()
                 coordinator.updateFloatingHudState { it.copy(isServiceRunning = false, isExpanded = false) }
+                com.example.widget.JarvisWidgetUpdater.refreshAllWidgets(applicationContext)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -148,6 +149,7 @@ class JarvisFloatingHudService : Service(), LifecycleOwner, ViewModelStoreOwner,
         coordinator.updateFloatingHudState {
             it.copy(isServiceRunning = true, errorMessage = null)
         }
+        com.example.widget.JarvisWidgetUpdater.refreshAllWidgets(applicationContext)
         return true
     }
 
@@ -657,6 +659,7 @@ class JarvisFloatingHudService : Service(), LifecycleOwner, ViewModelStoreOwner,
         store.clear()
         serviceScope.cancel()
         coordinator.updateFloatingHudState { it.copy(isServiceRunning = false, isExpanded = false) }
+        com.example.widget.JarvisWidgetUpdater.refreshAllWidgets(applicationContext)
         super.onDestroy()
     }
 

@@ -654,6 +654,51 @@ class ExampleUnitTest {
         }
         assertTrue("Expected direct HuggingFace GGUF URLs for compact text models", modelsWithDirectGguf >= 6)
     }
+
+    @Test
+    fun jarvisWidgetContract_resolvesLaunchCommandsProvidersAndUniqueRequestCodes() {
+        assertEquals(3, com.example.widget.JarvisWidgetType.entries.size)
+        assertEquals(
+            com.example.widget.WidgetLaunchCommand.VOICE_CHAT,
+            com.example.widget.JarvisWidgetContract.resolveLaunchCommand(
+                com.example.widget.JarvisWidgetContract.ACTION_WIDGET_VOICE_CHAT
+            )
+        )
+        assertEquals(
+            com.example.widget.WidgetLaunchCommand.LIVE_VOICE,
+            com.example.widget.JarvisWidgetContract.resolveLaunchCommand(
+                com.example.widget.JarvisWidgetContract.ACTION_WIDGET_LIVE_VOICE
+            )
+        )
+        assertEquals(
+            com.example.widget.WidgetLaunchCommand.OPEN_HUD,
+            com.example.widget.JarvisWidgetContract.resolveLaunchCommand(
+                com.example.widget.JarvisWidgetContract.ACTION_WIDGET_OPEN_HUD
+            )
+        )
+        assertEquals(
+            com.example.widget.WidgetLaunchCommand.LIVE_VOICE,
+            com.example.widget.JarvisWidgetContract.resolveLaunchCommand(
+                action = null,
+                extraCommand = "live_voice"
+            )
+        )
+        assertNull(com.example.widget.JarvisWidgetContract.resolveLaunchCommand("android.intent.action.MAIN", null))
+
+        val providers = com.example.widget.JarvisWidgetType.entries
+            .map { com.example.widget.JarvisWidgetContract.providerClassFor(it) }
+            .distinct()
+        assertEquals(3, providers.size)
+
+        val requestCodes = setOf(
+            com.example.widget.JarvisWidgetContract.REQ_OPEN_APP,
+            com.example.widget.JarvisWidgetContract.REQ_VOICE_CHAT,
+            com.example.widget.JarvisWidgetContract.REQ_LIVE_VOICE,
+            com.example.widget.JarvisWidgetContract.REQ_OPEN_HUD,
+            com.example.widget.JarvisWidgetContract.REQ_TOGGLE_HUD
+        )
+        assertEquals(5, requestCodes.size)
+    }
 }
 
 

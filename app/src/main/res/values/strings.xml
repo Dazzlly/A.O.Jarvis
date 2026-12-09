@@ -99,4 +99,33 @@
     <string name="wake_word_audiorecord_title">Detecção leve \"Hey Jarvis\" (AudioRecord)</string>
     <string name="wake_word_audiorecord_subtitle">Monitora áudio PCM via API AudioRecord do Android para ativar a escuta por voz sem pressionar nenhum botão</string>
     <string name="cd_toggle_wake_word">Ativar ou pausar detecção por voz Hey Jarvis</string>
+
+    <!-- Android Home Screen Widgets -->
+    <string name="widget_quick_hub_label">A.O.Jarvis · Central Rápida</string>
+    <string name="widget_quick_hub_desc">Acesso rápido ao Chat de Voz, Gemini Live e HUD Flutuante do A.O.Jarvis direto da tela inicial.</string>
+    <string name="widget_voice_label">A.O.Jarvis · Chat de Voz</string>
+    <string name="widget_voice_desc">Inicia instantaneamente a conversa por voz ou Gemini Live com o A.O.Jarvis.</string>
+    <string name="widget_hud_label">A.O.Jarvis · Atalho HUD</string>
+    <string name="widget_hud_desc">Abre, expande ou alterna o botão flutuante HUD do A.O.Jarvis sobre qualquer aplicativo.</string>
+
+    <string name="widget_hub_subtitle_ready">Acesso rápido · Voz, Live &amp; HUD</string>
+    <string name="widget_hub_subtitle_hud_active">HUD Flutuante ativo na tela</string>
+    <string name="widget_status_hud_active">HUD ATIVO</string>
+    <string name="widget_status_hud_standby">PRONTO</string>
+    <string name="widget_action_voice">Voz</string>
+    <string name="widget_action_live">Live</string>
+    <string name="widget_action_hud">Abrir HUD</string>
+    <string name="widget_action_hud_active">HUD Ativo</string>
+
+    <string name="widget_voice_pill_title">Falar com Jarvis</string>
+    <string name="widget_voice_pill_subtitle">Toque para comando de voz</string>
+    <string name="widget_hud_pill_title">HUD Jarvis</string>
+    <string name="widget_hud_pill_subtitle_off">Toque para abrir o HUD</string>
+    <string name="widget_hud_pill_subtitle_on">Ativo · Toque para expandir</string>
+
+    <string name="widget_cd_open_app">Abrir o aplicativo A.O.Jarvis</string>
+    <string name="widget_cd_voice_chat">Iniciar chat de voz com o A.O.Jarvis</string>
+    <string name="widget_cd_live_voice">Iniciar conversa ao vivo Gemini Live</string>
+    <string name="widget_cd_open_hud">Abrir e expandir o HUD flutuante do A.O.Jarvis</string>
+    <string name="widget_cd_toggle_hud">Ativar ou desativar o HUD flutuante do A.O.Jarvis</string>
 </resources>

@@ -144,6 +144,8 @@ enum class JarvisTab(
 fun OpenJarvisApp(
     viewModel: OpenJarvisViewModel,
     assistantLaunchSignal: Int = 0,
+    liveVoiceLaunchSignal: Int = 0,
+    widgetHudLaunchSignal: Int = 0,
     hudScreenShareSignal: Int = 0,
     currentTab: JarvisTab? = null,
     onTabChange: ((JarvisTab) -> Unit)? = null
@@ -598,14 +600,41 @@ fun OpenJarvisApp(
         }
     }
 
-    // Automatically open Console and start voice listening when triggered via Default Assistant gesture / ACTION_ASSIST
+    // Automatically open Console and start voice listening when triggered via Default Assistant gesture / Widget
     LaunchedEffect(assistantLaunchSignal) {
         if (assistantLaunchSignal > 0) {
+            showTtsSettingsScreen = false
             setActiveTab(JarvisTab.CONSOLE)
             selectedConsoleMode = 0
             requestPermissionsAndRun(requireMic = true, includeNotifications = false) {
                 if (!voiceState.isListening) {
                     viewModel.onMicButtonClicked()
+                }
+            }
+        }
+    }
+
+    // Start Gemini Live real-time voice directly when triggered from a Home Screen Widget
+    LaunchedEffect(liveVoiceLaunchSignal) {
+        if (liveVoiceLaunchSignal > 0) {
+            showTtsSettingsScreen = false
+            setActiveTab(JarvisTab.CONSOLE)
+            selectedConsoleMode = 1
+            requestPermissionsAndRun(requireMic = true, includeNotifications = false) {
+                viewModel.startLiveSession()
+            }
+        }
+    }
+
+    // Open & expand Floating HUD (or request overlay permission) when triggered from a Home Screen Widget fallback
+    LaunchedEffect(widgetHudLaunchSignal) {
+        if (widgetHudLaunchSignal > 0) {
+            if (!viewModel.canDrawOverlays()) {
+                launchOverlayPermissionFlow()
+            } else {
+                requestPermissionsAndRun(requireMic = false, includeNotifications = true) {
+                    viewModel.setFloatingHudEnabled(true)
+                    viewModel.expandFloatingHudNow()
                 }
             }
         }

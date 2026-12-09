@@ -323,6 +323,11 @@ fun EnginesScreen(
             )
         }
 
+        // 0A-2. Home Screen Widgets (Voice Chat, Gemini Live & Floating HUD)
+        item {
+            HomeWidgetsPinCard()
+        }
+
         // 0B. Firebase Account & Cloud Firestore Sync
         item {
             CloudAccountCard(

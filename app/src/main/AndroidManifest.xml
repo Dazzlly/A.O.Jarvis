@@ -198,6 +198,47 @@
             android:name=".overlay.JarvisFloatingHudService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- Android Home Screen App Widgets (Voice Chat, Gemini Live & Floating HUD) -->
+        <receiver
+            android:name=".widget.JarvisQuickHubWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_quick_hub_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_jarvis_quick_hub_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.JarvisVoiceWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_voice_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_jarvis_voice_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.JarvisHudWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_hud_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_jarvis_hud_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.JarvisWidgetActionReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

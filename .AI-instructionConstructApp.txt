@@ -1,7 +1,7 @@
 ================================================================================
 A.O.JARVIS — INSTRUÇÕES DE CONSTRUÇÃO, ARQUITETURA, COMPILAÇÃO E RELEASE
 Arquivo oculto de governança técnica para ferramentas e agentes de IA
-Última sincronização: v1.11.5 (versionCode 27)
+Última sincronização: v1.11.6 (versionCode 28)
 ================================================================================
 
 Este arquivo define os parâmetros técnicos, padrões de código, regras
@@ -15,7 +15,7 @@ qualquer agente ou ferramenta de IA e mantido atualizado a cada nova versão.
 - Nome do App          : A.O.Jarvis
 - applicationId        : com.aistudio.openjarvis.vkmqrx
 - Namespace Kotlin     : com.example
-- Versão Atual         : 1.11.5 (versionCode = 27)
+- Versão Atual         : 1.11.6 (versionCode = 28)
 - Repositório Oficial  : https://github.com/Dazzlly/A.O.Jarvis
 - GitHub Pages (docs/) : https://dazzlly.github.io/A.O.Jarvis/
 - Licença              : MIT (arquivo LICENSE na raiz)
@@ -94,6 +94,11 @@ Pacotes principais:
 - `voice/`            : `JarvisRuntimeCoordinator`, `NativeSpeechController`
                         (STT/TTS nativo), wake word ("Hey Jarvis"), serviço em
                         segundo plano e ponte LAN (`desktop_bridge/`).
+- `widget/`           : Widgets nativos da tela inicial do Android (Central
+                        Rápida 4×2, Chat de Voz 3×1 e Atalho HUD 3×1),
+                        `JarvisWidgetContract`, `JarvisWidgetPinHelper`
+                        (`requestPinAppWidget`), `JarvisWidgetUpdater` (status
+                        ao vivo do HUD) e `JarvisWidgetActionReceiver`.
 
 Diretórios auxiliares na raiz:
 - `docs/`             : Portal oficial no GitHub Pages (tema TRON: Apresentação,
@@ -288,7 +293,7 @@ sistema em vez de `./gradlew` (no GitHub Actions o workflow configura Gradle
 --------------------------------------------------------------------------------
 7. SNAPSHOT DO ESTADO ATUAL DO APP (MANTER SEMPRE ATUALIZADO)
 --------------------------------------------------------------------------------
-- Versão / Build       : v1.11.5 (versionCode 27)
+- Versão / Build       : v1.11.6 (versionCode 28)
 - Abas ativas (8)      : Início, Configurações, AutoCode, Automações,
                          Modelos Locais, Histórico, Privacidade e Segurança,
                          Sobre o App.
@@ -303,7 +308,9 @@ sistema em vez de `./gradlew` (no GitHub Actions o workflow configura Gradle
                          `/api/blobs` + `/api/create`, teste de inferência ativo,
                          auto-detecção de servidor e guarda de visão (15 modelos +
                          personalizado), OfflineCommandEngine e WebResearchEngine.
-- Recursos de Sistema  : HUD Flutuante AssistiveTouch (disco Tron vazado 40%
+- Recursos de Sistema  : Widgets nativos da Tela Inicial (Central Rápida 4×2,
+                         Chat de Voz 3×1 e Atalho HUD 3×1 com fixação em 1 toque),
+                         HUD Flutuante AssistiveTouch (disco Tron vazado 40%
                          opaco, 4–6 atalhos), Wake Word ("Hey Jarvis"), serviço
                          em segundo plano, STT/TTS nativo com watchdogs e
                          waveform real, MediaProjection + AssistStructure,
@@ -326,6 +333,6 @@ sistema em vez de `./gradlew` (no GitHub Actions o workflow configura Gradle
                          AutoCode diff, HUD, automações/WhatsApp Meta, catálogo
                          local + guarda visão/GGUF, pesquisa web, DocumentParser
                          OOXML, EverydayIntelligenceParser/SemanticMatchHelper,
-                         links oficiais, Privacidade/LGPD, ReleaseHistory
-                         v1.11.5 Build 27 e GeminiLiveToolBridge 11 ferramentas).
+                         JarvisWidgetContract, links oficiais, Privacidade/LGPD,
+                         ReleaseHistory v1.11.6 Build 28 e GeminiLiveToolBridge).
 ================================================================================

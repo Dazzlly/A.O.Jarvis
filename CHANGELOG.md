@@ -6,6 +6,17 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.11.6] - Build 28
+### Adicionado (Widgets da Tela Inicial do Android)
+- **3 Widgets nativos estilo TRON para a tela inicial do Android** (compatíveis com Android 7+ e recursos modernos do Android 12–16 como `targetCellWidth`/`targetCellHeight`, `previewLayout` e cantos arredondados):
+  - **A.O.Jarvis · Central Rápida (4×2, redimensionável)**: exibe status ao vivo do HUD (`PRONTO` / `HUD ATIVO`) e 3 botões rápidos para **Chat de Voz**, **Gemini Live** e **Abrir HUD**.
+  - **A.O.Jarvis · Chat de Voz (3×1 compacto)**: inicia imediatamente a escuta de comando por voz ou a conversa em tempo real no **Gemini Live**.
+  - **A.O.Jarvis · Atalho HUD (3×1 compacto)**: abre e expande o **HUD Flutuante AssistiveTouch** diretamente sobre a tela inicial (com botão secundário de ligar/desligar e fallback seguro caso a permissão de sobreposição ainda não tenha sido concedida).
+- **Sincronização em tempo real**: iniciar ou encerrar o `JarvisFloatingHudService` atualiza automaticamente o estado exibido nos widgets fixados.
+- **Fixação em 1 toque dentro do app**: adicionado o cartão **Widgets na Tela Inicial** na guia **Configurações** usando `AppWidgetManager.requestPinAppWidget()` (Android 8+).
+
+---
+
 ## [1.11.5] - Build 27
 ### Adicionado (Inteligência Cotidiana & Tradutor ao Vivo)
 - **Central de Inteligência Cotidiana (`EverydayToolsSheet`) acessível no Console**:
