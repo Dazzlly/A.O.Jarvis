@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/assets/tron-disc.svg" alt="A.O.Jarvis Logo" width="128" height="128" />
 
-  <h1>A.O.Jarvis Android</h1>
+  <h1>A.O.Jarvis</h1>
 
   <p>
     <strong>Assistente pessoal de IA em código aberto, multimodal, soberano e conectado a todo o seu ecossistema Android.</strong>
