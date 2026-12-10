@@ -239,6 +239,16 @@
         <receiver
             android:name=".widget.JarvisWidgetActionReceiver"
             android:exported="false" />
+
+        <activity
+            android:name=".widget.JarvisWidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/widget_cd_configure"
+            android:theme="@style/Theme.MyApplication">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
     </application>
 
 </manifest>

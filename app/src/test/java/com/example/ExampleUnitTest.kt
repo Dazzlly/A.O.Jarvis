@@ -677,6 +677,18 @@ class ExampleUnitTest {
             )
         )
         assertEquals(
+            com.example.widget.WidgetLaunchCommand.EVERYDAY_TOOLS,
+            com.example.widget.JarvisWidgetContract.resolveLaunchCommand(
+                com.example.widget.JarvisWidgetContract.ACTION_WIDGET_EVERYDAY_TOOLS
+            )
+        )
+        assertEquals(
+            com.example.widget.WidgetLaunchCommand.SCREEN_SHARE,
+            com.example.widget.JarvisWidgetContract.resolveLaunchCommand(
+                com.example.widget.JarvisWidgetContract.ACTION_WIDGET_SCREEN_SHARE
+            )
+        )
+        assertEquals(
             com.example.widget.WidgetLaunchCommand.LIVE_VOICE,
             com.example.widget.JarvisWidgetContract.resolveLaunchCommand(
                 action = null,
@@ -695,9 +707,93 @@ class ExampleUnitTest {
             com.example.widget.JarvisWidgetContract.REQ_VOICE_CHAT,
             com.example.widget.JarvisWidgetContract.REQ_LIVE_VOICE,
             com.example.widget.JarvisWidgetContract.REQ_OPEN_HUD,
-            com.example.widget.JarvisWidgetContract.REQ_TOGGLE_HUD
+            com.example.widget.JarvisWidgetContract.REQ_TOGGLE_HUD,
+            com.example.widget.JarvisWidgetContract.REQ_EVERYDAY_TOOLS,
+            com.example.widget.JarvisWidgetContract.REQ_SCREEN_SHARE
         )
-        assertEquals(5, requestCodes.size)
+        assertEquals(7, requestCodes.size)
+
+        val quickActionCodes = com.example.widget.WidgetQuickAction.entries
+            .map { com.example.widget.JarvisWidgetContract.requestCodeForAction(it) }
+            .toSet()
+        assertEquals(com.example.widget.WidgetQuickAction.entries.size, quickActionCodes.size)
+    }
+
+    @Test
+    fun widgetConfigHelper_adaptsLayoutTiersThemesActionsAndHudSync() {
+        // 1) Proportional layout tiers
+        assertEquals(
+            com.example.widget.WidgetLayoutTier.MICRO_1X1,
+            com.example.widget.WidgetConfigHelper.resolveLayoutTier(72, 72)
+        )
+        assertEquals(
+            com.example.widget.WidgetLayoutTier.COMPACT_2X1,
+            com.example.widget.WidgetConfigHelper.resolveLayoutTier(150, 72)
+        )
+        assertEquals(
+            com.example.widget.WidgetLayoutTier.COMPACT_3X1,
+            com.example.widget.WidgetConfigHelper.resolveLayoutTier(220, 72)
+        )
+        assertEquals(
+            com.example.widget.WidgetLayoutTier.WIDE_4X1,
+            com.example.widget.WidgetConfigHelper.resolveLayoutTier(300, 72)
+        )
+        assertEquals(
+            com.example.widget.WidgetLayoutTier.STANDARD_3X2,
+            com.example.widget.WidgetConfigHelper.resolveLayoutTier(210, 140)
+        )
+        assertEquals(
+            com.example.widget.WidgetLayoutTier.STANDARD_4X2,
+            com.example.widget.WidgetConfigHelper.resolveLayoutTier(290, 140)
+        )
+        assertEquals(
+            com.example.widget.WidgetLayoutTier.EXPANDED_GRID,
+            com.example.widget.WidgetConfigHelper.resolveLayoutTier(310, 210)
+        )
+
+        // 2) Action editing, bounds (2..6), swap & move
+        val defaults = com.example.widget.WidgetQuickAction.DEFAULT_ACTIONS
+        assertEquals(6, defaults.size)
+        val moved = com.example.widget.WidgetConfigHelper.moveAction(defaults, 0, +1)
+        assertEquals(defaults[1], moved[0])
+        assertEquals(defaults[0], moved[1])
+
+        val shrunk = com.example.widget.WidgetConfigHelper.normalizeActions(listOf("TORCH"))
+        assertEquals(com.example.widget.WIDGET_MIN_ACTIONS, shrunk.size)
+        assertEquals(com.example.widget.WidgetQuickAction.TORCH, shrunk.first())
+
+        val swapped = com.example.widget.WidgetConfigHelper.replaceAction(
+            defaults,
+            index = 0,
+            replacement = com.example.widget.WidgetQuickAction.BLUETOOTH
+        )
+        assertEquals(com.example.widget.WidgetQuickAction.BLUETOOTH, swapped[0])
+
+        // 3) Sync hardware favorites to Floating HUD
+        val syncedHud = com.example.widget.WidgetConfigHelper.deriveSyncedHudActions(
+            widgetActions = listOf(
+                com.example.widget.WidgetQuickAction.VOICE_CHAT,
+                com.example.widget.WidgetQuickAction.BLUETOOTH,
+                com.example.widget.WidgetQuickAction.DND
+            ),
+            currentHudActions = com.example.overlay.HudQuickAction.DEFAULT_ACTIONS
+        )
+        assertTrue(syncedHud.contains(com.example.overlay.HudQuickAction.BLUETOOTH))
+        assertTrue(syncedHud.contains(com.example.overlay.HudQuickAction.DND))
+
+        // 4) Theme palettes follow active app theme
+        val daylight = com.example.widget.WidgetConfigHelper.resolveThemePalette(com.example.data.AppThemeMode.DAYLIGHT)
+        assertFalse(daylight.isDark)
+        val custom = com.example.widget.WidgetConfigHelper.resolveThemePalette(
+            themeMode = com.example.data.AppThemeMode.CUSTOM,
+            customAccentArgb = 0xFFFF3366L
+        )
+        assertTrue(custom.isDark)
+        assertEquals(0xFF3366, custom.accentRgb)
+
+        // 5) Transparency round-trip
+        val opacity = com.example.widget.WidgetConfigHelper.opacityFromTransparencyPercent(30, 0.05f)
+        assertEquals(30, com.example.widget.WidgetConfigHelper.transparencyPercentFromOpacity(opacity))
     }
 }
 

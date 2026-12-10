@@ -1525,14 +1525,17 @@ class OpenJarvisViewModel(
 
     fun updateThemeMode(mode: AppThemeMode) = viewModelScope.launch {
         settingsDataStore.updateThemeMode(mode)
+        com.example.widget.JarvisWidgetUpdater.refreshAllWidgets(getApplication())
     }
 
     fun updateCustomAccentColor(argb: Long) = viewModelScope.launch {
         settingsDataStore.updateCustomAccentColor(argb)
+        com.example.widget.JarvisWidgetUpdater.refreshAllWidgets(getApplication())
     }
 
     fun updateDarkTheme(enabled: Boolean) = viewModelScope.launch {
         settingsDataStore.updateDarkTheme(enabled)
+        com.example.widget.JarvisWidgetUpdater.refreshAllWidgets(getApplication())
     }
 
     // Remote Updates (GitHub Releases & F-Droid)
@@ -1949,6 +1952,7 @@ class OpenJarvisViewModel(
             } else {
                 coordinator.stopFloatingHudService(app)
             }
+            com.example.widget.JarvisWidgetUpdater.refreshAllWidgets(app)
         }
     }
 
@@ -1973,6 +1977,71 @@ class OpenJarvisViewModel(
 
     fun updateFloatingHudQuickActions(actions: List<HudQuickAction>) = viewModelScope.launch {
         settingsDataStore.updateFloatingHudQuickActions(actions)
+        com.example.widget.JarvisWidgetUpdater.refreshAllWidgets(getApplication())
+    }
+
+    fun updateWidgetAppearance(
+        framelessMode: Boolean,
+        backgroundOpacity: Float,
+        buttonOpacity: Float,
+        cornerRadiusDp: Int,
+        showHeader: Boolean,
+        showLabels: Boolean,
+        showStatusInfo: Boolean,
+        showBorder: Boolean
+    ) = viewModelScope.launch {
+        settingsDataStore.updateWidgetAppearance(
+            framelessMode = framelessMode,
+            backgroundOpacity = backgroundOpacity,
+            buttonOpacity = buttonOpacity,
+            cornerRadiusDp = cornerRadiusDp,
+            showHeader = showHeader,
+            showLabels = showLabels,
+            showStatusInfo = showStatusInfo,
+            showBorder = showBorder
+        )
+        com.example.widget.JarvisWidgetUpdater.refreshAllWidgets(getApplication())
+    }
+
+    fun updateWidgetQuickActions(actions: List<com.example.widget.WidgetQuickAction>) = viewModelScope.launch {
+        settingsDataStore.updateWidgetQuickActions(actions)
+        com.example.widget.JarvisWidgetUpdater.refreshAllWidgets(getApplication())
+    }
+
+    fun syncWidgetFavoritesToHud() = viewModelScope.launch {
+        val currentSettings = settings.value
+        val currentHud = com.example.overlay.FloatingHudConfigHelper.normalizeQuickActions(
+            currentSettings.floatingHudQuickActionIds
+        )
+        val syncedHud = com.example.widget.WidgetConfigHelper.deriveSyncedHudActions(
+            widgetActions = currentSettings.widgetPreferences.resolvedActions,
+            currentHudActions = currentHud
+        )
+        settingsDataStore.updateFloatingHudQuickActions(syncedHud)
+        com.example.widget.JarvisWidgetUpdater.refreshAllWidgets(getApplication())
+    }
+
+    fun importHudFavoritesToWidget() = viewModelScope.launch {
+        val currentSettings = settings.value
+        val currentHud = com.example.overlay.FloatingHudConfigHelper.normalizeQuickActions(
+            currentSettings.floatingHudQuickActionIds
+        )
+        val mappedFromHud = currentHud.mapNotNull { hudAct ->
+            com.example.widget.WidgetQuickAction.entries.firstOrNull { it.linkedHudAction == hudAct }
+        }
+        val merged = (
+            listOf(
+                com.example.widget.WidgetQuickAction.VOICE_CHAT,
+                com.example.widget.WidgetQuickAction.OPEN_HUD
+            ) + mappedFromHud
+            ).distinct().take(com.example.widget.WIDGET_MAX_ACTIONS)
+        settingsDataStore.updateWidgetQuickActions(merged)
+        com.example.widget.JarvisWidgetUpdater.refreshAllWidgets(getApplication())
+    }
+
+    fun resetWidgetPreferencesToDefault() = viewModelScope.launch {
+        settingsDataStore.resetWidgetPreferencesToDefault()
+        com.example.widget.JarvisWidgetUpdater.refreshAllWidgets(getApplication())
     }
 
     // -----------------------------------------------------------------------

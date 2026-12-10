@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.example.overlay.JarvisFloatingHudService
 import com.example.voice.JarvisRuntimeCoordinator
@@ -12,9 +13,9 @@ import com.example.voice.JarvisRuntimeCoordinator
 private const val WIDGET_RECEIVER_TAG = "JarvisWidgetReceiver"
 
 /**
- * Handles direct HUD launch & toggle actions from home screen widgets without forcing
- * the full app open whenever overlay permission is already granted.
- * Falls back gracefully to MainActivity if overlay permission is missing or an OEM blocks FGS launch.
+ * Handles direct HUD launch, HUD toggle, and hardware quick actions (Torch, Wi-Fi, Bluetooth,
+ * Volume, Mute, Brightness, DND, Home, Settings) from home screen widgets without forcing the
+ * full app open.
  */
 class JarvisWidgetActionReceiver : BroadcastReceiver() {
 
@@ -48,6 +49,26 @@ class JarvisWidgetActionReceiver : BroadcastReceiver() {
                     }
                     startHudServiceOrFallback(appContext, JarvisFloatingHudService.ACTION_EXPAND)
                 }
+            }
+
+            JarvisWidgetContract.ACTION_WIDGET_EXEC_QUICK_ACTION -> {
+                val actionId = intent.getStringExtra(JarvisWidgetContract.EXTRA_WIDGET_QUICK_ACTION_ID) ?: return
+                val quickAction = WidgetQuickAction.fromId(actionId) ?: return
+                val hudAction = quickAction.linkedHudAction ?: return
+
+                val coordinator = JarvisRuntimeCoordinator.getInstance(appContext)
+                val result = runCatching {
+                    coordinator.executeHudQuickAction(appContext, hudAction)
+                }.onFailure { err ->
+                    Log.w(WIDGET_RECEIVER_TAG, "Widget quick action ${quickAction.id} failed: ${err.message}")
+                }.getOrNull()
+
+                if (result != null && result.message.isNotBlank()) {
+                    runCatching {
+                        Toast.makeText(appContext, result.message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                JarvisWidgetUpdater.refreshAllWidgets(appContext)
             }
         }
     }

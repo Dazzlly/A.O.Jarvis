@@ -6,6 +6,18 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.11.7] - Build 29
+### Adicionado & Aprimorado (Widgets Adaptativos, Personalização Total & Favoritos com o HUD)
+- **Redimensionamento proporcional dinâmico (1×1 até 4×3)**: todos os 3 widgets da tela inicial escutam `onAppWidgetOptionsChanged` e adaptam automaticamente a quantidade de botões (1, 2, 3, 4 ou grade 3×2 de 6 botões) e as informações exibidas (cabeçalho, badge de status do HUD e linha de telemetria ao vivo com motor de IA e bateria).
+- **Sempre no padrão do tema ativo**: os widgets refletem em tempo real o tema selecionado no app (`TRON Cyber`, `Obsidian`, `Daylight` e `Personalizado` com cor de destaque), atualizando instantaneamente ao trocar o tema.
+- **Estúdio de Personalização de Widgets (em Configurações e direto pela tela inicial via `JarvisWidgetConfigActivity`)**:
+  - **Modo Com Fundo vs Sem Fundo (Transparente)** com prévia adaptativa em tempo real para proporções `1×1`, `3×1`, `4×2` e `4×3`.
+  - **Controles padrão de Widget**: transparência do fundo (0–95%), transparência dos botões (0–100%, incluindo modo *só ícones*), arredondamento dos cantos (`8dp–28dp`), e interruptores de **Cabeçalho**, **Legendas**, **Info ao Vivo** e **Contorno Tema**.
+  - **Botões Favoritos personalizáveis (2 a 6 slots)** entre 16 ações reais (Chat de Voz, Gemini Live, Abrir/Alternar HUD, Ferramentas IA, Ver Tela, Abrir Jarvis e controles diretos de hardware como Lanterna, Wi-Fi, Bluetooth, Volume, Silenciar, Brilho, Não Perturbe, Início e Ajustes).
+  - **Sincronização de Favoritos Widget ↔ HUD Flutuante** + botão **Restaurar Padrão**.
+
+---
+
 ## [1.11.6] - Build 28
 ### Adicionado (Widgets da Tela Inicial do Android)
 - **3 Widgets nativos estilo TRON para a tela inicial do Android** (compatíveis com Android 7+ e recursos modernos do Android 12–16 como `targetCellWidth`/`targetCellHeight`, `previewLayout` e cantos arredondados):

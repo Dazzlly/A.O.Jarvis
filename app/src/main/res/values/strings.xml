@@ -128,4 +128,5 @@
     <string name="widget_cd_live_voice">Iniciar conversa ao vivo Gemini Live</string>
     <string name="widget_cd_open_hud">Abrir e expandir o HUD flutuante do A.O.Jarvis</string>
     <string name="widget_cd_toggle_hud">Ativar ou desativar o HUD flutuante do A.O.Jarvis</string>
+    <string name="widget_cd_configure">Personalizar widget do A.O.Jarvis</string>
 </resources>

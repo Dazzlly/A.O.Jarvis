@@ -3,6 +3,7 @@ package com.example.widget
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
+import android.os.Bundle
 
 class JarvisVoiceWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(
@@ -11,5 +12,20 @@ class JarvisVoiceWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         JarvisWidgetUpdater.updateVoiceWidgets(context, appWidgetManager, appWidgetIds)
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        JarvisWidgetUpdater.updateWidgetForType(
+            context = context,
+            appWidgetManager = appWidgetManager,
+            appWidgetId = appWidgetId,
+            options = newOptions,
+            type = JarvisWidgetType.VOICE_COMPACT
+        )
     }
 }

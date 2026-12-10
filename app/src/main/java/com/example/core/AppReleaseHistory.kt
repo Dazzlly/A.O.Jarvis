@@ -16,6 +16,16 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.11.7",
+            versionCode = 29,
+            headline = "Widgets Adaptativos, Tema Dinâmico, Modo Transparente e Favoritos Sincronizados com o HUD",
+            changes = listOf(
+                "Todos os 3 widgets da tela inicial agora são livremente redimensionáveis (de 1×1 até 4×3) e adaptam automaticamente de 1 a 6 botões, cabeçalho, selo de status e barra de telemetria ao vivo (motor ativo, HUD e bateria) conforme a proporção escolhida.",
+                "Sincronização visual automática com o tema ativo do app (TRON Cyber, Obsidian, Daylight e Personalizado com cor de destaque) + estúdio completo de personalização em Configurações e direto na tela inicial (engrenagem / reconfiguração do Android): modo Com Fundo ou Sem Fundo, transparência independente do fundo e dos botões (até só ícones), arredondamento de cantos e seletores de Cabeçalho, Legendas, Info ao Vivo e Contorno.",
+                "Personalização livre de 2 a 6 botões favoritos entre 16 funções (Voz, Gemini Live, HUD, Ferramentas IA, Ver Tela, Lanterna, Wi-Fi, Bluetooth, Volume, Silenciar, Brilho, Não Perturbe, Início e Ajustes), com sincronização bidirecional de favoritos entre Widget e HUD Flutuante e botão Restaurar Padrão."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.11.6",
             versionCode = 28,
             headline = "Widgets na Tela Inicial para Chat de Voz, Gemini Live e HUD do Jarvis",

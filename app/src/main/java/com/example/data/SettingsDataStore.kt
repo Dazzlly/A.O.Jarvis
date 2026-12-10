@@ -115,8 +115,30 @@ data class JarvisSettings(
     val floatingHudOpacity: Float = com.example.overlay.DEFAULT_HUD_OPACITY,
     val floatingBubbleOpacity: Float = com.example.overlay.DEFAULT_BUBBLE_OPACITY,
     val floatingBubbleSizeDp: Int = com.example.overlay.DEFAULT_BUBBLE_SIZE_DP,
-    val floatingHudQuickActionIds: List<String> = com.example.overlay.HudQuickAction.DEFAULT_IDS
-)
+    val floatingHudQuickActionIds: List<String> = com.example.overlay.HudQuickAction.DEFAULT_IDS,
+    val widgetFramelessMode: Boolean = false,
+    val widgetBackgroundOpacity: Float = com.example.widget.DEFAULT_WIDGET_BG_OPACITY,
+    val widgetButtonOpacity: Float = com.example.widget.DEFAULT_WIDGET_BTN_OPACITY,
+    val widgetCornerRadiusDp: Int = com.example.widget.DEFAULT_WIDGET_CORNER_DP,
+    val widgetShowHeader: Boolean = true,
+    val widgetShowLabels: Boolean = true,
+    val widgetShowStatusInfo: Boolean = true,
+    val widgetShowBorder: Boolean = true,
+    val widgetQuickActionIds: List<String> = com.example.widget.WidgetQuickAction.DEFAULT_IDS
+) {
+    val widgetPreferences: com.example.widget.WidgetPreferences
+        get() = com.example.widget.WidgetPreferences(
+            framelessMode = widgetFramelessMode,
+            backgroundOpacity = widgetBackgroundOpacity,
+            buttonOpacity = widgetButtonOpacity,
+            cornerRadiusDp = widgetCornerRadiusDp,
+            showHeader = widgetShowHeader,
+            showLabels = widgetShowLabels,
+            showStatusInfo = widgetShowStatusInfo,
+            showBorder = widgetShowBorder,
+            actionIds = widgetQuickActionIds
+        )
+}
 
 class SettingsDataStore(private val context: Context) {
 
@@ -155,6 +177,15 @@ class SettingsDataStore(private val context: Context) {
         val FLOATING_BUBBLE_OPACITY = floatPreferencesKey("floating_bubble_opacity")
         val FLOATING_BUBBLE_SIZE_DP = intPreferencesKey("floating_bubble_size_dp")
         val FLOATING_HUD_QUICK_ACTIONS = stringPreferencesKey("floating_hud_quick_actions")
+        val WIDGET_FRAMELESS_MODE = booleanPreferencesKey("widget_frameless_mode")
+        val WIDGET_BG_OPACITY = floatPreferencesKey("widget_bg_opacity")
+        val WIDGET_BTN_OPACITY = floatPreferencesKey("widget_btn_opacity")
+        val WIDGET_CORNER_RADIUS_DP = intPreferencesKey("widget_corner_radius_dp")
+        val WIDGET_SHOW_HEADER = booleanPreferencesKey("widget_show_header")
+        val WIDGET_SHOW_LABELS = booleanPreferencesKey("widget_show_labels")
+        val WIDGET_SHOW_STATUS_INFO = booleanPreferencesKey("widget_show_status_info")
+        val WIDGET_SHOW_BORDER = booleanPreferencesKey("widget_show_border")
+        val WIDGET_QUICK_ACTIONS = stringPreferencesKey("widget_quick_actions")
     }
 
     val settingsFlow: Flow<JarvisSettings> = context.jarvisDataStore.data.map { prefs ->
@@ -169,6 +200,9 @@ class SettingsDataStore(private val context: Context) {
         }
         val hudQuickActions = com.example.overlay.FloatingHudConfigHelper
             .parseCsv(prefs[Keys.FLOATING_HUD_QUICK_ACTIONS])
+            .map { it.id }
+        val widgetQuickActions = com.example.widget.WidgetConfigHelper
+            .parseCsv(prefs[Keys.WIDGET_QUICK_ACTIONS])
             .map { it.id }
 
         JarvisSettings(
@@ -212,7 +246,22 @@ class SettingsDataStore(private val context: Context) {
             floatingBubbleSizeDp = com.example.overlay.FloatingHudConfigHelper.clampBubbleSizeDp(
                 prefs[Keys.FLOATING_BUBBLE_SIZE_DP] ?: com.example.overlay.DEFAULT_BUBBLE_SIZE_DP
             ),
-            floatingHudQuickActionIds = hudQuickActions
+            floatingHudQuickActionIds = hudQuickActions,
+            widgetFramelessMode = prefs[Keys.WIDGET_FRAMELESS_MODE] ?: false,
+            widgetBackgroundOpacity = com.example.widget.WidgetConfigHelper.clampBgOpacity(
+                prefs[Keys.WIDGET_BG_OPACITY] ?: com.example.widget.DEFAULT_WIDGET_BG_OPACITY
+            ),
+            widgetButtonOpacity = com.example.widget.WidgetConfigHelper.clampBtnOpacity(
+                prefs[Keys.WIDGET_BTN_OPACITY] ?: com.example.widget.DEFAULT_WIDGET_BTN_OPACITY
+            ),
+            widgetCornerRadiusDp = com.example.widget.WidgetConfigHelper.clampCornerRadiusDp(
+                prefs[Keys.WIDGET_CORNER_RADIUS_DP] ?: com.example.widget.DEFAULT_WIDGET_CORNER_DP
+            ),
+            widgetShowHeader = prefs[Keys.WIDGET_SHOW_HEADER] ?: true,
+            widgetShowLabels = prefs[Keys.WIDGET_SHOW_LABELS] ?: true,
+            widgetShowStatusInfo = prefs[Keys.WIDGET_SHOW_STATUS_INFO] ?: true,
+            widgetShowBorder = prefs[Keys.WIDGET_SHOW_BORDER] ?: true,
+            widgetQuickActionIds = widgetQuickActions
         )
     }
 
@@ -394,6 +443,56 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateFloatingHudQuickActions(actions: List<com.example.overlay.HudQuickAction>) {
         context.jarvisDataStore.edit {
             it[Keys.FLOATING_HUD_QUICK_ACTIONS] = com.example.overlay.FloatingHudConfigHelper.toCsv(actions)
+        }
+    }
+
+    suspend fun updateWidgetAppearance(
+        framelessMode: Boolean? = null,
+        backgroundOpacity: Float? = null,
+        buttonOpacity: Float? = null,
+        cornerRadiusDp: Int? = null,
+        showHeader: Boolean? = null,
+        showLabels: Boolean? = null,
+        showStatusInfo: Boolean? = null,
+        showBorder: Boolean? = null
+    ) {
+        context.jarvisDataStore.edit { prefs ->
+            framelessMode?.let { prefs[Keys.WIDGET_FRAMELESS_MODE] = it }
+            backgroundOpacity?.let {
+                prefs[Keys.WIDGET_BG_OPACITY] = com.example.widget.WidgetConfigHelper.clampBgOpacity(it)
+            }
+            buttonOpacity?.let {
+                prefs[Keys.WIDGET_BTN_OPACITY] = com.example.widget.WidgetConfigHelper.clampBtnOpacity(it)
+            }
+            cornerRadiusDp?.let {
+                prefs[Keys.WIDGET_CORNER_RADIUS_DP] = com.example.widget.WidgetConfigHelper.clampCornerRadiusDp(it)
+            }
+            showHeader?.let { prefs[Keys.WIDGET_SHOW_HEADER] = it }
+            showLabels?.let { prefs[Keys.WIDGET_SHOW_LABELS] = it }
+            showStatusInfo?.let { prefs[Keys.WIDGET_SHOW_STATUS_INFO] = it }
+            showBorder?.let { prefs[Keys.WIDGET_SHOW_BORDER] = it }
+        }
+    }
+
+    suspend fun updateWidgetQuickActions(actions: List<com.example.widget.WidgetQuickAction>) {
+        context.jarvisDataStore.edit {
+            it[Keys.WIDGET_QUICK_ACTIONS] = com.example.widget.WidgetConfigHelper.toCsv(actions)
+        }
+    }
+
+    suspend fun resetWidgetPreferencesToDefault() {
+        context.jarvisDataStore.edit { prefs ->
+            prefs[Keys.WIDGET_FRAMELESS_MODE] = false
+            prefs[Keys.WIDGET_BG_OPACITY] = com.example.widget.DEFAULT_WIDGET_BG_OPACITY
+            prefs[Keys.WIDGET_BTN_OPACITY] = com.example.widget.DEFAULT_WIDGET_BTN_OPACITY
+            prefs[Keys.WIDGET_CORNER_RADIUS_DP] = com.example.widget.DEFAULT_WIDGET_CORNER_DP
+            prefs[Keys.WIDGET_SHOW_HEADER] = true
+            prefs[Keys.WIDGET_SHOW_LABELS] = true
+            prefs[Keys.WIDGET_SHOW_STATUS_INFO] = true
+            prefs[Keys.WIDGET_SHOW_BORDER] = true
+            prefs[Keys.WIDGET_QUICK_ACTIONS] = com.example.widget.WidgetConfigHelper.toCsv(
+                com.example.widget.WidgetQuickAction.DEFAULT_ACTIONS
+            )
         }
     }
 

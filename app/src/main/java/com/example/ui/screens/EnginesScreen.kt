@@ -241,6 +241,11 @@ fun EnginesScreen(
     onUpdateFloatingBubbleOpacity: (Float) -> Unit = {},
     onUpdateFloatingBubbleSizeDp: (Int) -> Unit = {},
     onUpdateFloatingHudQuickActions: (List<HudQuickAction>) -> Unit = {},
+    onUpdateWidgetAppearance: (Boolean, Float, Float, Int, Boolean, Boolean, Boolean, Boolean) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onUpdateWidgetQuickActions: (List<com.example.widget.WidgetQuickAction>) -> Unit = {},
+    onSyncWidgetFavoritesToHud: () -> Unit = {},
+    onImportHudFavoritesToWidget: () -> Unit = {},
+    onResetWidgetDefaults: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -323,9 +328,21 @@ fun EnginesScreen(
             )
         }
 
-        // 0A-2. Home Screen Widgets (Voice Chat, Gemini Live & Floating HUD)
+        // 0A-2. Home Screen Widgets (Resizable, Theme-Synced & Customizable)
         item {
-            HomeWidgetsPinCard()
+            HomeWidgetsPinCard(
+                themeMode = settings.themeMode,
+                customAccentColor = settings.customAccentColor,
+                routingMode = settings.routingMode,
+                hudRunning = floatingHudState.isServiceRunning,
+                widgetPreferences = settings.widgetPreferences,
+                hudQuickActionIds = settings.floatingHudQuickActionIds,
+                onUpdateWidgetAppearance = onUpdateWidgetAppearance,
+                onUpdateWidgetQuickActions = onUpdateWidgetQuickActions,
+                onSyncWidgetFavoritesToHud = onSyncWidgetFavoritesToHud,
+                onImportHudFavoritesToWidget = onImportHudFavoritesToWidget,
+                onResetWidgetDefaults = onResetWidgetDefaults
+            )
         }
 
         // 0B. Firebase Account & Cloud Firestore Sync

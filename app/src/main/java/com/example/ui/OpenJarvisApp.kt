@@ -147,6 +147,7 @@ fun OpenJarvisApp(
     liveVoiceLaunchSignal: Int = 0,
     widgetHudLaunchSignal: Int = 0,
     hudScreenShareSignal: Int = 0,
+    widgetEverydayToolsSignal: Int = 0,
     currentTab: JarvisTab? = null,
     onTabChange: ((JarvisTab) -> Unit)? = null
 ) {
@@ -645,6 +646,14 @@ fun OpenJarvisApp(
         if (hudScreenShareSignal > 0) {
             returnToHudAfterScreenShare = true
             launchScreenShareFlow()
+        }
+    }
+
+    // Open Everyday AI Tools directly when launched from a home screen widget
+    LaunchedEffect(widgetEverydayToolsSignal) {
+        if (widgetEverydayToolsSignal > 0) {
+            setActiveTab(JarvisTab.CONSOLE)
+            showEverydayToolsSheet = true
         }
     }
 
@@ -1336,6 +1345,22 @@ fun OpenJarvisApp(
                                     onUpdateFloatingBubbleOpacity = { viewModel.updateFloatingBubbleOpacity(it) },
                                     onUpdateFloatingBubbleSizeDp = { viewModel.updateFloatingBubbleSizeDp(it) },
                                     onUpdateFloatingHudQuickActions = { viewModel.updateFloatingHudQuickActions(it) },
+                                    onUpdateWidgetAppearance = { frameless, bgOp, btnOp, radius, header, labels, status, border ->
+                                        viewModel.updateWidgetAppearance(
+                                            framelessMode = frameless,
+                                            backgroundOpacity = bgOp,
+                                            buttonOpacity = btnOp,
+                                            cornerRadiusDp = radius,
+                                            showHeader = header,
+                                            showLabels = labels,
+                                            showStatusInfo = status,
+                                            showBorder = border
+                                        )
+                                    },
+                                    onUpdateWidgetQuickActions = { viewModel.updateWidgetQuickActions(it) },
+                                    onSyncWidgetFavoritesToHud = { viewModel.syncWidgetFavoritesToHud() },
+                                    onImportHudFavoritesToWidget = { viewModel.importHudFavoritesToWidget() },
+                                    onResetWidgetDefaults = { viewModel.resetWidgetPreferencesToDefault() },
                                     onOpenDrawer = openDrawer
                                 )
 

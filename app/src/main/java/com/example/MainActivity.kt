@@ -67,6 +67,9 @@ class MainActivity : ComponentActivity() {
     private val _hudScreenShareSignal = MutableStateFlow(0)
     private val hudScreenShareSignal = _hudScreenShareSignal.asStateFlow()
 
+    private val _widgetEverydayToolsSignal = MutableStateFlow(0)
+    private val widgetEverydayToolsSignal = _widgetEverydayToolsSignal.asStateFlow()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -89,11 +92,13 @@ class MainActivity : ComponentActivity() {
             val liveSignal by liveVoiceLaunchSignal.collectAsState()
             val widgetHudSignal by widgetHudLaunchSignal.collectAsState()
             val hudScreenSignal by hudScreenShareSignal.collectAsState()
+            val everydayToolsSignal by widgetEverydayToolsSignal.collectAsState()
             AppAuthRoot(
                 assistantLaunchSignal = assistSignal,
                 liveVoiceLaunchSignal = liveSignal,
                 widgetHudLaunchSignal = widgetHudSignal,
-                hudScreenShareSignal = hudScreenSignal
+                hudScreenShareSignal = hudScreenSignal,
+                widgetEverydayToolsSignal = everydayToolsSignal
             )
         }
     }
@@ -135,6 +140,12 @@ class MainActivity : ComponentActivity() {
                 com.example.widget.WidgetLaunchCommand.OPEN_HUD -> {
                     _widgetHudLaunchSignal.value = _widgetHudLaunchSignal.value + 1
                 }
+                com.example.widget.WidgetLaunchCommand.EVERYDAY_TOOLS -> {
+                    _widgetEverydayToolsSignal.value = _widgetEverydayToolsSignal.value + 1
+                }
+                com.example.widget.WidgetLaunchCommand.SCREEN_SHARE -> {
+                    _hudScreenShareSignal.value = _hudScreenShareSignal.value + 1
+                }
             }
             return
         }
@@ -156,7 +167,8 @@ private fun AppAuthRoot(
     assistantLaunchSignal: Int,
     liveVoiceLaunchSignal: Int,
     widgetHudLaunchSignal: Int,
-    hudScreenShareSignal: Int
+    hudScreenShareSignal: Int,
+    widgetEverydayToolsSignal: Int
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -241,6 +253,7 @@ private fun AppAuthRoot(
                     liveVoiceLaunchSignal = liveVoiceLaunchSignal,
                     widgetHudLaunchSignal = widgetHudLaunchSignal,
                     hudScreenShareSignal = hudScreenShareSignal,
+                    widgetEverydayToolsSignal = widgetEverydayToolsSignal,
                     currentTab = currentTab,
                     onTabChange = { currentTab = it }
                 )
@@ -272,6 +285,7 @@ private fun AppAuthRoot(
                     liveVoiceLaunchSignal = liveVoiceLaunchSignal,
                     widgetHudLaunchSignal = widgetHudLaunchSignal,
                     hudScreenShareSignal = hudScreenShareSignal,
+                    widgetEverydayToolsSignal = widgetEverydayToolsSignal,
                     currentTab = currentTab,
                     onTabChange = { currentTab = it }
                 )
@@ -319,6 +333,7 @@ private fun AppAuthRoot(
                     liveVoiceLaunchSignal = liveVoiceLaunchSignal,
                     widgetHudLaunchSignal = widgetHudLaunchSignal,
                     hudScreenShareSignal = hudScreenShareSignal,
+                    widgetEverydayToolsSignal = widgetEverydayToolsSignal,
                     currentTab = currentTab,
                     onTabChange = { currentTab = it }
                 )
