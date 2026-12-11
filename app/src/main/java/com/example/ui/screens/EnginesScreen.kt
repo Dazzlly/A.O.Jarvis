@@ -97,6 +97,7 @@ import com.example.engine.OllamaHealthStatus
 import com.example.overlay.FloatingHudRuntimeState
 import com.example.overlay.HudQuickAction
 import com.example.ui.theme.LocalAppThemeMode
+import com.example.voice.AudioVisualizerMode
 import com.example.voice.LanServerState
 import com.example.voice.TtsStatus
 import com.example.voice.WakeWordDetectorState
@@ -246,6 +247,7 @@ fun EnginesScreen(
     onSyncWidgetFavoritesToHud: () -> Unit = {},
     onImportHudFavoritesToWidget: () -> Unit = {},
     onResetWidgetDefaults: () -> Unit = {},
+    onUpdateAudioVisualizerMode: (AudioVisualizerMode) -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -342,6 +344,14 @@ fun EnginesScreen(
                 onSyncWidgetFavoritesToHud = onSyncWidgetFavoritesToHud,
                 onImportHudFavoritesToWidget = onImportHudFavoritesToWidget,
                 onResetWidgetDefaults = onResetWidgetDefaults
+            )
+        }
+
+        // 0A-3. Real-Time Audio Visualizer Mode (4 Tiers — Default: Compatível/Leve)
+        item {
+            AudioVisualizerSettingsCard(
+                selectedMode = settings.audioVisualizerMode,
+                onSelectMode = onUpdateAudioVisualizerMode
             )
         }
 

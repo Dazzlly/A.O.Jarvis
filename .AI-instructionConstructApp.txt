@@ -1,7 +1,7 @@
 ================================================================================
 A.O.JARVIS — INSTRUÇÕES DE CONSTRUÇÃO, ARQUITETURA, COMPILAÇÃO E RELEASE
 Arquivo oculto de governança técnica para ferramentas e agentes de IA
-Última sincronização: v1.11.7 (versionCode 29)
+Última sincronização: v1.11.8 (versionCode 30)
 ================================================================================
 
 Este arquivo define os parâmetros técnicos, padrões de código, regras
@@ -15,7 +15,7 @@ qualquer agente ou ferramenta de IA e mantido atualizado a cada nova versão.
 - Nome do App          : A.O.Jarvis
 - applicationId        : com.aistudio.openjarvis.vkmqrx
 - Namespace Kotlin     : com.example
-- Versão Atual         : 1.11.7 (versionCode = 29)
+- Versão Atual         : 1.11.8 (versionCode = 30)
 - Repositório Oficial  : https://github.com/Dazzlly/A.O.Jarvis
 - GitHub Pages (docs/) : https://dazzlly.github.io/A.O.Jarvis/
 - Licença              : MIT (arquivo LICENSE na raiz)
@@ -293,7 +293,7 @@ sistema em vez de `./gradlew` (no GitHub Actions o workflow configura Gradle
 --------------------------------------------------------------------------------
 7. SNAPSHOT DO ESTADO ATUAL DO APP (MANTER SEMPRE ATUALIZADO)
 --------------------------------------------------------------------------------
-- Versão / Build       : v1.11.7 (versionCode 29)
+- Versão / Build       : v1.11.8 (versionCode 30)
 - Abas ativas (8)      : Início, Configurações, AutoCode, Automações,
                          Modelos Locais, Histórico, Privacidade e Segurança,
                          Sobre o App.
@@ -308,7 +308,13 @@ sistema em vez de `./gradlew` (no GitHub Actions o workflow configura Gradle
                          `/api/blobs` + `/api/create`, teste de inferência ativo,
                          auto-detecção de servidor e guarda de visão (15 modelos +
                          personalizado), OfflineCommandEngine e WebResearchEngine.
-- Recursos de Sistema  : Widgets nativos adaptativos e redimensionáveis da Tela
+- Recursos de Sistema  : Visualizador de Áudio em Tempo Real com 4 modos em
+                         Configurações (`OFF_COMPATIBLE` padrão leve, `WAVEFORM`,
+                         `CIRCLE` radial 360° e `GLOBALFORM` orientado a fonemas
+                         e visemas via `PhonemeVisemeEngine` + `onRangeStart` do
+                         TTS, ativo estritamente em microfone, TTS/leitura em voz
+                         alta, Gemini Live e HUD — nunca em texto/imagem),
+                         Widgets nativos adaptativos e redimensionáveis da Tela
                          Inicial (1×1 até 4×3, 1–6 botões entre 16 funções de IA
                          e hardware, sincronizados ao tema ativo do app, modo Com
                          Fundo / Sem Fundo, transparência independente de fundo e
@@ -337,7 +343,8 @@ sistema em vez de `./gradlew` (no GitHub Actions o workflow configura Gradle
                          AutoCode diff, HUD, automações/WhatsApp Meta, catálogo
                          local + guarda visão/GGUF, pesquisa web, DocumentParser
                          OOXML, EverydayIntelligenceParser/SemanticMatchHelper,
-                         JarvisWidgetContract, WidgetConfigHelper, links oficiais,
-                         Privacidade/LGPD, ReleaseHistory v1.11.7 Build 29 e
+                         JarvisWidgetContract, WidgetConfigHelper,
+                         AudioVisualizerMode/PhonemeVisemeEngine, links oficiais,
+                         Privacidade/LGPD, ReleaseHistory v1.11.8 Build 30 e
                          GeminiLiveToolBridge).
 ================================================================================

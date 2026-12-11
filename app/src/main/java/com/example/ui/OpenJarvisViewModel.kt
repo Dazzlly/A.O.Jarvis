@@ -396,6 +396,9 @@ class OpenJarvisViewModel(
 
     val floatingHudState: StateFlow<FloatingHudRuntimeState> = coordinator.floatingHudState
 
+    val speechVisualizerTelemetry: StateFlow<com.example.voice.SpeechVisualizerTelemetry> =
+        speechController.visualizerTelemetry
+
     val sessions: StateFlow<List<ConversationSessionEntity>> = conversationStateManager.sessions.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -1536,6 +1539,10 @@ class OpenJarvisViewModel(
     fun updateDarkTheme(enabled: Boolean) = viewModelScope.launch {
         settingsDataStore.updateDarkTheme(enabled)
         com.example.widget.JarvisWidgetUpdater.refreshAllWidgets(getApplication())
+    }
+
+    fun updateAudioVisualizerMode(mode: com.example.voice.AudioVisualizerMode) = viewModelScope.launch {
+        settingsDataStore.updateAudioVisualizerMode(mode)
     }
 
     // Remote Updates (GitHub Releases & F-Droid)

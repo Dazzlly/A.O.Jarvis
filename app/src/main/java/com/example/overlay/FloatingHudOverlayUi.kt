@@ -71,8 +71,16 @@ import com.example.R
 import com.example.core.DeviceSettingsSnapshot
 import com.example.data.AppThemeMode
 import com.example.engine.LiveVoiceState
+import com.example.ui.components.JarvisAudioVisualizer
+import com.example.ui.components.rememberGeminiLiveTelemetry
 import com.example.ui.theme.LocalAppThemeMode
 import com.example.vision.ScreenShareState
+import com.example.voice.AudioVisualizerMode
+import com.example.voice.AudioVisualizerSource
+import com.example.voice.PhonemeVisemeEngine
+import com.example.voice.SpeechViseme
+import com.example.voice.SpeechVisualizerTelemetry
+import com.example.voice.VisualizerEmotionCue
 import com.example.voice.VoiceRuntimeState
 
 /**
@@ -202,6 +210,9 @@ fun FloatingJarvisHudCard(
     onOpenFullApp: () -> Unit,
     onCollapse: () -> Unit,
     onDismissFeedback: () -> Unit,
+    audioVisualizerMode: AudioVisualizerMode = AudioVisualizerMode.DEFAULT,
+    isTtsSpeaking: Boolean = false,
+    visualizerTelemetry: SpeechVisualizerTelemetry = SpeechVisualizerTelemetry(),
     previewMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -213,6 +224,17 @@ fun FloatingJarvisHudCard(
     var chatDraft by remember { mutableStateOf("") }
 
     val isLiveActive = liveVoiceState is LiveVoiceState.Active || liveVoiceState is LiveVoiceState.Connecting
+    val isHudAudioVisualizerActive = !previewMode && PhonemeVisemeEngine.isVisualizerAllowed(
+        isListening = voiceState.isListening,
+        isTtsSpeaking = isTtsSpeaking,
+        isLiveAudioActive = isLiveActive
+    )
+    val hudLiveTelemetry = rememberGeminiLiveTelemetry(
+        isActive = liveVoiceState is LiveVoiceState.Active,
+        isConnecting = liveVoiceState is LiveVoiceState.Connecting,
+        mode = audioVisualizerMode,
+        isTranslationMode = (liveVoiceState as? LiveVoiceState.Active)?.isTranslationMode == true
+    )
     val borderColor = if (activeTheme == AppThemeMode.TRON || activeTheme == AppThemeMode.CUSTOM) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
     } else {
@@ -352,7 +374,55 @@ fun FloatingJarvisHudCard(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
             )
 
-            // 3. Transient Reply / Voice / Status Preview Strip (only visible when active)
+            // 3A. Compact Audio Visualizer (ONLY during active mic listening, TTS speech, or Gemini Live)
+            AnimatedVisibility(
+                visible = isHudAudioVisualizerActive,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                val effectiveHudTelemetry = when {
+                    isLiveActive -> hudLiveTelemetry
+                    visualizerTelemetry.isActive -> visualizerTelemetry
+                    voiceState.isListening -> SpeechVisualizerTelemetry(
+                        isActive = true,
+                        source = AudioVisualizerSource.MICROPHONE,
+                        energy = ((voiceState.rmsDb + 2f) / 12f).coerceIn(0.14f, 1f),
+                        waveformSamples = voiceState.waveformSamples,
+                        currentViseme = PhonemeVisemeEngine.primaryVisemeForWord(
+                            voiceState.partialTranscript.trim().substringAfterLast(' ')
+                        ),
+                        emotionCue = VisualizerEmotionCue.FOCUSED
+                    )
+                    isTtsSpeaking -> SpeechVisualizerTelemetry(
+                        isActive = true,
+                        source = AudioVisualizerSource.TTS_SPEECH,
+                        energy = 0.55f,
+                        currentViseme = SpeechViseme.AA,
+                        emotionCue = VisualizerEmotionCue.NEUTRAL
+                    )
+                    else -> SpeechVisualizerTelemetry()
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("hud_audio_visualizer_strip")
+                ) {
+                    Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                        JarvisAudioVisualizer(
+                            mode = audioVisualizerMode,
+                            telemetry = effectiveHudTelemetry,
+                            compact = true,
+                            compactHeight = 40.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            // 3B. Transient Reply / Voice / Status Preview Strip (only visible when active)
             AnimatedVisibility(
                 visible = statusText != null && !previewMode,
                 enter = fadeIn(),

@@ -6,6 +6,18 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.11.8] - Build 30
+### Adicionado (Visualizador de Áudio em Tempo Real — 4 Modos & Globalform por Fonemas/Visemas)
+- **4 modos configuráveis em Configurações (`Animação de Voz & Áudio`)**, com **padrão em Modo Compatível/Leve**:
+  1. **Animações desligadas (*Modo Compatível/Leve* — Padrão)**: indicador estático minimalista sem loops de Canvas em tempo real, ideal para máxima fluidez e economia de bateria.
+  2. **Animação em Onda (*Modo Intermediário*)**: barras acústicas espelhadas em tempo real com onda harmônica luminosa sincronizada ao tema ativo.
+  3. **Animação em Círculo (*Modo Intermediário*)**: visualizador radial circular 360° com raios de espectro e anéis concêntricos pulsantes.
+  4. **Animação modo Global / Globalform (*Modo mais pesado*)**: avatar holográfico expressivo orientado a fonemas e visemas (`SILENCE`, `AA`, `EE`, `II`, `OH`, `OO`, `MBP`, `FV`, `LTS`) com interpolação spring de formas de boca, piscada natural, pistas emocionais e aura acústica.
+- **Telemetria de áudio em tempo real**: `PhonemeVisemeEngine` integrado ao Android TTS (`onRangeStart` + cadência adaptativa), ao `SpeechRecognizer` (RMS/waveform + transcrição parcial), ao **Gemini Live / Tradutor ao Vivo** e ao **HUD Flutuante**, com botão **Testar Prévia** sob demanda em Configurações.
+- **Regra estrita de ativação**: o visualizador é exibido exclusivamente quando o microfone está ouvindo ou quando o app está devolvendo informação falada (resposta automática, leitura em voz alta de qualquer texto ou Gemini Live) — nunca durante interações apenas de texto ou imagem.
+
+---
+
 ## [1.11.7] - Build 29
 ### Adicionado & Aprimorado (Widgets Adaptativos, Personalização Total & Favoritos com o HUD)
 - **Redimensionamento proporcional dinâmico (1×1 até 4×3)**: todos os 3 widgets da tela inicial escutam `onAppWidgetOptionsChanged` e adaptam automaticamente a quantidade de botões (1, 2, 3, 4 ou grade 3×2 de 6 botões) e as informações exibidas (cabeçalho, badge de status do HUD e linha de telemetria ao vivo com motor de IA e bateria).

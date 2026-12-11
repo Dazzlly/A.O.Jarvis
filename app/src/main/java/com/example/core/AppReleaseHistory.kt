@@ -16,6 +16,16 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.11.8",
+            versionCode = 30,
+            headline = "Visualizador de Áudio em Tempo Real (4 Modos: Compatível, Onda, Círculo e Globalform)",
+            changes = listOf(
+                "4 modos configuráveis de animação de áudio em Configurações (padrão seguro: Animações desligadas / Modo Compatível-Leve): 1) Desligado (Compatível/Leve), 2) Animação em Onda (Intermediário), 3) Animação em Círculo radial 360° (Intermediário) e 4) Animação modo Global / Globalform com detecção de fonemas e visemas em tempo real (Pesado / alto recurso), com teste interativo de prévia.",
+                "Motor PhonemeVisemeEngine sincronizado em tempo real com a fala do Android TTS (onRangeStart palavra por palavra + cadência de fallback), captura de microfone (RMS + parciais) e sessões Gemini Live / Tradutor ao Vivo, com transições suaves de boca, piscada natural e sinais emocionais.",
+                "Ativação estrita baseada em voz e áudio falado: o visualizador só aparece durante escuta de microfone, resposta falada, leitura em voz alta de qualquer texto ou Gemini Live/HUD — nunca em interações puramente de texto ou imagem."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.11.7",
             versionCode = 29,
             headline = "Widgets Adaptativos, Tema Dinâmico, Modo Transparente e Favoritos Sincronizados com o HUD",

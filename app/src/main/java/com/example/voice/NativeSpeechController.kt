@@ -86,8 +86,18 @@ class NativeSpeechController(private val context: Context) {
     private var activeSpeechGeneration: Long = 0L
     private var activeFinalUtteranceId: String? = null
     private val pendingChunkIds = linkedSetOf<String>()
+    private val chunkTextByUtteranceId = mutableMapOf<String, String>()
     private var onTtsComplete: (() -> Unit)? = null
     private var ttsWatchdogRunnable: Runnable? = null
+    private var ttsVisemeTickerRunnable: Runnable? = null
+    private var ttsVisemeQueue: List<SpeechViseme> = emptyList()
+    private var ttsVisemeQueueIdx: Int = 0
+    private var ttsFallbackWords: List<String> = emptyList()
+    private var ttsFallbackWordIdx: Int = 0
+    private var ttsReceivedRangeCallback: Boolean = false
+    private var ttsActiveWord: String = ""
+    private var ttsEmotionCue: VisualizerEmotionCue = VisualizerEmotionCue.NEUTRAL
+    private var ttsTickCounter: Int = 0
     private var sttReadyWatchdog: Runnable? = null
     private var sttNoSpeechWatchdog: Runnable? = null
     private var sttSilenceCommitWatchdog: Runnable? = null
@@ -144,6 +154,9 @@ class NativeSpeechController(private val context: Context) {
     private val _waveformSamples = MutableStateFlow(List(WAVEFORM_BAR_COUNT) { 0.08f })
     val waveformSamples: StateFlow<List<Float>> = _waveformSamples.asStateFlow()
 
+    private val _visualizerTelemetry = MutableStateFlow(SpeechVisualizerTelemetry())
+    val visualizerTelemetry: StateFlow<SpeechVisualizerTelemetry> = _visualizerTelemetry.asStateFlow()
+
     private val _lastConfidence = MutableStateFlow(-1f)
     val lastConfidence: StateFlow<Float> = _lastConfidence.asStateFlow()
 
@@ -172,6 +185,129 @@ class NativeSpeechController(private val context: Context) {
 
     fun resetWaveform() {
         _waveformSamples.value = List(WAVEFORM_BAR_COUNT) { 0.08f }
+        if (!_isSpeaking.value) {
+            _visualizerTelemetry.value = SpeechVisualizerTelemetry()
+        }
+    }
+
+    private fun stopTtsVisemeTicker() {
+        ttsVisemeTickerRunnable?.let { mainHandler.removeCallbacks(it) }
+        ttsVisemeTickerRunnable = null
+        ttsVisemeQueue = emptyList()
+        ttsVisemeQueueIdx = 0
+        ttsFallbackWords = emptyList()
+        ttsFallbackWordIdx = 0
+        ttsReceivedRangeCallback = false
+        ttsActiveWord = ""
+        ttsTickCounter = 0
+    }
+
+    private fun startTtsVisemeTickerForUtterance(utteranceId: String) {
+        stopTtsVisemeTicker()
+        val chunkText = chunkTextByUtteranceId[utteranceId].orEmpty()
+        ttsEmotionCue = PhonemeVisemeEngine.inferEmotionCue(chunkText, AudioVisualizerSource.TTS_SPEECH)
+        ttsFallbackWords = chunkText.split(Regex("\\s+")).filter { it.isNotBlank() }
+        ttsFallbackWordIdx = 0
+        ttsReceivedRangeCallback = false
+        val firstWord = ttsFallbackWords.firstOrNull().orEmpty()
+        if (firstWord.isNotBlank()) {
+            ttsActiveWord = firstWord
+            ttsVisemeQueue = PhonemeVisemeEngine.wordToVisemeSequence(firstWord)
+            ttsVisemeQueueIdx = 0
+        }
+
+        val intervalMs = (90f / ttsConfig.speechRate.coerceIn(0.6f, 1.8f)).toLong().coerceIn(55L, 145L)
+        val ticker = object : Runnable {
+            override fun run() {
+                if (!_isSpeaking.value) {
+                    stopTtsVisemeTicker()
+                    return
+                }
+                ttsTickCounter += 1
+                // Fallback word advancement for API 24-25 or TTS engines that omit onRangeStart
+                if (!ttsReceivedRangeCallback && ttsFallbackWords.isNotEmpty()) {
+                    if (ttsVisemeQueueIdx >= ttsVisemeQueue.size) {
+                        ttsFallbackWordIdx = (ttsFallbackWordIdx + 1) % ttsFallbackWords.size
+                        val nextWord = ttsFallbackWords[ttsFallbackWordIdx]
+                        ttsActiveWord = nextWord
+                        ttsVisemeQueue = PhonemeVisemeEngine.wordToVisemeSequence(nextWord)
+                        ttsVisemeQueueIdx = 0
+                    }
+                }
+                val viseme = if (ttsVisemeQueue.isNotEmpty()) {
+                    val idx = ttsVisemeQueueIdx.coerceIn(0, ttsVisemeQueue.lastIndex)
+                    val v = ttsVisemeQueue[idx]
+                    ttsVisemeQueueIdx = if (ttsVisemeQueueIdx < ttsVisemeQueue.lastIndex) {
+                        ttsVisemeQueueIdx + 1
+                    } else if (!ttsReceivedRangeCallback) {
+                        ttsVisemeQueue.size
+                    } else {
+                        ttsVisemeQueue.lastIndex
+                    }
+                    v
+                } else {
+                    SpeechViseme.SILENCE
+                }
+                val pose = PhonemeVisemeEngine.visemePose(viseme)
+                val cadencePulse = 0.62f + 0.34f * kotlin.math.abs(kotlin.math.sin(ttsTickCounter * 0.72)).toFloat()
+                val energy = (pose.energyWeight * cadencePulse).coerceIn(0.14f, 0.96f)
+                val samples = PhonemeVisemeEngine.synthesizeSpeechWaveform(
+                    viseme = viseme,
+                    energy = energy,
+                    tickIndex = ttsTickCounter,
+                    barCount = WAVEFORM_BAR_COUNT
+                )
+                _visualizerTelemetry.value = SpeechVisualizerTelemetry(
+                    isActive = true,
+                    source = AudioVisualizerSource.TTS_SPEECH,
+                    energy = energy,
+                    currentViseme = viseme,
+                    currentWord = ttsActiveWord,
+                    emotionCue = ttsEmotionCue,
+                    waveformSamples = samples
+                )
+                mainHandler.postDelayed(this, intervalMs)
+            }
+        }
+        ttsVisemeTickerRunnable = ticker
+        mainHandler.post(ticker)
+    }
+
+    private fun handleTtsRangeStart(utteranceId: String?, start: Int, end: Int) {
+        if (utteranceId.isNullOrBlank()) return
+        val chunk = chunkTextByUtteranceId[utteranceId] ?: return
+        if (chunk.isEmpty()) return
+        val safeStart = start.coerceIn(0, chunk.length)
+        val safeEnd = end.coerceIn(safeStart, chunk.length)
+        val rawSlice = if (safeEnd > safeStart) {
+            chunk.substring(safeStart, safeEnd)
+        } else {
+            chunk.substring(safeStart).substringBefore(" ")
+        }.trim()
+        val cleanWord = rawSlice.replace(Regex("[^\\p{L}\\p{N}]"), "")
+        if (cleanWord.isBlank()) return
+
+        ttsReceivedRangeCallback = true
+        ttsActiveWord = cleanWord
+        ttsVisemeQueue = PhonemeVisemeEngine.wordToVisemeSequence(cleanWord)
+        ttsVisemeQueueIdx = 0
+        val immediateViseme = ttsVisemeQueue.firstOrNull() ?: SpeechViseme.SILENCE
+        val pose = PhonemeVisemeEngine.visemePose(immediateViseme)
+        val energy = (0.45f + pose.energyWeight * 0.52f).coerceIn(0.20f, 1.0f)
+        _visualizerTelemetry.value = SpeechVisualizerTelemetry(
+            isActive = true,
+            source = AudioVisualizerSource.TTS_SPEECH,
+            energy = energy,
+            currentViseme = immediateViseme,
+            currentWord = cleanWord,
+            emotionCue = ttsEmotionCue,
+            waveformSamples = PhonemeVisemeEngine.synthesizeSpeechWaveform(
+                viseme = immediateViseme,
+                energy = energy,
+                tickIndex = ttsTickCounter,
+                barCount = WAVEFORM_BAR_COUNT
+            )
+        )
     }
 
     fun playActivationChime() {
@@ -275,6 +411,15 @@ class NativeSpeechController(private val context: Context) {
                                 mainHandler.post {
                                     if (utteranceId != null && pendingChunkIds.contains(utteranceId)) {
                                         _isSpeaking.value = true
+                                        startTtsVisemeTickerForUtterance(utteranceId)
+                                    }
+                                }
+                            }
+
+                            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                                mainHandler.post {
+                                    if (utteranceId != null && pendingChunkIds.contains(utteranceId)) {
+                                        handleTtsRangeStart(utteranceId, start, end)
                                     }
                                 }
                             }
@@ -578,9 +723,11 @@ class NativeSpeechController(private val context: Context) {
             return
         }
         clearTtsWatchdog()
+        stopTtsVisemeTicker()
         activeSpeechGeneration = 0L
         activeFinalUtteranceId = null
         pendingChunkIds.clear()
+        chunkTextByUtteranceId.clear()
 
         // 1. Release audio focus ONLY after the full assistant response finished playing
         abandonTtsAudioFocus()
@@ -589,6 +736,7 @@ class NativeSpeechController(private val context: Context) {
         resetSpeechRecognizerStateInternal()
 
         _isSpeaking.value = false
+        _visualizerTelemetry.value = SpeechVisualizerTelemetry()
 
         val cb = onTtsComplete
         onTtsComplete = null
@@ -870,6 +1018,15 @@ class NativeSpeechController(private val context: Context) {
                     sttReadyWatchdog?.let { mainHandler.removeCallbacks(it) }
                     sttReadyWatchdog = null
                     armNoSpeechWatchdog()
+                    _visualizerTelemetry.value = SpeechVisualizerTelemetry(
+                        isActive = true,
+                        source = AudioVisualizerSource.MICROPHONE,
+                        energy = 0.16f,
+                        currentViseme = SpeechViseme.SILENCE,
+                        currentWord = "",
+                        emotionCue = VisualizerEmotionCue.FOCUSED,
+                        waveformSamples = _waveformSamples.value
+                    )
                     onReady()
                 }
 
@@ -883,6 +1040,23 @@ class NativeSpeechController(private val context: Context) {
                 override fun onRmsChanged(rmsdB: Float) {
                     if (!isCurrentSession()) return
                     pushRmsToWaveform(rmsdB)
+                    val normalizedEnergy = ((rmsdB + 2f) / 12f).coerceIn(0.08f, 1f)
+                    val current = _visualizerTelemetry.value
+                    val liveViseme = when {
+                        normalizedEnergy < 0.16f -> SpeechViseme.SILENCE
+                        current.currentViseme != SpeechViseme.SILENCE -> current.currentViseme
+                        normalizedEnergy > 0.65f -> SpeechViseme.AA
+                        normalizedEnergy > 0.40f -> SpeechViseme.OH
+                        else -> SpeechViseme.EE
+                    }
+                    _visualizerTelemetry.value = current.copy(
+                        isActive = true,
+                        source = AudioVisualizerSource.MICROPHONE,
+                        energy = normalizedEnergy,
+                        currentViseme = liveViseme,
+                        emotionCue = VisualizerEmotionCue.FOCUSED,
+                        waveformSamples = _waveformSamples.value
+                    )
                     onRms(rmsdB)
                 }
 
@@ -978,6 +1152,17 @@ class NativeSpeechController(private val context: Context) {
                         sttNoSpeechWatchdog = null
                         if (partial != lastPartialTranscript) {
                             lastPartialTranscript = partial
+                            val latestWord = partial.split(Regex("\\s+")).lastOrNull().orEmpty()
+                            val viseme = PhonemeVisemeEngine.primaryVisemeForWord(latestWord)
+                            val cur = _visualizerTelemetry.value
+                            _visualizerTelemetry.value = cur.copy(
+                                isActive = true,
+                                source = AudioVisualizerSource.MICROPHONE,
+                                currentViseme = viseme,
+                                currentWord = latestWord,
+                                emotionCue = VisualizerEmotionCue.FOCUSED,
+                                waveformSamples = _waveformSamples.value
+                            )
                             onPartial(partial)
                         }
                         // Arm automatic stop-and-commit after user pauses speaking
@@ -1097,6 +1282,7 @@ class NativeSpeechController(private val context: Context) {
         val generation = speechGenerationCounter.incrementAndGet()
         activeSpeechGeneration = generation
         pendingChunkIds.clear()
+        chunkTextByUtteranceId.clear()
         activeFinalUtteranceId = null
         onTtsComplete = onComplete
         _isSpeaking.value = true
@@ -1113,8 +1299,9 @@ class NativeSpeechController(private val context: Context) {
         chunks.forEachIndexed { idx, chunk ->
             val queueMode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
             val utteranceId = "jarvis_tts_${generation}_$idx"
-            // Register chunk ID BEFORE invoking engine.speak so synchronous callbacks never miss it
+            // Register chunk ID & text BEFORE invoking engine.speak so synchronous callbacks never miss it
             pendingChunkIds.add(utteranceId)
+            chunkTextByUtteranceId[utteranceId] = chunk
             val result = runCatching {
                 engine.speak(chunk, queueMode, params, utteranceId)
             }.getOrDefault(TextToSpeech.ERROR)
@@ -1122,6 +1309,7 @@ class NativeSpeechController(private val context: Context) {
                 lastEnqueuedId = utteranceId
             } else {
                 pendingChunkIds.remove(utteranceId)
+                chunkTextByUtteranceId.remove(utteranceId)
                 Log.w(TAG, "TTS speak failed on chunk $idx with code=$result")
             }
         }
@@ -1164,17 +1352,20 @@ class NativeSpeechController(private val context: Context) {
 
     private fun stopSpeakingInternal(invokeCallback: Boolean) {
         clearTtsWatchdog()
+        stopTtsVisemeTicker()
         speechGenerationCounter.incrementAndGet()
         activeSpeechGeneration = 0L
         pendingSpeech = null
         activeFinalUtteranceId = null
         pendingChunkIds.clear()
+        chunkTextByUtteranceId.clear()
         val cb = onTtsComplete
         onTtsComplete = null
         runCatching { tts?.stop() }
         abandonTtsAudioFocus()
         resetSpeechRecognizerStateInternal()
         _isSpeaking.value = false
+        _visualizerTelemetry.value = SpeechVisualizerTelemetry()
         if (invokeCallback) {
             cb?.invoke()
         }

@@ -96,10 +96,16 @@ import com.example.extensions.JarvisAgent
 import com.example.state.AssistantState
 import com.example.ui.StreamingUiState
 import com.example.ui.components.EngineBadge
-import com.example.ui.components.VoiceOrbVisualizer
-import com.example.ui.components.VoiceWaveformVisualizer
+import com.example.ui.components.JarvisAudioVisualizer
+import com.example.ui.components.rememberGeminiLiveTelemetry
 import com.example.vision.ScreenShareState
+import com.example.voice.AudioVisualizerMode
+import com.example.voice.AudioVisualizerSource
 import com.example.voice.LanServerState
+import com.example.voice.PhonemeVisemeEngine
+import com.example.voice.SpeechViseme
+import com.example.voice.SpeechVisualizerTelemetry
+import com.example.voice.VisualizerEmotionCue
 import com.example.voice.VoiceRuntimeState
 import com.example.voice.WakeWordDetectorState
 import java.text.SimpleDateFormat
@@ -121,6 +127,7 @@ fun ConsoleScreen(
     screenShareState: ScreenShareState,
     batteryStatus: BatteryStatusSnapshot,
     isTtsSpeaking: Boolean,
+    speechVisualizerTelemetry: SpeechVisualizerTelemetry = SpeechVisualizerTelemetry(),
     selectedMode: Int,
     onSelectMode: (Int) -> Unit,
     settings: JarvisSettings,
@@ -368,19 +375,40 @@ fun ConsoleScreen(
                         }
                     }
                 } else if (voiceState.isListening) {
+                    val effectiveMicTelemetry = if (
+                        speechVisualizerTelemetry.isActive &&
+                        speechVisualizerTelemetry.source == AudioVisualizerSource.MICROPHONE
+                    ) {
+                        speechVisualizerTelemetry
+                    } else {
+                        val lastWord = voiceState.partialTranscript.trim().substringAfterLast(' ')
+                        SpeechVisualizerTelemetry(
+                            isActive = true,
+                            source = AudioVisualizerSource.MICROPHONE,
+                            energy = ((voiceState.rmsDb + 2f) / 12f).coerceIn(0.12f, 1f),
+                            waveformSamples = voiceState.waveformSamples,
+                            currentViseme = PhonemeVisemeEngine.primaryVisemeForWord(lastWord),
+                            currentWord = lastWord,
+                            emotionCue = VisualizerEmotionCue.FOCUSED
+                        )
+                    }
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                         shape = RoundedCornerShape(16.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("console_mic_visualizer_banner")
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                            VoiceWaveformVisualizer(
-                                waveformSamples = voiceState.waveformSamples,
-                                rmsDb = voiceState.rmsDb,
-                                isListening = true,
-                                isProcessing = false,
-                                height = 28.dp,
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            JarvisAudioVisualizer(
+                                mode = settings.audioVisualizerMode,
+                                telemetry = effectiveMicTelemetry,
+                                compact = true,
+                                compactHeight = 44.dp,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Text(
@@ -399,28 +427,58 @@ fun ConsoleScreen(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = when {
-                                    isTtsSpeaking -> "A.O.Jarvis falando…"
-                                    screenShareState.isSharing -> "Visão de tela ativa"
-                                    else -> ""
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Row {
-                                if (screenShareState.isSharing) {
-                                    TextButton(onClick = onAnalyzeScreenNow) { Text("Analisar") }
-                                    TextButton(onClick = onToggleScreenShare) { Text("Parar") }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = when {
+                                        isTtsSpeaking -> "A.O.Jarvis falando…"
+                                        screenShareState.isSharing -> "Visão de tela ativa"
+                                        else -> ""
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Row {
+                                    if (screenShareState.isSharing) {
+                                        TextButton(onClick = onAnalyzeScreenNow) { Text("Analisar") }
+                                        TextButton(onClick = onToggleScreenShare) { Text("Parar") }
+                                    }
+                                    if (isTtsSpeaking) {
+                                        TextButton(onClick = onStopSpeaking) { Text("Silenciar") }
+                                    }
                                 }
-                                if (isTtsSpeaking) {
-                                    TextButton(onClick = onStopSpeaking) { Text("Silenciar") }
+                            }
+                            if (isTtsSpeaking) {
+                                val effectiveTtsTelemetry = if (
+                                    speechVisualizerTelemetry.isActive &&
+                                    speechVisualizerTelemetry.source == AudioVisualizerSource.TTS_SPEECH
+                                ) {
+                                    speechVisualizerTelemetry
+                                } else {
+                                    SpeechVisualizerTelemetry(
+                                        isActive = true,
+                                        source = AudioVisualizerSource.TTS_SPEECH,
+                                        energy = 0.55f,
+                                        currentViseme = SpeechViseme.AA,
+                                        emotionCue = VisualizerEmotionCue.NEUTRAL
+                                    )
                                 }
+                                JarvisAudioVisualizer(
+                                    mode = settings.audioVisualizerMode,
+                                    telemetry = effectiveTtsTelemetry,
+                                    compact = true,
+                                    compactHeight = 46.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("console_tts_visualizer_banner")
+                                )
                             }
                         }
                     }
@@ -452,7 +510,11 @@ fun ConsoleScreen(
                 if (messages.isEmpty() && streamingState !is StreamingUiState.Streaming) {
                     MinimalEmptyConsole(
                         isListening = voiceState.isListening,
+                        isTtsSpeaking = isTtsSpeaking,
                         rmsDb = voiceState.rmsDb,
+                        waveformSamples = voiceState.waveformSamples,
+                        audioVisualizerMode = settings.audioVisualizerMode,
+                        telemetry = speechVisualizerTelemetry,
                         engineLabel = engineSummaryLabel,
                         agentName = activeAgent?.name ?: "A.O.Jarvis",
                         onOpenEverydayTools = onOpenEverydayTools,
@@ -629,7 +691,11 @@ fun ConsoleScreen(
 @Composable
 private fun MinimalEmptyConsole(
     isListening: Boolean,
+    isTtsSpeaking: Boolean,
     rmsDb: Float,
+    waveformSamples: List<Float>,
+    audioVisualizerMode: AudioVisualizerMode,
+    telemetry: SpeechVisualizerTelemetry,
     engineLabel: String,
     agentName: String,
     onOpenEverydayTools: (EverydayToolTab) -> Unit,
@@ -638,6 +704,31 @@ private fun MinimalEmptyConsole(
     onOpenExtensionsHub: () -> Unit,
     onToggleScreenShare: () -> Unit
 ) {
+    val isAudioActive = PhonemeVisemeEngine.isVisualizerAllowed(
+        isListening = isListening,
+        isTtsSpeaking = isTtsSpeaking,
+        isLiveAudioActive = false
+    )
+    val stageTelemetry = when {
+        !isAudioActive -> SpeechVisualizerTelemetry()
+        telemetry.isActive -> telemetry
+        isListening -> SpeechVisualizerTelemetry(
+            isActive = true,
+            source = AudioVisualizerSource.MICROPHONE,
+            energy = ((rmsDb + 2f) / 12f).coerceIn(0.14f, 1f),
+            waveformSamples = waveformSamples,
+            currentViseme = SpeechViseme.AA,
+            emotionCue = VisualizerEmotionCue.FOCUSED
+        )
+        else -> SpeechVisualizerTelemetry(
+            isActive = true,
+            source = AudioVisualizerSource.TTS_SPEECH,
+            energy = 0.55f,
+            currentViseme = SpeechViseme.AA,
+            emotionCue = VisualizerEmotionCue.NEUTRAL
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -645,23 +736,49 @@ private fun MinimalEmptyConsole(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        VoiceOrbVisualizer(
-            isActive = isListening,
-            rmsDb = if (isListening) rmsDb else 0f,
-            accentColor = MaterialTheme.colorScheme.primary,
-            secondaryColor = MaterialTheme.colorScheme.secondary,
-            size = 112.dp
-        ) {
-            Icon(
-                imageVector = if (isListening) Icons.Rounded.GraphicEq else Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp)
+        if (isAudioActive) {
+            JarvisAudioVisualizer(
+                mode = audioVisualizerMode,
+                telemetry = stageTelemetry,
+                compact = false,
+                stageSize = 136.dp,
+                centerOverlay = {
+                    Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(30.dp)
+                    )
+                },
+                modifier = Modifier.testTag("empty_console_audio_visualizer")
             )
+        } else {
+            // Static emblem during text/image-only idle state (zero real-time animation loop)
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .size(96.dp)
+                    .testTag("empty_console_static_emblem")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+            }
         }
         Spacer(modifier = Modifier.height(18.dp))
         Text(
-            text = if (isListening) "Ouvindo você…" else "Como posso ajudar?",
+            text = when {
+                isListening -> "Ouvindo você…"
+                isTtsSpeaking -> "A.O.Jarvis falando…"
+                else -> "Como posso ajudar?"
+            },
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
@@ -965,25 +1082,57 @@ private fun GeminiLiveVoicePanel(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-        VoiceOrbVisualizer(
-            isActive = isActive || isConnecting,
-            rmsDb = if (isActive) 7.5f else 0f,
-            accentColor = MaterialTheme.colorScheme.primary,
-            secondaryColor = MaterialTheme.colorScheme.secondary,
-            size = if (translationMode) 150.dp else 186.dp
-        ) {
-            if (isConnecting) {
-                CircularProgressIndicator(
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(40.dp)
-                )
-            } else {
-                Icon(
-                    imageVector = if (translationMode) Icons.Rounded.Translate else Icons.Rounded.GraphicEq,
-                    contentDescription = null,
-                    tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(42.dp)
-                )
+        val isLiveAudioSession = isActive || isConnecting
+        val liveIsTranslation = translationMode || activeState?.isTranslationMode == true
+        val liveStageSize = if (translationMode) 156.dp else 192.dp
+        val liveTelemetry = rememberGeminiLiveTelemetry(
+            isActive = isActive,
+            isConnecting = isConnecting,
+            mode = settings.audioVisualizerMode,
+            isTranslationMode = liveIsTranslation
+        )
+        if (isLiveAudioSession) {
+            JarvisAudioVisualizer(
+                mode = settings.audioVisualizerMode,
+                telemetry = liveTelemetry,
+                compact = false,
+                stageSize = liveStageSize,
+                isTranslationMode = liveIsTranslation,
+                centerOverlay = {
+                    if (isConnecting) {
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(40.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (liveIsTranslation) Icons.Rounded.Translate else Icons.Rounded.GraphicEq,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(42.dp)
+                        )
+                    }
+                },
+                modifier = Modifier.testTag("gemini_live_audio_visualizer")
+            )
+        } else {
+            // Static emblem when Gemini Live is idle (zero real-time animation loop)
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .size(liveStageSize * 0.72f)
+                    .testTag("gemini_live_static_emblem")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (translationMode) Icons.Rounded.Translate else Icons.Rounded.GraphicEq,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(42.dp)
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(14.dp))

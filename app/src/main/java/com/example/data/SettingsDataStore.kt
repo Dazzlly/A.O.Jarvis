@@ -124,7 +124,8 @@ data class JarvisSettings(
     val widgetShowLabels: Boolean = true,
     val widgetShowStatusInfo: Boolean = true,
     val widgetShowBorder: Boolean = true,
-    val widgetQuickActionIds: List<String> = com.example.widget.WidgetQuickAction.DEFAULT_IDS
+    val widgetQuickActionIds: List<String> = com.example.widget.WidgetQuickAction.DEFAULT_IDS,
+    val audioVisualizerMode: com.example.voice.AudioVisualizerMode = com.example.voice.AudioVisualizerMode.DEFAULT
 ) {
     val widgetPreferences: com.example.widget.WidgetPreferences
         get() = com.example.widget.WidgetPreferences(
@@ -186,6 +187,7 @@ class SettingsDataStore(private val context: Context) {
         val WIDGET_SHOW_STATUS_INFO = booleanPreferencesKey("widget_show_status_info")
         val WIDGET_SHOW_BORDER = booleanPreferencesKey("widget_show_border")
         val WIDGET_QUICK_ACTIONS = stringPreferencesKey("widget_quick_actions")
+        val AUDIO_VISUALIZER_MODE = stringPreferencesKey("audio_visualizer_mode")
     }
 
     val settingsFlow: Flow<JarvisSettings> = context.jarvisDataStore.data.map { prefs ->
@@ -261,7 +263,10 @@ class SettingsDataStore(private val context: Context) {
             widgetShowLabels = prefs[Keys.WIDGET_SHOW_LABELS] ?: true,
             widgetShowStatusInfo = prefs[Keys.WIDGET_SHOW_STATUS_INFO] ?: true,
             widgetShowBorder = prefs[Keys.WIDGET_SHOW_BORDER] ?: true,
-            widgetQuickActionIds = widgetQuickActions
+            widgetQuickActionIds = widgetQuickActions,
+            audioVisualizerMode = com.example.voice.AudioVisualizerMode.fromNameOrDefault(
+                prefs[Keys.AUDIO_VISUALIZER_MODE]
+            )
         )
     }
 
@@ -493,6 +498,12 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.WIDGET_QUICK_ACTIONS] = com.example.widget.WidgetConfigHelper.toCsv(
                 com.example.widget.WidgetQuickAction.DEFAULT_ACTIONS
             )
+        }
+    }
+
+    suspend fun updateAudioVisualizerMode(mode: com.example.voice.AudioVisualizerMode) {
+        context.jarvisDataStore.edit { prefs ->
+            prefs[Keys.AUDIO_VISUALIZER_MODE] = mode.name
         }
     }
 

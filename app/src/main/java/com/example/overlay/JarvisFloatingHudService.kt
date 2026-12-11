@@ -192,6 +192,8 @@ class JarvisFloatingHudService : Service(), LifecycleOwner, ViewModelStoreOwner,
                 val screenShareState by coordinator.screenVisionManager.state.collectAsState()
                 val deviceControlState by coordinator.deviceControlServiceState.collectAsState()
                 val hudState by coordinator.floatingHudState.collectAsState()
+                val isTtsSpeaking by coordinator.speechController.isSpeaking.collectAsState()
+                val visualizerTelemetry by coordinator.speechController.visualizerTelemetry.collectAsState()
                 val expanded by isExpandedFlow.collectAsState()
 
                 val quickActions = FloatingHudConfigHelper.normalizeQuickActions(settings.floatingHudQuickActionIds)
@@ -224,6 +226,9 @@ class JarvisFloatingHudService : Service(), LifecycleOwner, ViewModelStoreOwner,
                                 liveVoiceState = liveVoiceState,
                                 screenShareState = screenShareState,
                                 hudState = hudState,
+                                audioVisualizerMode = settings.audioVisualizerMode,
+                                isTtsSpeaking = isTtsSpeaking,
+                                visualizerTelemetry = visualizerTelemetry,
                                 onQuickActionClick = { action -> handleQuickAction(action) },
                                 onSendPrompt = { prompt -> sendHudPrompt(prompt) },
                                 onMicClick = { toggleHudMic() },

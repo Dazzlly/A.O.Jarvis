@@ -795,6 +795,139 @@ class ExampleUnitTest {
         val opacity = com.example.widget.WidgetConfigHelper.opacityFromTransparencyPercent(30, 0.05f)
         assertEquals(30, com.example.widget.WidgetConfigHelper.transparencyPercentFromOpacity(opacity))
     }
+
+    @Test
+    fun audioVisualizerAndPhonemeVisemeEngine_enforcesDefaultModesVisemesAndActivationGate() {
+        // 1) Exactly 4 modes and DEFAULT is OFF_COMPATIBLE (Modo Compatível/Leve)
+        assertEquals(4, com.example.voice.AudioVisualizerMode.entries.size)
+        assertEquals(
+            com.example.voice.AudioVisualizerMode.OFF_COMPATIBLE,
+            com.example.voice.AudioVisualizerMode.DEFAULT
+        )
+        assertEquals(
+            com.example.voice.AudioVisualizerMode.OFF_COMPATIBLE,
+            com.example.voice.AudioVisualizerMode.fromNameOrDefault(null)
+        )
+        assertEquals(
+            com.example.voice.AudioVisualizerMode.OFF_COMPATIBLE,
+            com.example.voice.AudioVisualizerMode.fromNameOrDefault("UNKNOWN_MODE")
+        )
+        assertEquals(
+            com.example.voice.AudioVisualizerMode.GLOBALFORM,
+            com.example.voice.AudioVisualizerMode.fromNameOrDefault("GLOBALFORM")
+        )
+        assertEquals(
+            com.example.voice.AudioVisualizerMode.CIRCLE,
+            com.example.voice.AudioVisualizerMode.fromNameOrDefault("CIRCLE")
+        )
+        assertEquals(
+            com.example.voice.AudioVisualizerMode.WAVEFORM,
+            com.example.voice.AudioVisualizerMode.fromNameOrDefault("WAVEFORM")
+        )
+
+        // 2) Strict activation gate: NEVER allowed for text-only or image-only (all flags false)
+        assertFalse(
+            com.example.voice.PhonemeVisemeEngine.isVisualizerAllowed(
+                isListening = false,
+                isTtsSpeaking = false,
+                isLiveAudioActive = false
+            )
+        )
+        assertEquals(
+            com.example.voice.AudioVisualizerSource.NONE,
+            com.example.voice.PhonemeVisemeEngine.resolveActiveSource(
+                isListening = false,
+                isTtsSpeaking = false,
+                isLiveAudioActive = false
+            )
+        )
+
+        // Allowed for Microphone, TTS speech/read-aloud, and Gemini Live
+        assertTrue(
+            com.example.voice.PhonemeVisemeEngine.isVisualizerAllowed(
+                isListening = true,
+                isTtsSpeaking = false,
+                isLiveAudioActive = false
+            )
+        )
+        assertTrue(
+            com.example.voice.PhonemeVisemeEngine.isVisualizerAllowed(
+                isListening = false,
+                isTtsSpeaking = true,
+                isLiveAudioActive = false
+            )
+        )
+        assertTrue(
+            com.example.voice.PhonemeVisemeEngine.isVisualizerAllowed(
+                isListening = false,
+                isTtsSpeaking = false,
+                isLiveAudioActive = true
+            )
+        )
+        assertEquals(
+            com.example.voice.AudioVisualizerSource.TTS_SPEECH,
+            com.example.voice.PhonemeVisemeEngine.resolveActiveSource(
+                isListening = false,
+                isTtsSpeaking = true,
+                isLiveAudioActive = false
+            )
+        )
+
+        // 3) Phoneme-to-viseme sequence mapping (PT-BR & EN)
+        val olaVisemes = com.example.voice.PhonemeVisemeEngine.wordToVisemeSequence("olá")
+        assertTrue(olaVisemes.contains(com.example.voice.SpeechViseme.OH))
+        assertTrue(olaVisemes.contains(com.example.voice.SpeechViseme.AA))
+
+        val bomVisemes = com.example.voice.PhonemeVisemeEngine.wordToVisemeSequence("bom")
+        assertTrue(bomVisemes.contains(com.example.voice.SpeechViseme.MBP))
+
+        val falarVisemes = com.example.voice.PhonemeVisemeEngine.wordToVisemeSequence("falar")
+        assertTrue(falarVisemes.contains(com.example.voice.SpeechViseme.FV))
+
+        val chuvaVisemes = com.example.voice.PhonemeVisemeEngine.wordToVisemeSequence("chuva")
+        assertTrue(chuvaVisemes.contains(com.example.voice.SpeechViseme.OO))
+
+        val simVisemes = com.example.voice.PhonemeVisemeEngine.wordToVisemeSequence("sim")
+        assertTrue(simVisemes.contains(com.example.voice.SpeechViseme.II))
+
+        // 4) Viseme mouth pose geometry bounds
+        val openAa = com.example.voice.PhonemeVisemeEngine.visemePose(com.example.voice.SpeechViseme.AA)
+        val closedMbp = com.example.voice.PhonemeVisemeEngine.visemePose(com.example.voice.SpeechViseme.MBP)
+        assertTrue(openAa.jawOpen > closedMbp.jawOpen)
+
+        // 5) Emotional cues
+        assertEquals(
+            com.example.voice.VisualizerEmotionCue.CURIOUS,
+            com.example.voice.PhonemeVisemeEngine.inferEmotionCue(
+                text = "Como está o tempo hoje?",
+                source = com.example.voice.AudioVisualizerSource.TTS_SPEECH
+            )
+        )
+        assertEquals(
+            com.example.voice.VisualizerEmotionCue.ENTHUSIASTIC,
+            com.example.voice.PhonemeVisemeEngine.inferEmotionCue(
+                text = "Perfeito, missão concluída!",
+                source = com.example.voice.AudioVisualizerSource.TTS_SPEECH
+            )
+        )
+        assertEquals(
+            com.example.voice.VisualizerEmotionCue.FOCUSED,
+            com.example.voice.PhonemeVisemeEngine.inferEmotionCue(
+                text = "Analisando",
+                source = com.example.voice.AudioVisualizerSource.MICROPHONE
+            )
+        )
+
+        // 6) Synthesized speech waveform stays bounded in [0.06f, 1.0f]
+        val wave = com.example.voice.PhonemeVisemeEngine.synthesizeSpeechWaveform(
+            viseme = com.example.voice.SpeechViseme.OH,
+            energy = 0.85f,
+            tickIndex = 4,
+            barCount = 24
+        )
+        assertEquals(24, wave.size)
+        assertTrue(wave.all { it in 0.06f..1.0f })
+    }
 }
 
 

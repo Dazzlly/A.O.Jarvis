@@ -177,6 +177,7 @@ fun OpenJarvisApp(
     val availableTtsVoices by viewModel.availableTtsVoices.collectAsStateWithLifecycle()
     val activeTtsVoiceName by viewModel.activeTtsVoiceName.collectAsStateWithLifecycle()
     val isTtsSpeaking by viewModel.isTtsSpeaking.collectAsStateWithLifecycle()
+    val speechVisualizerTelemetry by viewModel.speechVisualizerTelemetry.collectAsStateWithLifecycle()
     val guidedTour by viewModel.guidedTour.collectAsStateWithLifecycle()
     val ollamaHealth by viewModel.ollamaHealth.collectAsStateWithLifecycle()
     val isProbingOllama by viewModel.isProbingOllama.collectAsStateWithLifecycle()
@@ -1055,6 +1056,7 @@ fun OpenJarvisApp(
                                     screenShareState = screenShareState,
                                     batteryStatus = deviceControlServiceState.batteryStatus,
                                     isTtsSpeaking = isTtsSpeaking,
+                                    speechVisualizerTelemetry = speechVisualizerTelemetry,
                                     selectedMode = selectedConsoleMode,
                                     onSelectMode = { selectedConsoleMode = it },
                                     settings = settings,
@@ -1361,6 +1363,7 @@ fun OpenJarvisApp(
                                     onSyncWidgetFavoritesToHud = { viewModel.syncWidgetFavoritesToHud() },
                                     onImportHudFavoritesToWidget = { viewModel.importHudFavoritesToWidget() },
                                     onResetWidgetDefaults = { viewModel.resetWidgetPreferencesToDefault() },
+                                    onUpdateAudioVisualizerMode = { viewModel.updateAudioVisualizerMode(it) },
                                     onOpenDrawer = openDrawer
                                 )
 
