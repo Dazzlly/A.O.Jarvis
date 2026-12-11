@@ -1,0 +1,5 @@
+v1.11.0 (Build 22):
+- Gemini Live now executes 11 real Android assistant tools in real time: live battery/device status, brightness, Bluetooth, Wi-Fi, volume, flashlight, DND, app launcher, calls/WhatsApp/SMS, alarms/timers, media/Maps, calendar/GPS, live web search, smart home, and memories.
+- Fixed real-time screen sharing and screen reading (MediaProjection buffer.rewind, fresh-frame synchronization, AssistStructure text extraction) plus continuous JPEG screen streaming into Gemini Live with an in-panel "View Screen" toggle.
+- Accurate live battery reporting, OEM/float brightness scaling (Android 10–16), reliable Bluetooth control, and natural spoken imperative command matching.
+- Rebuilt STT/TTS lifecycle avoiding stub recognizer self-binding, with automatic silence/ready watchdogs, partial-transcript auto-commit, TTS hang protection, and live audio waveform mirroring.

@@ -1,0 +1,4 @@
+v1.11.6 (Build 28):
+• 3 novos widgets nativos para a tela inicial do Android: Central Rápida (Voz + Live + HUD), Chat de Voz Rápido e Atalho HUD Flutuante.
+• Toque no widget para começar a falar, iniciar Gemini Live ou abrir/alternar o HUD do Jarvis direto sobre a tela inicial, com status ao vivo.
+• Novo cartão em Configurações para fixar qualquer widget na tela inicial com 1 toque.

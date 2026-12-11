@@ -1,0 +1,4 @@
+v1.11.8 (Build 30) — Real-Time Audio Visualizer (4 Modes & Globalform):
+- New 4-mode audio animation setting (default: Animations Off / Compatible-Light): 1) Compatible Off, 2) Waveform, 3) 360° Circle, and 4) Globalform phoneme/viseme avatar with expressive mouth shapes.
+- Strictly active only during microphone capture, TTS speech/read-aloud, Gemini Live/Translator, or HUD voice — never during text-only or image-only interactions.
+- Includes on-demand preview test in Settings.

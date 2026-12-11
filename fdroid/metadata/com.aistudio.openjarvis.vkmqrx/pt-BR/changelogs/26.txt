@@ -1,0 +1,4 @@
+v1.11.4 (Build 26):
+- Pipeline unificado refatorado em um único job sequencial otimizado (CodeQL + Build/Assinatura APK + GitHub Release + F-Droid + GitHub Pages), eliminando duplicações de checkout, JDK, Gradle e compilação.
+- Correção do conflito de SARIF com o GitHub CodeQL Default Setup: detecção automática do estado do repositório, mantendo a análise completa com resumo/artefato SARIF sem erro quando o Default Setup está ativo e envio direto à aba Security assim que desativado.
+- Isolamento do rastreador CodeQL antes da assinatura/F-Droid e limpeza segura garantida de keystores e arquivos temporários.

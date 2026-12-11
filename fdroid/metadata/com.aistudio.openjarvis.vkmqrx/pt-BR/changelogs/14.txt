@@ -1,0 +1,3 @@
+- Correção crítica do estado de conta conectada após o login com Google: a sessão autenticada agora é refletida imediatamente no card de conta e no painel de diagnóstico (exibindo nome, e-mail e botão Sair/Logoff), mesmo que o google-services.json tenha sido importado em runtime ou o Firestore retorne erro de inicialização.
+- Preservação da aba atual (Motores) ao conectar/desconectar conta Google para feedback visual imediato.
+- Adicionada instrução direta de onde colar o App Check Debug Token no Firebase Console e opção de atualizar google-services.json mesmo conectado (v1.4.4, build 14).

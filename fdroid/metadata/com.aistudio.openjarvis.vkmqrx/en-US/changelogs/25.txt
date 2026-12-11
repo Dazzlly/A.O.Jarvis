@@ -1,0 +1,4 @@
+v1.11.3 (Build 25):
+- Unified GitHub Actions pipeline: merged CodeQL Security Analysis into the main Release & F-Droid workflow so security scans, APK builds, GitHub Releases, F-Droid, and GitHub Pages run in a single workflow.
+- Fixed CodeQL (java-kotlin) analysis: switched to dedicated Kotlin/Java compilation (:app:compileDebugKotlin :app:compileDebugJavaWithJavac) with Gradle action caching disabled, 4 GB heap, and a proper matrix configuration.
+- Migrated GitHub Actions to Node.js 24 releases (checkout@v6, setup-java@v5, setup-gradle@v6, and codeql-action@v4), resolving all deprecation warnings.

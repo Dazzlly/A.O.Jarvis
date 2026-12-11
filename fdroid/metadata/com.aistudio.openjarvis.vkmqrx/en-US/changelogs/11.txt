@@ -1,0 +1,3 @@
+- Fixed Firebase App Check initialization order in MainActivity so launch-intent debug tokens are committed before installing the provider factory (resolving Gemini Cloud / Firebase AI Logic HTTP 403 errors).
+- Added multi-SHA-1 and SHA-256 diagnostics with automatic cross-package SHA-1 mismatch detection in google-services.json.
+- Automatically migrated persisted legacy Gemini model IDs to gemini-3.8-flash and deployed updated Cloud Firestore security rules.

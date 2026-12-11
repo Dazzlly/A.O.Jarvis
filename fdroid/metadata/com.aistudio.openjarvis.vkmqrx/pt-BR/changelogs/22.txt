@@ -1,0 +1,5 @@
+v1.11.0 (Build 22):
+- Modo Gemini Live com 11 ferramentas nativas em tempo real (estilo Google Assistente): leitura ao vivo da bateria, controle de brilho, Bluetooth, Wi-Fi, volume, lanterna, Não Perturbe, abertura de apps, ligações/WhatsApp/SMS, alarmes/timers, mídia/Maps, agenda/GPS, pesquisa web em tempo real e Casa Inteligente.
+- Compartilhamento e leitura real de tela corrigidos (buffer.rewind no MediaProjection, espera por quadro fresco e textos via AssistStructure) com streaming contínuo de quadros para o Gemini Live e botão "Ver Tela" direto no painel Live.
+- Leitura real da bateria em tempo real, brilho compatível com escalas OEM/float (Android 10–16), controle confiável de Bluetooth e reconhecimento de comandos falados naturais ("aumenta o brilho", "desliga o bluetooth", "lê a tela").
+- STT/TTS corrigido com seleção de reconhecedor externo (sem travar no serviço stub), watchdogs de auto-parada com envio automático da fala capturada, timeout de segurança no TTS e waveform real.

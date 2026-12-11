@@ -1,0 +1,6 @@
+v1.6.0:
+- Nova aba Automações com Fluxos visuais estilo n8n (Gatilho → Condição IF → IA → HTTP/Webhook → Casa Inteligente → WhatsApp → Saída) e histórico de execução por nó.
+- Casa Inteligente & Rotinas com suporte a Home Assistant, Philips Hue Bridge, Tuya/IFTTT, dispositivos HTTP/ESPHome/Tasmota e apps de terceiros.
+- Automações de IA agendadas e modo Continuidade Automática com condições de parada (palavra-chave, bateria mínima, Wi-Fi, carregamento, limite de ciclos e botão Parar).
+- Webhooks de entrada e saída + integração oficial Meta WhatsApp Cloud API v21.0 (verificação, envio, leitura via Webhook/Relay e resumo por IA) + conectores para APIs abertas (Telegram, Notion, Discord, Slack, Spotify, GitHub e REST).
+- Logo oficial do disco Tron exibida no menu lateral ao lado de A.O.Jarvis e no botão flutuante com centro vazado, glow luminoso, 60% de transparência padrão (40% translúcido) e sliders de tamanho e transparência em Configurações.

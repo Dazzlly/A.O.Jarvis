@@ -1,0 +1,4 @@
+v1.11.5 (Build 27):
+• New Everyday AI Tools powered by Gemini 4 Hydrogen: PDF/Word/Excel/PPT analysis, multi-step Deep Research with citations, GPS-grounded Google Maps, Sort/Score & Decide, and Semantic Search.
+• New Live Speech-to-Speech Translator inside the Gemini Live panel across 8 languages.
+• Local Models fixes: choosing a model now switches active routing to Ollama, fixed HTTP 400 screen-share errors on text-only models, verified GGUF downloads with Ollama import, Auto-Detect, and Active Model Test.

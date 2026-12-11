@@ -1,0 +1,5 @@
+v1.11.7 — Adaptive Resizable Widgets & Full Customization:
+• Resizable home screen widgets (1x1 to 4x3) that adapt from 1 to 6 action tiles, header, and live status telemetry to any proportion.
+• Automatically synced to the active app theme (TRON, Obsidian, Daylight, and Custom accent).
+• In-app & home-screen customization studio: Card vs Frameless mode, background & button transparency, corner radius, and standard display toggles.
+• Customize 2–6 favorite buttons (16 actions), sync favorites with the Floating HUD, or restore defaults.

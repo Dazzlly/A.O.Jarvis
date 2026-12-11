@@ -1,0 +1,3 @@
+v1.11.9 (Build 31) — Globo Espectral 3D Globalform & Área de Testes:
+- Substitui o rosto 2D do Globalform por um Globo Espectral 3D real com OpenGL ES/GLSL na GPU e fallback automático em malha 3D pré-calculada em cache.
+- Nova Área de Testes 3D em Configurações para testar ao vivo todas as 36 combinações (4 Estilos: Geodésica, Plasma, Partículas JARVIS, Cristal × 3 Motores × 3 Reações ao som, como 3·1·1), testar com TTS real e salvar a escolha favorita.

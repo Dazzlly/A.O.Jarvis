@@ -1,0 +1,13 @@
+Categories:
+  - System
+  - Internet
+License: MIT
+AuthorName: A.O.Jarvis
+Name: A.O.Jarvis
+SourceCode: https://github.com/Dazzlly/A.O.Jarvis
+IssueTracker: https://github.com/Dazzlly/A.O.Jarvis/issues
+Changelog: https://github.com/Dazzlly/A.O.Jarvis/blob/main/CHANGELOG.md
+AutoUpdateMode: None
+UpdateCheckMode: None
+CurrentVersion: "1.11.10"
+CurrentVersionCode: 32

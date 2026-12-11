@@ -1,0 +1,4 @@
+v1.11.8 (Build 30) — Visualizador de Áudio (4 Modos & Globalform):
+- Novo seletor em Configurações com 4 modos (padrão: Animações desligadas / Compatível-Leve): 1) Compatível, 2) Onda, 3) Círculo 360° e 4) Globalform por fonemas/visemas com boca expressiva.
+- Ativo apenas quando ouvindo no microfone, falando via TTS (incluindo leitura de texto), no Gemini Live/Tradutor ou HUD — nunca em interações só de texto ou imagem.
+- Inclui prévia interativa sob demanda em Configurações.

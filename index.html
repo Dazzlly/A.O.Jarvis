@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="A.O.Jarvis — Manual completo de uso e configuração, documentação técnica para desenvolvedores, objetivo do projeto e downloads oficiais." />
+  <meta name="theme-color" content="#02050B" />
+  <title>A.O.Jarvis — Documentação Oficial, Manual &amp; Portal Dev</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/tron-disc.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#inicio" data-tab="inicio">
+        <img src="./assets/tron-disc.svg" alt="Logo A.O.Jarvis" />
+        <div>
+          <span class="brand-title">A.O.JARVIS</span>
+          <span class="brand-sub" id="live-version-badge">v1.11.10 · Open Source Android AI</span>
+        </div>
+      </a>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Navegação da documentação">
+        <button class="nav-tab active" role="tab" aria-selected="true" data-tab="inicio">Apresentação</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="manual">Manual Completo</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="desenvolvedores">Desenvolvedores</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="objetivo">Objetivo do App</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="privacidade">Privacidade &amp; LGPD</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="download">Versões &amp; Download</button>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn btn-outline" href="https://github.com/Dazzlly/A.O.Jarvis" target="_blank" rel="noopener">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-2.16c-3.2.69-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.9 10.9 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
+          </svg>
+          GitHub
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero">
+    <img class="hero-disc" src="./assets/tron-disc.svg" alt="Disco luminoso A.O.Jarvis" />
+    <div class="hero-badge">PROJETO OPEN SOURCE ANDROID · DAZZLLY / A.O.JARVIS</div>
+    <h1>A.O.Jarvis — Seu Assistente Pessoal de IA Multimodal, Local e Conectado</h1>
+    <p>
+      Um sistema operacional pessoal de inteligência artificial em código aberto para Android: une
+      <strong>Gemini Cloud &amp; Live</strong>, <strong>Claude, OpenAI, DeepSeek &amp; Groq</strong> e
+      <strong>modelos locais offline (Ollama / Gemma 3n &amp; 4 / Qwen3.5 / Llama 3.2)</strong> com
+      <strong>HUD flutuante AssistiveTouch</strong>, <strong>AutoCode</strong>, <strong>Casa Inteligente &amp; fluxos n8n</strong>,
+      <strong>Meta WhatsApp Cloud API</strong> e <strong>conformidade total com a LGPD</strong>.
+    </p>
+    <div class="hero-cta-row">
+      <a class="btn btn-primary" href="#download" data-tab="download">Baixar APK &amp; Versões</a>
+      <a class="btn btn-mint" href="#manual" data-tab="manual">Manual Completo</a>
+      <a class="btn btn-outline" href="#privacidade" data-tab="privacidade">Privacidade &amp; LGPD</a>
+      <a class="btn btn-orange" href="#desenvolvedores" data-tab="desenvolvedores">Desenvolvedores</a>
+    </div>
+  </section>
+
+  <main class="container" id="conteudo-principal">
+
+    <!-- =================================================================== -->
+    <!-- ABA 0 (PADRÃO): APRESENTAÇÃO DO PROJETO                             -->
+    <!-- =================================================================== -->
+    <section class="tab-panel active" data-panel="inicio" id="inicio">
+      <div class="section-head">
+        <div class="section-kicker">O QUE É O A.O.JARVIS</div>
+        <h2>Um único cérebro de IA no seu bolso — na nuvem, na rede local ou 100% offline</h2>
+        <p>
+          O <strong>A.O.Jarvis</strong> foi criado em Kotlin e Jetpack Compose (Material 3) para devolver ao usuário
+          o controle completo sobre sua inteligência artificial no Android, sem ficar preso a um único provedor fechado.
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <article class="card card-accent-cyan">
+          <span class="card-tag">Voz, Visão &amp; HUD</span>
+          <h3>Assistente Sempre Presente</h3>
+          <p>
+            Fale <em>"Hey Jarvis"</em>, converse em tempo real no <strong>Gemini Live</strong>, compartilhe a tela para
+            contexto visual ou acione o <strong>Botão Flutuante HUD AssistiveTouch</strong> (disco vazado luminoso com
+            mini-chat e 4–6 atalhos personalizáveis) sobre qualquer app.
+          </p>
+        </article>
+
+        <article class="card card-accent-mint">
+          <span class="card-tag mint">Multi-IA &amp; Offline</span>
+          <h3>Nuvem, APIs Externas &amp; Modelos Locais</h3>
+          <p>
+            Alterne livremente entre <strong>Firebase AI Logic (Gemini Cloud + Google Search)</strong>, chaves próprias
+            (<strong>Claude, OpenAI, DeepSeek, Groq</strong>) e <strong>Modelos Locais no Ollama/GGUF</strong>
+            (Gemma 3n/4, Qwen3.5, Llama 3.2, Moondream 2, Phi-4 Mini) com botão <em>Apagar</em> para liberar espaço.
+          </p>
+        </article>
+
+        <article class="card card-accent-orange">
+          <span class="card-tag orange">Automações &amp; AutoCode</span>
+          <h3>Ação Real no Dispositivo e na Casa</h3>
+          <p>
+            Execute <strong>fluxos visuais estilo n8n</strong>, controle <strong>Casa Inteligente</strong> (Home Assistant,
+            Philips Hue, Tuya/ESPHome), conecte <strong>Meta WhatsApp Cloud API</strong>, agende IA contínua, edite código
+            com diffs no <strong>AutoCode</strong> e crie Agentes, Skills e Plugins HTTP.
+          </p>
+        </article>
+      </div>
+
+      <div class="grid-2" style="margin-top: 18px;">
+        <article class="card card-accent-cyan">
+          <span class="card-tag">Soberania &amp; LGPD</span>
+          <h3>Privacidade Transparente por Padrão</h3>
+          <p>
+            Use sem conta Google em Modo Local ou conecte sua conta com regras zero-trust no Firestore. Na aba
+            <strong>Privacidade e Segurança</strong> do app você visualiza todos os dados compartilhados, entende como o
+            app atende à <strong>LGPD (Lei nº 13.709/2018)</strong>, baixa uma cópia completa em <strong>JSON</strong>
+            e exclui dados localmente ou na nuvem em 1 toque.
+          </p>
+          <div class="hero-cta-row" style="justify-content: flex-start; margin-top: 12px;">
+            <a class="btn btn-primary" href="#privacidade" data-tab="privacidade">Ver Privacidade &amp; LGPD</a>
+            <a class="btn btn-outline" href="#objetivo" data-tab="objetivo">Ler Objetivo Completo</a>
+          </div>
+        </article>
+
+        <article class="card card-accent-mint">
+          <span class="card-tag mint">Código Aberto · MIT</span>
+          <h3>Comece Agora ou Contribua</h3>
+          <p>
+            Todo o código-fonte, pipeline de compilação Android, notas de cada versão e guias de integração são abertos
+            no GitHub. Escolha abaixo por onde continuar:
+          </p>
+          <div class="hero-cta-row" style="justify-content: flex-start; margin-top: 12px;">
+            <a class="btn btn-mint" href="#manual" data-tab="manual">Abrir Manual Passo a Passo</a>
+            <a class="btn btn-outline" href="#download" data-tab="download">Ver Versões &amp; Baixar APK</a>
+            <a class="btn btn-outline" href="https://github.com/Dazzlly/A.O.Jarvis" target="_blank" rel="noopener">Repositório GitHub</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- ABA 1: MANUAL COMPLETO DE USO E CONFIGURAÇÃO                        -->
+    <!-- =================================================================== -->
+    <section class="tab-panel" data-panel="manual" id="manual">
+      <div class="section-head">
+        <div class="section-kicker">MANUAL DO USUÁRIO &amp; INTEGRAÇÕES</div>
+        <h2>Como configurar cada função e onde extrair cada chave ou credencial</h2>
+        <p>
+          Pesquise ou filtre por módulo abaixo. Cada guia indica exatamente em qual menu do app configurar
+          e de qual painel oficial extrair tokens, chaves de API, webhooks ou identificadores.
+        </p>
+      </div>
+
+      <div class="manual-toolbar">
+        <input
+          id="manual-search"
+          class="search-input"
+          type="search"
+          placeholder="Buscar guia (ex: Ollama, Claude, WhatsApp Meta, Home Assistant, HUD, GitHub, Firebase)…"
+          aria-label="Pesquisar no manual"
+        />
+        <div class="chip-row" role="group" aria-label="Filtrar categorias do manual">
+          <button class="chip active" data-category="all">Todos</button>
+          <button class="chip" data-category="inicio">Início &amp; HUD</button>
+          <button class="chip" data-category="ia">Motores de IA</button>
+          <button class="chip" data-category="local">Modelos Locais</button>
+          <button class="chip" data-category="automacao">Automações &amp; Casa</button>
+          <button class="chip" data-category="autocode">AutoCode &amp; Rede</button>
+        </div>
+      </div>
+
+      <div class="grid-2" id="manual-grid">
+
+        <!-- Card 1: Primeiros Passos & Permissões -->
+        <article class="card card-accent-cyan manual-card" data-category="inicio">
+          <span class="card-tag">1 · Primeiros Passos</span>
+          <h3>Instalação, Permissões Android &amp; Menu Lateral</h3>
+          <p>Toque no ícone <code>#</code> no canto superior esquerdo para alternar entre Início, AutoCode, Automações, Configurações, Modelos Locais, Histórico e Sobre o App.</p>
+          <ol>
+            <li><strong>Microfone (RECORD_AUDIO):</strong> ativa voz nativa (STT), palavra de ativação <em>"Hey Jarvis"</em>, modo background e <strong>Gemini Live</strong>.</li>
+            <li><strong>Sobreposição na Tela (SYSTEM_ALERT_WINDOW):</strong> libera o <strong>Botão Flutuante HUD</strong> para chamar o Jarvis sobre qualquer aplicativo.</li>
+            <li><strong>Ignorar Otimização de Bateria:</strong> em <em>Configurações → Otimização de Bateria</em>, evita que o Android encerre a escuta contínua ou automações agendadas.</li>
+            <li><strong>Compartilhamento de Tela (MediaProjection):</strong> permite ao Jarvis enxergar a tela atual em tempo real ao tocar no ícone de tela no Chat ou no HUD.</li>
+            <li><strong>Contatos, Agenda, Localização &amp; Notificações:</strong> liberam leitura de compromissos, ligações, SMS/WhatsApp, GPS e alertas proativos.</li>
+          </ol>
+          <div class="callout">
+            <strong>Dica:</strong> Em <em>Configurações → Permissões</em> existe o botão <strong>Conceder Todas</strong> para habilitar a autonomia completa em um único fluxo.
+          </div>
+        </article>
+
+        <!-- Card 2: Botão Flutuante HUD & Temas -->
+        <article class="card manual-card" data-category="inicio">
+          <span class="card-tag">2 · HUD Flutuante &amp; Visual</span>
+          <h3>Disco Flutuante AssistiveTouch, Transparência &amp; Temas</h3>
+          <p>Acione o Jarvis em segundo plano com o disco vazado luminoso (padrão <strong>40% opaco / 60% transparente</strong>).</p>
+          <ul>
+            <li><strong>Onde ativar:</strong> no rodapé do menu lateral (<em>Botão Flutuante HUD</em>) ou em <em>Configurações → Botão Flutuante HUD</em>.</li>
+            <li><strong>Personalização do Disco:</strong> ajuste o <strong>tamanho (42–96 dp)</strong> e a <strong>transparência do disco e do painel HUD</strong> por sliders com prévia imediata.</li>
+            <li><strong>4 a 6 Atalhos AssistiveTouch:</strong> adicione, remova, troque ou reordene botões rápidos (Início, Lanterna, Wi-Fi, Bluetooth, Volume, Brilho, Não Perturbe, Economia, Rotação, Abrir Jarvis).</li>
+            <li><strong>Dentro do HUD:</strong> digite no mini-chat, acione Microfone, entre no Modo Live ou ligue o Compartilhar Tela sem sair do app que estiver usando.</li>
+            <li><strong>Temas:</strong> alterne entre <em>Tron Legacy</em> (padrão), <em>Obsidian Pro</em>, <em>Daylight</em> ou <em>Personalizado</em> com cor livre.</li>
+          </ul>
+        </article>
+
+        <!-- Card 3: Gemini Cloud, Firebase & Conta Google -->
+        <article class="card card-accent-cyan manual-card" data-category="ia">
+          <span class="card-tag">3 · Gemini Cloud &amp; Firebase</span>
+          <h3>Firebase AI Logic, Login Google, SHA-1 &amp; App Check</h3>
+          <p>O Gemini Cloud e o Gemini Live usam <strong>Firebase AI Logic</strong> (sem precisar expor chave de API no app) e sincronização de histórico/memórias no Firestore.</p>
+          <ol>
+            <li><strong>Firebase Console:</strong> acesse <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">console.firebase.google.com</a> → selecione seu projeto → <em>Configurações do projeto → Seus apps → Android</em> (pacote <code>com.aistudio.openjarvis.vkmqrx</code>).</li>
+            <li><strong>SHA-1 e SHA-256:</strong> copie os hashes exibidos em <em>Configurações → Conta Google → Diagnóstico Firebase &amp; OAuth</em> dentro do próprio app e cadastre ambos em <em>Impressões digitais do certificado SHA</em> no Firebase.</li>
+            <li><strong>Baixar google-services.json:</strong> após salvar o SHA-1/SHA-256, baixe o arquivo <code>google-services.json</code> atualizado e importe pelo botão <em>Atualizar google-services.json</em> (ou na pasta <code>app/</code> ao compilar).</li>
+            <li><strong>App Check Debug Token:</strong> em builds Debug, copie o UUID exibido no diagnóstico do app e cole em <em>Firebase Console → Build → App Check → Apps → menu (⋮) → Gerenciar tokens de depuração → Adicionar token</em>.</li>
+          </ol>
+          <div class="callout mint">
+            <strong>Internet &amp; Google Search:</strong> o Gemini Cloud já opera com <em>Google Search Grounding</em> nativo + motor <code>WebResearchEngine</code> em tempo real.
+          </div>
+        </article>
+
+        <!-- Card 4: APIs Externas (Claude, OpenAI, DeepSeek, Groq) -->
+        <article class="card manual-card" data-category="ia">
+          <span class="card-tag">4 · APIs Externas de IA</span>
+          <h3>Conectar Claude, OpenAI, DeepSeek, Groq &amp; OpenAI-Compatible</h3>
+          <p>Em <em>Configurações → APIs Externas de IA</em>, você pode cadastrar múltiplas plataformas com chaves salvas em armazenamento criptografado (<code>EncryptedSharedPreferences</code>).</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Plataforma</th>
+                  <th>Onde extrair a API Key</th>
+                  <th>Endpoint Base</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Claude (Anthropic)</strong></td>
+                  <td><a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> → API Keys (<code>sk-ant-...</code>)</td>
+                  <td><code>https://api.anthropic.com</code></td>
+                </tr>
+                <tr>
+                  <td><strong>OpenAI (GPT / o-series)</strong></td>
+                  <td><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com/api-keys</a> (<code>sk-...</code>)</td>
+                  <td><code>https://api.openai.com/v1</code></td>
+                </tr>
+                <tr>
+                  <td><strong>DeepSeek</strong></td>
+                  <td><a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">platform.deepseek.com</a> → API Keys</td>
+                  <td><code>https://api.deepseek.com/v1</code></td>
+                </tr>
+                <tr>
+                  <td><strong>Groq (Ultra-rápido)</strong></td>
+                  <td><a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> (<code>gsk_...</code>)</td>
+                  <td><code>https://api.groq.com/openai/v1</code></td>
+                </tr>
+                <tr>
+                  <td><strong>Custom / LM Studio / OpenRouter</strong></td>
+                  <td>Painel do provedor escolhido ou servidor local LAN</td>
+                  <td>URL <code>https://...</code> ou <code>http://IP:PORT/v1</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout">
+            Após salvar a chave, toque em <strong>Testar Conexão</strong> e selecione o roteamento <em>API Externa</em> ou associe o provedor a um <strong>Agente</strong> específico no AutoCode.
+          </div>
+        </article>
+
+        <!-- Card 5: Modelos Locais (Ollama Local/LAN & Offline GGUF) -->
+        <article class="card card-accent-mint manual-card" data-category="local">
+          <span class="card-tag mint">5 · Modelos Locais &amp; Offline</span>
+          <h3>Ollama Local/LAN, Downloads Offline &amp; Botão Apagar</h3>
+          <p>Na aba <strong>Modelos Locais</strong> (abaixo de Configurações), gerencie o roteamento entre <em>Nuvem</em>, <em>Rede/LAN</em> e <em>Local/Offline</em> e baixe modelos compactos.</p>
+          <ol>
+            <li><strong>Ollama no PC/Servidor (LAN):</strong> instale em <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com</a> e inicie aceitando conexões da rede Wi-Fi:</li>
+          </ol>
+          <div class="code-block-header">
+            <span>Terminal (Windows PowerShell / Linux / macOS / Termux)</span>
+            <button class="copy-btn" data-copy-target="cmd-ollama">Copiar</button>
+          </div>
+          <pre id="cmd-ollama"><code>OLLAMA_HOST=0.0.0.0:11434 ollama serve</code></pre>
+          <ul>
+            <li><strong>Descobrir o IP da LAN:</strong> execute <code>ipconfig</code> (Windows) ou <code>ip addr</code> (Linux/macOS) e informe <code>http://192.168.x.x:11434</code> (ou <code>http://127.0.0.1:11434</code> se rodar Ollama no próprio celular via Termux).</li>
+            <li><strong>Baixar &amp; Definir Padrão:</strong> toque em <strong>Baixar</strong> em qualquer modelo do catálogo (ou cadastre um modelo personalizado com tag Ollama ou link direto <code>.gguf</code> do Hugging Face). Ao concluir, o app pergunta se deseja torná-lo o <strong>modelo padrão</strong>.</li>
+            <li><strong>Liberar Espaço (Botão Apagar):</strong> modelos concluídos exibem automaticamente o botão vermelho <strong>Apagar</strong> com tamanho em GB para remover do Ollama e/ou excluir o arquivo <code>.gguf</code> offline.</li>
+          </ul>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Modelo</th>
+                  <th>Tamanho aprox.</th>
+                  <th>Capacidades</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Gemma 3n E2B/E4B &amp; Gemma 4 E2B/E4B</strong> ⭐</td>
+                  <td>~1.6 – 3.5 GB</td>
+                  <td>Áudio, Visão, Vídeo &amp; Texto (Recomendados)</td>
+                </tr>
+                <tr>
+                  <td><strong>Qwen3.5 0.8B / 2B</strong></td>
+                  <td>~0.6 – 1.5 GB</td>
+                  <td>Visão, Vídeo &amp; Texto</td>
+                </tr>
+                <tr>
+                  <td><strong>Moondream 2</strong></td>
+                  <td>~1.7 GB</td>
+                  <td>Visão (leitura de imagens)</td>
+                </tr>
+                <tr>
+                  <td><strong>Gemma 3 1B · Llama 3.2 1B · Qwen3 1.7B · Gemma 2 2B</strong></td>
+                  <td>~0.8 – 1.6 GB</td>
+                  <td>Texto (otimizados para pouca RAM)</td>
+                </tr>
+                <tr>
+                  <td><strong>Llama 3.2 3B · Phi-4 Mini · SmolLM3 3B · Gemma 3 4B</strong></td>
+                  <td>~2.0 – 3.3 GB</td>
+                  <td>Texto avançado (celulares com 6–8+ GB RAM)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- Card 6: AutoCode, Agentes, Skills & Plugins -->
+        <article class="card manual-card" data-category="autocode">
+          <span class="card-tag">6 · AutoCode, Agentes &amp; Skills</span>
+          <h3>Code Studio (ClaudeCode/Codex), GitHub PAT, Skills &amp; Plugins</h3>
+          <p>Na aba <strong>AutoCode</strong>, o Jarvis lê arquivos de repositórios, gera diffs unificados, aplica patches e cria Agentes, Skills e Plugins HTTP.</p>
+          <ol>
+            <li><strong>Extrair GitHub PAT (Token Pessoal):</strong> acesse <a href="https://github.com/settings/tokens" target="_blank" rel="noopener">github.com/settings/tokens</a> → <em>Generate new token (classic)</em> (ou Fine-grained) → marque os escopos <code>repo</code> e <code>workflow</code> → copie o token <code>ghp_...</code>.</li>
+            <li><strong>Configurar no App:</strong> cole o token em <em>AutoCode → Code Studio / Auto-Evolução</em> e informe o repositório no formato <code>usuario/repositorio</code>.</li>
+            <li><strong>Agentes:</strong> crie personas com system prompt próprio, temperatura e motor preferido (ex.: Claude para arquitetura, Ollama local para privacidade).</li>
+            <li><strong>Skills:</strong> defina instruções reutilizáveis acionadas por comandos como <code>/review</code>, <code>/resumo</code> ou <code>/sql</code>.</li>
+            <li><strong>Plugins HTTP:</strong> conecte qualquer endpoint REST externo e invoque manualmente via <code>/plugin chave entrada</code> ou deixe a IA acionar automaticamente com <code>[[PLUGIN:chave|entrada]]</code>.</li>
+          </ol>
+        </article>
+
+        <!-- Card 7: Casa Inteligente & Rotinas -->
+        <article class="card card-accent-orange manual-card" data-category="automacao">
+          <span class="card-tag orange">7 · Casa Inteligente &amp; Rotinas</span>
+          <h3>Home Assistant, Philips Hue, Tuya/ESPHome &amp; Rotinas</h3>
+          <p>Em <em>Automações → Casa</em>, controle lâmpadas, tomadas e cenas por toque, voz ou automaticamente pelo cérebro da IA.</p>
+          <ul>
+            <li><strong>Home Assistant:</strong> acesse seu painel HA → clique no seu <strong>Perfil</strong> (canto inferior esquerdo) → aba <em>Segurança</em> → <em>Tokens de acesso de longa duração → Criar token</em>. Copie a URL (ex.: <code>http://192.168.1.10:8123</code>) e o <code>entity_id</code> em <em>Ferramentas do Desenvolvedor → Estados</em> (ex.: <code>light.sala</code>).</li>
+            <li><strong>Philips Hue Bridge:</strong> obtenha o IP local da Bridge no app Hue (<em>Configurações → Minha Hue Bridge</em>) e gere um usuário local via API <code>POST http://&lt;IP&gt;/api</code> pressionando o botão físico da Bridge; cadastre <code>http://&lt;IP&gt;/api/&lt;USER&gt;/lights/1/state</code>.</li>
+            <li><strong>Tuya / ESPHome / Tasmota / HTTP Genérico:</strong> informe a URL REST do dispositivo ou webhook da cena e os payloads JSON de Ligar/Desligar.</li>
+            <li><strong>Apps de Terceiros (Smart Life, Alexa, Google Home):</strong> use o tipo <em>Abrir App</em> informando o pacote Android.</li>
+            <li><strong>Rotinas Multi-Etapas:</strong> combine dispositivos, ajustes do celular, prompts de IA, webhooks, pausas e envio de WhatsApp em um único gatilho.</li>
+          </ul>
+        </article>
+
+        <!-- Card 8: Fluxos n8n, IA Agendada & Webhooks -->
+        <article class="card manual-card" data-category="automacao">
+          <span class="card-tag orange">8 · Fluxos n8n, IA Contínua &amp; Webhooks</span>
+          <h3>Orquestração Visual, Continuidade Automática &amp; Condições de Parada</h3>
+          <p>Monte pipelines visuais estilo <strong>n8n</strong> e rotinas autônomas de IA diretamente no Android.</p>
+          <ul>
+            <li><strong>Fluxos n8n (Automações → Fluxos):</strong> escolha um gatilho (Manual, Webhook ou Mensagem WhatsApp) e encadeie nós de <em>Condição</em>, <em>Prompt IA</em>, <em>Requisição HTTP</em>, <em>Casa Inteligente</em>, <em>Controle Android</em>, <em>Enviar WhatsApp</em> e <em>Falar/Salvar Memória</em>.</li>
+            <li><strong>Variáveis Dinâmicas:</strong> use <code>{{input}}</code>, <code>{{prev_output}}</code>, <code>{{battery}}</code>, <code>{{timestamp}}</code> e <code>{{sender}}</code> em qualquer URL, cabeçalho, body JSON ou prompt.</li>
+            <li><strong>IA Agendada &amp; Modo Continuidade:</strong> em <em>Automações → IA Agendada</em>, defina execução por intervalo (minutos) ou horário diário e configure <strong>condições de parada</strong>: palavra-chave na resposta (ex.: <code>CONCLUIDO</code>), nível mínimo de bateria, exigência de Wi-Fi ou limite máximo de ciclos.</li>
+            <li><strong>Webhooks HTTP:</strong> cadastre endpoints externos (Make, n8n self-hosted, Zapier, servidores próprios) com método <code>GET/POST/PUT/PATCH/DELETE</code> e cabeçalhos autenticados.</li>
+          </ul>
+        </article>
+
+        <!-- Card 9: Meta WhatsApp Cloud API & APIs Abertas -->
+        <article class="card manual-card" data-category="automacao">
+          <span class="card-tag mint">9 · WhatsApp Meta &amp; APIs Abertas</span>
+          <h3>Onde obter credenciais do WhatsApp Cloud API, Telegram, Notion &amp; mais</h3>
+          <p>Em <em>Automações → APIs &amp; Meta</em>, conecte a API oficial do WhatsApp da Meta e outros serviços abertos.</p>
+          <ol>
+            <li><strong>Meta WhatsApp Cloud API:</strong>
+              <ul>
+                <li>Acesse <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">developers.facebook.com/apps</a> → <em>Criar app → Outro → Empresa (Business)</em> → adicione o produto <strong>WhatsApp</strong>.</li>
+                <li>Em <em>WhatsApp → Configuração da API</em>, copie o <strong>Phone Number ID</strong> e gere um <strong>Access Token</strong> (para uso contínuo, crie um <em>Usuário do Sistema</em> no Gerenciador de Negócios da Meta com permissão <code>whatsapp_business_messaging</code>).</li>
+                <li>Para leitura de mensagens recebidas: defina seu <strong>Verify Token</strong> no app e aponte o Webhook da Meta para o endpoint <code>POST /webhooks/meta/whatsapp</code> (via túnel HTTPS para o servidor LAN do app ou informe a URL do seu Relay).</li>
+              </ul>
+            </li>
+            <li><strong>Conectores de APIs Abertas:</strong>
+              <ul>
+                <li><strong>Telegram Bot:</strong> fale com <code>@BotFather</code> → <code>/newbot</code> → copie o token.</li>
+                <li><strong>Notion:</strong> acesse <a href="https://www.notion.so/my-integrations" target="_blank" rel="noopener">notion.so/my-integrations</a> → <em>New integration</em> → copie o Internal Integration Secret.</li>
+                <li><strong>Discord / Slack / Spotify:</strong> extraia webhooks ou tokens em <em>Discord Server Settings → Integrations</em>, <em>api.slack.com/apps</em> e <em>developer.spotify.com/dashboard</em>.</li>
+              </ul>
+            </li>
+          </ol>
+        </article>
+
+        <!-- Card 10: Internet Livre & Ponte Desktop LAN -->
+        <article class="card manual-card" data-category="autocode">
+          <span class="card-tag">10 · Internet Livre &amp; Desktop Bridge</span>
+          <h3>Pesquisa na Web Unificada &amp; Ponte Desktop (Bridge v2)</h3>
+          <p>Todos os motores de IA do A.O.Jarvis — inclusive modelos locais no Ollama — compartilham acesso à internet e controle integrado.</p>
+          <ul>
+            <li><strong>Pesquisa na Internet em Tempo Real:</strong> basta pedir notícias, clima, cotações ou colar um link <code>https://...</code>. O <code>WebResearchEngine</code> busca resultados ao vivo, lê páginas HTTPS e entrega os dados sintetizados para o motor ativo.</li>
+            <li><strong>Ponte Desktop / Rede Local:</strong> em <em>Configurações → Ponte Desktop (Bridge v2)</em>, copie o token HMAC-SHA256 e o IP local do celular para parear o cliente Python em <code>desktop_bridge/</code> do repositório e trocar comandos em tempo real via SSE + mDNS.</li>
+          </ul>
+        </article>
+      </div>
+
+      <div id="manual-empty" class="card" style="display:none; text-align:center; margin-top:18px;">
+        <h3>Nenhum guia encontrado para essa busca</h3>
+        <p>Tente palavras-chave mais curtas como <code>Ollama</code>, <code>Claude</code>, <code>WhatsApp</code>, <code>Firebase</code> ou <code>HUD</code>.</p>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- ABA 2: DESENVOLVEDORES & DOCUMENTAÇÃO DO CÓDIGO                     -->
+    <!-- =================================================================== -->
+    <section class="tab-panel" data-panel="desenvolvedores" id="desenvolvedores">
+      <div class="section-head">
+        <div class="section-kicker">DOCUMENTAÇÃO TÉCNICA &amp; COMUNIDADE</div>
+        <h2>Área para Desenvolvedores, Arquitetura do Código &amp; Contribuição</h2>
+        <p>
+          Quer entender como o A.O.Jarvis funciona por dentro, reportar um bug, propor novas integrações ou enviar Pull Requests?
+          Abaixo está o mapa completo do código-fonte Kotlin + Jetpack Compose.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <!-- Arquitetura & Pacotes -->
+        <article class="card card-accent-cyan">
+          <span class="card-tag">Arquitetura MVVM · Kotlin</span>
+          <h3>Estrutura de Pacotes do Projeto</h3>
+          <p>O app segue arquitetura modular em <strong>Kotlin + Jetpack Compose + Material 3</strong> com <code>StateFlow</code>, Coroutines, Room e Firebase SDK.</p>
+          <pre><code>app/src/main/java/com/example/
+├── core/          # AppSelfController, AppIntegrationManager,
+│                  # DeviceSettingsController, PermissionsManager,
+│                  # SecureTokenStore, AppUpdateManager, SelfEvolutionManager
+├── engine/        # OpenJarvisOrchestrator, NetworkEngineManager,
+│                  # GeminiInferenceEngine, GeminiLiveManager,
+│                  # ExternalAiInferenceEngine, OllamaInferenceEngine,
+│                  # OfflineCommandEngine, WebResearchEngine
+├── localmodels/   # LocalModelCatalog, LocalModelDownloadManager
+├── automation/    # AutomationModels, AutomationRepository,
+│                  # AutomationEvaluator, AutomationEngine (n8n/Casa/Meta)
+├── coding/        # CodingAgentEngine, CodingDiffUtil (AutoCode)
+├── extensions/    # ExtensionsRepository (Agentes, Skills, Plugins)
+├── overlay/       # JarvisFloatingHudService, FloatingHudModels
+├── voice/         # JarvisRuntimeCoordinator, NativeSpeechController,
+│                  # AudioRecordWakeWordDetector, JarvisBackgroundService,
+│                  # LanControlServer (Bridge v2 HMAC+SSE)
+├── vision/        # ScreenVisionManager, ScreenCaptureService
+├── cloud/         # FirebaseRuntimeConfig, GoogleSignInHelper, CloudSync
+├── data/          # JarvisDatabase (Room), SettingsDataStore, Entities
+└── ui/            # OpenJarvisApp, OpenJarvisViewModel, theme/, screens/</code></pre>
+        </article>
+
+        <!-- Pipeline do Cérebro Unificado -->
+        <article class="card card-accent-mint">
+          <span class="card-tag mint">Cérebro Unificado</span>
+          <h3>Fluxo de Execução (OpenJarvisOrchestrator)</h3>
+          <p>Qualquer entrada (Chat, Voz Nativa, Wake Word, HUD Flutuante, Automação ou Gemini Live) passa pelo mesmo núcleo coordenado por <code>JarvisRuntimeCoordinator</code>:</p>
+          <ol>
+            <li><strong>Comandos diretos &amp; Offline:</strong> <code>/plugin</code> e <code>OfflineCommandEngine</code> respondem em milissegundos sem depender de rede.</li>
+            <li><strong>Contexto Unificado:</strong> <code>buildUnifiedSelfAwarenessContext()</code> injeta permissões, bateria, visão de tela, dispositivos de Casa Inteligente, fluxos n8n, modelos Ollama instalados, WhatsApp Meta e extensões ativas.</li>
+            <li><strong>Pesquisa Web Automática:</strong> se online e houver URL ou intenção de busca atualizada, <code>WebResearchEngine</code> coleta os dados ao vivo antes da inferência (e suporta 2ª passada sob demanda via <code>[[ACTION:RESEARCH_WEB:...]]</code>).</li>
+            <li><strong>Roteamento Multi-Motor:</strong> <code>NetworkEngineManager</code> despacha com streaming para Gemini Cloud (com <code>Tool.googleSearch()</code> e failover automático), APIs Externas (SSE Anthropic/OpenAI) ou Ollama Local/LAN.</li>
+            <li><strong>Execução Real de Ações:</strong> <code>AppSelfController</code> intercepta tags <code>[[ACTION:...]]</code> e <code>[[PLUGIN:...]]</code>, limpa a saída exibida ao usuário e aciona hardware, apps, memórias e <code>AutomationEngine</code>.</li>
+          </ol>
+        </article>
+
+        <!-- Protocolo de Tags Internas -->
+        <article class="card">
+          <span class="card-tag">Protocolo de Ações</span>
+          <h3>Referência de Tags [[ACTION:...]] &amp; [[PLUGIN:...]]</h3>
+          <p>Novas capacidades adicionadas ao app devem ser expostas em <code>AppSelfController.kt</code> para que todos os motores (nuvem e local) possam acioná-las de forma idêntica:</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tag</th>
+                  <th>Função Executada</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><code>[[ACTION:RESEARCH_WEB:consulta]]</code></td><td>Pesquisa live na web + síntese em 2ª passada</td></tr>
+                <tr><td><code>[[ACTION:FETCH_URL:https://...]]</code></td><td>Lê e limpa texto real de uma página web</td></tr>
+                <tr><td><code>[[ACTION:DEVICE_SETTING:spec]]</code></td><td>Brilho, volume, Wi-Fi, Bluetooth, lanterna, DND, economia</td></tr>
+                <tr><td><code>[[ACTION:SMART_HOME:nome|on/off]]</code></td><td>Aciona dispositivo de Casa Inteligente</td></tr>
+                <tr><td><code>[[ACTION:RUN_ROUTINE:nome]]</code></td><td>Executa rotina multi-etapas cadastrada</td></tr>
+                <tr><td><code>[[ACTION:RUN_FLOW:nome|entrada]]</code></td><td>Dispara fluxo visual n8n com log por nó</td></tr>
+                <tr><td><code>[[ACTION:RUN_WEBHOOK:nome|entrada]]</code></td><td>Dispara Webhook HTTP autenticado</td></tr>
+                <tr><td><code>[[ACTION:WHATSAPP_META_SEND:tel|msg]]</code></td><td>Envia mensagem via Meta WhatsApp Cloud API</td></tr>
+                <tr><td><code>[[ACTION:SAVE_MEMORY:chave|valor]]</code></td><td>Persiste memória no banco Room/Firestore</td></tr>
+                <tr><td><code>[[ACTION:NAVIGATE:ABA]]</code></td><td>Abre qualquer aba do app (incluindo <code>ABOUT</code>)</td></tr>
+                <tr><td><code>[[PLUGIN:chave|entrada]]</code></td><td>Executa Plugin HTTP customizado</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- Build Local, Testes & CI/CD -->
+        <article class="card">
+          <span class="card-tag orange">Build · Testes · CI/CD</span>
+          <h3>Como Compilar, Rodar Testes &amp; Publicar</h3>
+          <p><strong>Requisitos:</strong> JDK 21, Android SDK 36 (<code>compileSdk 36</code>, <code>minSdk 24</code>) e Gradle 8+.</p>
+          <div class="code-block-header">
+            <span>Clonar, testar e compilar localmente</span>
+            <button class="copy-btn" data-copy-target="cmd-dev-build">Copiar</button>
+          </div>
+          <pre id="cmd-dev-build"><code>git clone https://github.com/Dazzlly/A.O.Jarvis.git
+cd A.O.Jarvis
+
+# Executar testes unitários JVM
+./gradlew :app:testDebugUnitTest
+
+# Compilar APK Debug
+./gradlew :app:assembleDebug</code></pre>
+          <ul>
+            <li><strong>CI/CD Automatizado:</strong> o workflow <code>.github/workflows/release-fdroid.yml</code> compila o APK, assina, cria a GitHub Release, atualiza o índice F-Droid (<code>fdroid/repo</code>) e publica esta documentação (<code>docs/</code>) no branch <code>gh-pages</code>.</li>
+            <li><strong>Versionamento Gradual:</strong> ao preparar uma nova versão, atualize <code>versionCode</code> e <code>versionName</code> em <code>app/build.gradle.kts</code> e adicione os changelogs em <code>fastlane/metadata/android/pt-BR/changelogs/</code> e <code>en-US/</code>.</li>
+            <li><strong>Segurança:</strong> nunca commite chaves de API, tokens ou keystores em texto puro. Use <code>SecureTokenStore</code> / <code>EncryptedSharedPreferences</code> e GitHub Secrets no CI.</li>
+          </ul>
+        </article>
+      </div>
+
+      <!-- Card de Participação & Reporte de Bugs -->
+      <article class="card card-accent-cyan" style="margin-top: 18px;">
+        <span class="card-tag">Participe do Projeto</span>
+        <h3>Como Reportar Bugs, Sugerir Ideias ou Enviar um Pull Request</h3>
+        <div class="grid-3" style="margin-top: 12px;">
+          <div>
+            <h4>1. Reportar Bugs</h4>
+            <p>Abra uma Issue descrevendo a versão do app, modelo do celular, versão do Android, motor de IA ativo (Gemini/Ollama/API Externa) e os passos para reproduzir.</p>
+          </div>
+          <div>
+            <h4>2. Propor Recursos</h4>
+            <p>Compartilhe novas integrações (plataformas de casa inteligente, modelos locais, nós n8n ou atalhos de acessibilidade) na aba Issues / Discussions.</p>
+          </div>
+          <div>
+            <h4>3. Contribuir com Código</h4>
+            <p>Faça um Fork, crie uma branch descritiva (<code>feat/nome-recurso</code> ou <code>fix/nome-bug</code>), valide <code>testDebugUnitTest</code> e abra um Pull Request limpo para <code>main</code>.</p>
+          </div>
+        </div>
+        <div class="hero-cta-row" style="justify-content: flex-start; margin-top: 16px;">
+          <a class="btn btn-primary" href="https://github.com/Dazzlly/A.O.Jarvis" target="_blank" rel="noopener">Abrir Código no GitHub</a>
+          <a class="btn btn-orange" href="https://github.com/Dazzlly/A.O.Jarvis/issues/new" target="_blank" rel="noopener">Abrir Nova Issue / Bug</a>
+          <a class="btn btn-outline" href="https://github.com/Dazzlly/A.O.Jarvis/pulls" target="_blank" rel="noopener">Ver Pull Requests</a>
+        </div>
+      </article>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- ABA 3: OBJETIVO DO APP (CENTRALIZADA & MODERNA NO TEMA TRON)        -->
+    <!-- =================================================================== -->
+    <section class="tab-panel" data-panel="objetivo" id="objetivo">
+      <div class="objective-shell">
+        <div class="objective-hero-card">
+          <img class="hero-disc" src="./assets/tron-disc.svg" alt="Identidade visual A.O.Jarvis" />
+          <div class="section-kicker">OBJETIVO DO APP · MISSÃO &amp; VISÃO</div>
+          <h2>Colocar um assistente de IA soberano, multimodal e totalmente integrado nas suas mãos</h2>
+          <p>
+            O <strong>A.O.Jarvis</strong> nasceu com um propósito claro: superar a fragmentação dos assistentes fechados
+            e oferecer, no Android, uma única peça de inteligência artificial que conversa naturalmente por voz,
+            enxerga a tela quando você precisa, pesquisa na internet em tempo real, programa código, automatiza
+            sua casa e executa fluxos complexos — funcionando tanto com os modelos mais avançados em nuvem quanto
+            com modelos locais privados e offline.
+          </p>
+          <p>
+            Mais do que um simples aplicativo de chat, o A.O.Jarvis é um <strong>sistema operacional pessoal de IA</strong>
+            construído em código aberto: transparente, extensível por Agentes, Skills e Plugins, e moldado pela comunidade
+            para evoluir continuamente sem aprisionar o usuário a um único fornecedor.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card pillar-card card-accent-cyan">
+            <div class="pillar-icon">⚡</div>
+            <h3>Cérebro Único &amp; Conectado</h3>
+            <p>
+              Chat, Voz Nativa, Gemini Live, Botão Flutuante HUD e Automações compartilham o mesmo cérebro,
+              memórias persistentes e acesso direto à internet.
+            </p>
+          </article>
+
+          <article class="card pillar-card card-accent-mint">
+            <div class="pillar-icon">🧠</div>
+            <h3>Nuvem, LAN ou 100% Local</h3>
+            <p>
+              Alterne livremente entre Gemini Cloud, Claude, OpenAI, DeepSeek, Groq e modelos compactos rodando no
+              Ollama local ou offline — você decide onde seus dados vivem.
+            </p>
+          </article>
+
+          <article class="card pillar-card card-accent-orange">
+            <div class="pillar-icon">🔗</div>
+            <h3>Automação do Mundo Real</h3>
+            <p>
+              Controle Casa Inteligente, dispare fluxos visuais estilo n8n, conecte Webhooks, leia e responda
+              mensagens via Meta WhatsApp Cloud API e integre APIs abertas.
+            </p>
+          </article>
+
+          <article class="card pillar-card">
+            <div class="pillar-icon">👁️</div>
+            <h3>Visão &amp; Presença Constante</h3>
+            <p>
+              Com o Disco Flutuante AssistiveTouch e o compartilhamento de tela opcional, o Jarvis entende o contexto
+              visual e executa ações sobre qualquer aplicativo.
+            </p>
+          </article>
+
+          <article class="card pillar-card">
+            <div class="pillar-icon">💻</div>
+            <h3>AutoCode &amp; Extensibilidade</h3>
+            <p>
+              Crie seus próprios Agentes, Skills e Plugins, edite código com diffs no AutoCode e evolua o próprio
+              ecossistema integrado ao GitHub.
+            </p>
+          </article>
+
+          <article class="card pillar-card">
+            <div class="pillar-icon">🛡️</div>
+            <h3>Open Source &amp; Privacidade</h3>
+            <p>
+              Código auditável, chaves criptografadas localmente, permissões transparentes e distribuição aberta via
+              GitHub Releases e repositório F-Droid oficial.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- ABA 4: PRIVACIDADE, SEGURANÇA, LGPD & LICENÇAS                      -->
+    <!-- =================================================================== -->
+    <section class="tab-panel" data-panel="privacidade" id="privacidade">
+      <div class="section-head">
+        <div class="section-kicker">PRIVACIDADE, SEGURANÇA &amp; CONFORMIDADE LEGAL</div>
+        <h2>Transparência Total de Dados, LGPD (Lei nº 13.709/2018) &amp; Controle do Titular</h2>
+        <p>
+          O <strong>A.O.Jarvis</strong> adota arquitetura <em>local-first</em> e controle granular: você pode operar
+          sem conta Google e com modelos 100% offline no Ollama, ou habilitar integrações sob demanda — sempre com
+          acesso transparente a todos os dados tratados, <strong>download completo em JSON</strong> e
+          <strong>exclusão imediata local e em nuvem</strong> diretamente dentro do aplicativo.
+        </p>
+      </div>
+
+      <!-- Tabela Completa de Dados Compartilhados -->
+      <article class="card card-accent-cyan" style="margin-bottom: 18px;">
+        <span class="card-tag">Mapa de Dados Compartilhados</span>
+        <h3>Quais dados são usados, para onde vão e com qual finalidade</h3>
+        <div class="table-wrap" style="margin-top: 12px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Categoria</th>
+                <th>Dados Tratados</th>
+                <th>Destino / Operador</th>
+                <th>Finalidade &amp; Base Legal (LGPD)</th>
+                <th>Retenção</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. Conversas, Voz &amp; Memórias Locais</strong></td>
+                <td>Sessões de chat, mensagens, histórico de comandos de voz, logs de telemetria e memórias salvas</td>
+                <td>Banco local SQLite/Room no próprio aparelho</td>
+                <td>Continuidade das conversas e memória do assistente · <em>Art. 7º, V (LGPD)</em></td>
+                <td>Somente no aparelho até exclusão pelo usuário</td>
+              </tr>
+              <tr>
+                <td><strong>2. Conta Google &amp; Backup Firestore (Opcional)</strong></td>
+                <td>Nome, e-mail, UID Firebase e backup de sessões, memórias e comandos</td>
+                <td>Google Firebase Auth &amp; Cloud Firestore (<code>/users/{uid}/...</code>)</td>
+                <td>Login opcional e sincronização entre dispositivos · <em>Art. 7º, I (Consentimento)</em></td>
+                <td>Excluível em 1 toque em <em>Privacidade e Segurança</em></td>
+              </tr>
+              <tr>
+                <td><strong>3. Gemini Cloud &amp; Gemini Live (Opcional)</strong></td>
+                <td>Texto, áudio ao vivo (Gemini Live) e tela capturada somente quando compartilhada</td>
+                <td>Google Firebase AI Logic protegido por App Check</td>
+                <td>Respostas multimodais e Google Search grounding · <em>Art. 7º, I e V</em></td>
+                <td>Processado em trânsito sob demanda</td>
+              </tr>
+              <tr>
+                <td><strong>4. APIs Externas Configuradas (Opcional)</strong></td>
+                <td>Prompts, contexto e arquivos abertos no AutoCode</td>
+                <td>Provedor escolhido pelo usuário (Claude, OpenAI, DeepSeek, Groq, Custom)</td>
+                <td>Inferência usando API Key pessoal do titular · <em>Art. 7º, I e V</em></td>
+                <td>Chaves criptografadas apenas no Android Keystore</td>
+              </tr>
+              <tr>
+                <td><strong>5. Modelos Locais / Ollama (LAN ou Offline)</strong></td>
+                <td>Prompts, imagens ou áudio enviados ao servidor Ollama</td>
+                <td>Dispositivo local (<code>127.0.0.1</code>) ou PC da rede Wi-Fi doméstica</td>
+                <td>Processamento privado local/offline · <em>Art. 7º, V</em></td>
+                <td>Nenhum dado sai da sua rede; modelos removíveis via botão <em>Apagar</em></td>
+              </tr>
+              <tr>
+                <td><strong>6. Pesquisa Web &amp; Leitura de URLs (Opcional)</strong></td>
+                <td>Termos de busca e URLs HTTPS consultadas</td>
+                <td>DuckDuckGo, Wikipedia ou domínio público consultado via HTTPS</td>
+                <td>Pesquisa em tempo real para qualquer motor · <em>Art. 7º, V</em></td>
+                <td>Sem envio de credenciais pessoais</td>
+              </tr>
+              <tr>
+                <td><strong>7. Automações, Casa Inteligente &amp; WhatsApp Meta</strong></td>
+                <td>Comandos de dispositivos, payloads JSON e mensagens via Meta Cloud API</td>
+                <td>Home Assistant, Hue, n8n, Webhooks HTTP, Meta WhatsApp Cloud API, GitHub</td>
+                <td>Rotinas residenciais, fluxos e integrações · <em>Art. 7º, I e V</em></td>
+                <td>Removível a qualquer momento no app</td>
+              </tr>
+              <tr>
+                <td><strong>8. Diagnóstico Crashlytics (Opcional)</strong></td>
+                <td>Stack traces técnicos, modelo do aparelho e versão Android (sem conversas ou chaves)</td>
+                <td>Google Firebase Crashlytics (se <code>google-services.json</code> ativo)</td>
+                <td>Estabilidade e correção de falhas · <em>Art. 7º, IX (Legítimo Interesse)</em></td>
+                <td>Somente metadados técnicos de crash</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <div class="grid-2">
+        <!-- Conformidade LGPD, Marco Civil e GDPR -->
+        <article class="card card-accent-mint">
+          <span class="card-tag mint">LGPD · Lei nº 13.709/2018</span>
+          <h3>Como o A.O.Jarvis atende à LGPD, Marco Civil e GDPR</h3>
+          <ul>
+            <li><strong>Confirmação e Acesso (Art. 18, I e II):</strong> inventário ao vivo dentro da aba <em>Privacidade e Segurança</em> mostrando exatamente quantas sessões, mensagens, memórias, chaves, automações e backups existem.</li>
+            <li><strong>Portabilidade em Formato Aberto (Art. 18, V):</strong> botão <strong>Baixar Meus Dados (JSON)</strong> gera arquivo UTF-8 estruturado via Storage Access Framework (zero permissões amplas de armazenamento) com redação automática de segredos.</li>
+            <li><strong>Eliminação &amp; Revogação (Art. 18, VI e IX):</strong> exclusão granular por categoria (Conversas/Logs, Memórias, Chaves/Tokens, Automações/WhatsApp, Backup Firestore) ou exclusão total <em>Local + Nuvem</em> com confirmação.</li>
+            <li><strong>Transparência &amp; Opt-In (Art. 9º e Art. 18, VII):</strong> nenhuma venda de dados, zero SDKs de anúncios comportamentais e integrações externas sempre opcionais.</li>
+            <li><strong>Segurança Técnica (Art. 46) &amp; Marco Civil (Lei nº 12.965/2014):</strong> criptografia em repouso, sigilo de comunicações, HTTPS/TLS e regras zero-trust por UID.</li>
+          </ul>
+        </article>
+
+        <!-- Como Baixar e Excluir Dados -->
+        <article class="card card-accent-orange">
+          <span class="card-tag orange">Seus Direitos em 1 Toque</span>
+          <h3>Como Baixar (Exportar) ou Excluir Seus Dados</h3>
+          <ol>
+            <li>Abra o app <strong>A.O.Jarvis</strong> e toque no ícone <code>#</code> no canto superior esquerdo.</li>
+            <li>Acesse a guia <strong>Privacidade e Segurança</strong> (logo acima de <em>Sobre o App</em>).</li>
+            <li><strong>Para Baixar:</strong> toque em <strong>Baixar Meus Dados (JSON)</strong> e escolha a pasta desejada. API Keys e tokens sensíveis são automaticamente substituídos por <code>[OMITIDA POR SEGURANÇA]</code>.</li>
+            <li><strong>Para Excluir Seletivamente:</strong> escolha apagar apenas <em>Conversas &amp; Logs</em>, <em>Memórias</em>, <em>Chaves &amp; Tokens</em>, <em>Automações &amp; WhatsApp</em> ou <em>Backup na Nuvem</em>.</li>
+            <li><strong>Para Exclusão Total:</strong> toque em <strong>Apagar Todos os Meus Dados (Local + Nuvem)</strong> para limpar o aparelho e todos os documentos <code>/users/{uid}/...</code> no Cloud Firestore.</li>
+          </ol>
+          <div class="callout">
+            <strong>Sem acesso ao dispositivo?</strong> Abra um chamado de privacidade em
+            <a href="https://github.com/Dazzlly/A.O.Jarvis/issues" target="_blank" rel="noopener">GitHub Issues (Dazzlly/A.O.Jarvis)</a>.
+          </div>
+        </article>
+
+        <!-- Arquitetura de Segurança -->
+        <article class="card">
+          <span class="card-tag">Segurança by Design</span>
+          <h3>Proteções Criptográficas &amp; Permissões</h3>
+          <ul>
+            <li><strong>Android Keystore (AES-256-GCM):</strong> todas as API Keys e tokens (Claude, OpenAI, GitHub, Home Assistant, WhatsApp Meta, LAN) ficam no <code>SecureTokenStore</code> criptografado por hardware.</li>
+            <li><strong>Firestore Zero-Trust:</strong> regras em <code>firestore.rules</code> isolam estritamente cada usuário ao próprio <code>request.auth.uid</code>, sem login anônimo.</li>
+            <li><strong>Firebase App Check &amp; HMAC-SHA256:</strong> proteção anti-abuso nas APIs Gemini e assinatura HMAC-SHA256 na ponte desktop LAN.</li>
+            <li><strong>Google Play Data Safety:</strong> zero permissões amplas de armazenamento (uso de SAF e Android Photo Picker) e zero Dynamic Code Loading.</li>
+          </ul>
+        </article>
+
+        <!-- Documentos Legais & Licenças no Repositório -->
+        <article class="card">
+          <span class="card-tag">Documentos Oficiais &amp; Licenças</span>
+          <h3>Arquivos Legais e Licenças no GitHub</h3>
+          <p>O código do A.O.Jarvis é distribuído sob licença <strong>MIT</strong>, com todas as bibliotecas Android e famílias de modelos locais devidamente atribuídas:</p>
+          <div class="hero-cta-row" style="justify-content: flex-start; margin-top: 14px;">
+            <a class="btn btn-primary" href="https://github.com/Dazzlly/A.O.Jarvis/blob/main/PRIVACY.md" target="_blank" rel="noopener">PRIVACY.md</a>
+            <a class="btn btn-mint" href="https://github.com/Dazzlly/A.O.Jarvis/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>
+            <a class="btn btn-outline" href="https://github.com/Dazzlly/A.O.Jarvis/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE (MIT)</a>
+            <a class="btn btn-outline" href="https://github.com/Dazzlly/A.O.Jarvis/blob/main/THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener">Licenças de Terceiros</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- ABA 5: VERSÕES, NOVIDADES, DOWNLOAD & REPOSITÓRIO F-DROID           -->
+    <!-- =================================================================== -->
+    <section class="tab-panel" data-panel="download" id="download">
+      <div class="section-head">
+        <div class="section-kicker">VERSÕES, RELEASES &amp; ATUALIZAÇÕES AUTOMÁTICAS</div>
+        <h2>Baixar A.O.Jarvis &amp; Histórico Completo de Alterações por Versão</h2>
+        <p id="fdroid-live-status">
+          Todas as builds e releases incluem a descrição exata do que foi adicionado ou corrigido. Baixe o APK oficial no GitHub Releases ou ative atualizações automáticas via F-Droid.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <article class="card card-accent-cyan">
+          <span class="card-tag">Download Direto · GitHub</span>
+          <h3>GitHub Releases (APK Oficial + Notas da Build)</h3>
+          <p>Cada release publicada pelo GitHub Actions traz o APK assinado, checksum SHA-256, arquivo <code>RELEASE_NOTES.txt</code> e o resumo completo das novidades da versão.</p>
+          <p style="margin-top:10px;"><strong>Destaques da última build publicada:</strong></p>
+          <pre id="live-whats-new"><code>v1.11.10 (Build 32):
+- Novo Globo 3D Neural-Atômico ⚛ com impulsos elétricos nas sinapses, 3 órbitas atômicas com 6 elétrons, pontos saltando como linhas nos picos de fala e Silence Gate (giro 3D contínuo sem picos no silêncio).
+- Laboratório 3D atualizado com 5 motores (incluindo GPU OpenGL ES Vetorial e Cache de Movimento Pré-Gravado de 180 keyframes) e Mixer de 6 Camadas 3D + 3 sliders para combinar qualquer estilo ao vivo.</code></pre>
+          <div class="hero-cta-row" style="justify-content: flex-start; margin-top: 14px;">
+            <a class="btn btn-primary" href="https://github.com/Dazzlly/A.O.Jarvis/releases/latest" target="_blank" rel="noopener">Baixar Última Release</a>
+            <a class="btn btn-outline" href="https://github.com/Dazzlly/A.O.Jarvis/releases" target="_blank" rel="noopener">Todas as Versões</a>
+            <a class="btn btn-outline" href="https://github.com/Dazzlly/A.O.Jarvis/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG.md</a>
+          </div>
+        </article>
+
+        <article class="card card-accent-mint">
+          <span class="card-tag mint">Atualizações Automáticas · F-Droid</span>
+          <h3>Repositório F-Droid Oficial</h3>
+          <p>Copie a URL abaixo no aplicativo F-Droid (ou Droid-ify) para manter o A.O.Jarvis sempre atualizado automaticamente:</p>
+          <p><strong>URL Recomendada (GitHub Raw):</strong></p>
+          <div class="code-block-header">
+            <span>Repositório Raw</span>
+            <button class="copy-btn" data-copy-target="fdroid-raw-url">Copiar</button>
+          </div>
+          <pre id="fdroid-raw-url"><code>https://raw.githubusercontent.com/Dazzlly/A.O.Jarvis/gh-pages/fdroid/repo</code></pre>
+
+          <p style="margin-top: 12px;"><strong>URL Alternativa (GitHub Pages):</strong></p>
+          <div class="code-block-header">
+            <span>Repositório Pages</span>
+            <button class="copy-btn" data-copy-target="fdroid-pages-url">Copiar</button>
+          </div>
+          <pre id="fdroid-pages-url"><code>https://dazzlly.github.io/A.O.Jarvis/fdroid/repo</code></pre>
+
+          <p style="margin-top: 12px;"><strong>Fingerprint SHA-256:</strong></p>
+          <pre id="fdroid-fingerprint"><code>Disponível automaticamente na última publicação F-Droid</code></pre>
+
+          <div class="hero-cta-row" style="justify-content: flex-start; margin-top: 14px;">
+            <a class="btn btn-mint" id="fdroid-open-raw" href="./fdroid.html">Abrir no F-Droid (Raw)</a>
+            <a class="btn btn-outline" id="fdroid-open-pages" href="./fdroid.html">Abrir no F-Droid (Pages)</a>
+          </div>
+        </article>
+      </div>
+
+      <!-- Histórico de Versões & Builds -->
+      <article class="card" style="margin-top: 18px;" id="versoes">
+        <span class="card-tag">Histórico de Versões &amp; Builds</span>
+        <h3>O que foi alterado ou adicionado em cada atualização</h3>
+        <div class="table-wrap" style="margin-top: 12px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Versão</th>
+                <th>Build</th>
+                <th>Resumo das Alterações e Adições</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>v1.11.10</strong></td>
+                <td><code>32</code></td>
+                <td>Globo 3D Neural-Atômico ⚛, Mixer de Camadas &amp; Novos Motores: novo Estilo 5 (Rede Neural + Órbitas Atômicas com elétrons), pontos saltando como linhas nos picos de voz, Silence Gate (giro 3D calmo no silêncio), Motor 4 GPU OpenGL ES Vetorial (<code>GL_LINES</code>/<code>GL_POINTS</code>), Motor 5 Cache de Movimento Pré-Gravado (180 keyframes) e Mixer interativo de 6 camadas no Laboratório 3D.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.11.9</strong></td>
+                <td><code>31</code></td>
+                <td>Globo Espectral 3D Globalform &amp; Área de Testes Interativa: substitui o rosto 2D por formas geométricas 3D em tempo real via GPU OpenGL ES 2.0 + GLSL e malha 3D pré-calculada em cache, com laboratório em Configurações para testar ao vivo 36 combinações (Geodésica, Plasma, Partículas JARVIS e Cristal × 3 motores × 3 reações ao som) e aplicar a preferida.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.11.8</strong></td>
+                <td><code>30</code></td>
+                <td>Visualizador de Áudio em Tempo Real (4 Modos): seletor em Configurações com padrão seguro Compatível/Leve (Animações desligadas), Onda (Intermediário), Círculo radial 360° (Intermediário) e Globalform (Pesado, orientado a fonemas e visemas com boca expressiva, piscada natural e sinais emocionais) — ativo exclusivamente em microfone, TTS/leitura em voz alta, Gemini Live e HUD.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.11.7</strong></td>
+                <td><code>29</code></td>
+                <td>Widgets Adaptativos &amp; Personalização Total: redimensionamento proporcional (1×1 até 4×3 com 1–6 botões e telemetria ao vivo), sincronia automática com o tema ativo do app, modo Com Fundo / Sem Fundo, transparência independente de fundo e botões, arredondamento, 16 funções personalizáveis, sincronia de favoritos Widget ↔ HUD Flutuante e reconfiguração direta na tela inicial.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.11.6</strong></td>
+                <td><code>28</code></td>
+                <td>Widgets da Tela Inicial: 3 novos widgets Android estilo TRON (Central Rápida 4×2, Chat de Voz 3×1 e Atalho HUD 3×1) com acesso direto a Voz, Gemini Live e HUD Flutuante, status ao vivo e fixação em 1 toque em Configurações.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.11.5</strong></td>
+                <td><code>27</code></td>
+                <td>Inteligência Cotidiana &amp; Modelos Locais: nova central com análise de documentos (PDF/DOCX/XLSX/PPTX), Pesquisa Profunda multi-etapas, Google Maps + Search Grounding, Decidir &amp; Pontuar, Busca Semântica e Tradutor Live voz-para-voz (Gemini 4 Hydrogen + 3.5 Flash-Lite); correção completa da seleção, download GGUF, importação no Ollama, teste ativo e visão de tela nos modelos locais.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.11.4</strong></td>
+                <td><code>26</code></td>
+                <td>CI/CD &amp; CodeQL: pipeline refatorado em um único job sequencial otimizado (reaproveitando compilação Kotlin/Java entre CodeQL e APK) com detecção automática de conflito do <em>Default Setup</em> no envio SARIF, resumo de segurança no Job Summary e limpeza garantida de credenciais.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.11.3</strong></td>
+                <td><code>25</code></td>
+                <td>CI/CD &amp; Segurança: workflows do GitHub Actions unificados em um único pipeline (<code>release-fdroid.yml</code> com CodeQL + Release + F-Droid + Pages), correção da compilação CodeQL (<code>java-kotlin</code>) com matriz formal e atualização completa para Actions em Node.js 24 (<code>checkout@v6</code>, <code>setup-java@v5</code>, <code>setup-gradle@v6</code>, <code>codeql-action@v4</code>).</td>
+              </tr>
+              <tr>
+                <td><strong>v1.11.2</strong></td>
+                <td><code>24</code></td>
+                <td>Segurança (Dependências Transitivas): resolução global em <code>settings.gradle.kts</code> para Bouncy Castle <code>1.87</code>, Netty <code>4.1.137.Final</code>, Guava <code>33.7.2</code>, JDOM2 <code>2.0.6.1</code>, jose4j <code>0.9.7</code>, Commons Lang3 <code>3.20.0</code> e HttpClient <code>4.5.14</code> — corrigindo todos os 55 alertas do GitHub AutoScan sem perda de funções.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.11.1</strong></td>
+                <td><code>23</code></td>
+                <td>Segurança &amp; CI: remoção do <code>app/google-services.json</code> legado com chave exposta, bloqueio no <code>.gitignore</code>, template seguro <code>google-services.json.example</code> e novo workflow <code>codeql.yml</code> com preparo de <code>debug.keystore</code> corrigindo <code>:app:validateSigningDebug</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.11.0</strong></td>
+                <td><code>22</code></td>
+                <td>Modo <em>Gemini Live</em> com 11 ferramentas nativas em tempo real (bateria, brilho dinâmico Android 10–16, Bluetooth, Wi-Fi, apps, pesquisa web e Casa Inteligente), compartilhamento/leitura real de tela com streaming ao vivo no Live e <code>AssistStructure</code>, comandos falados imperativos naturais e STT/TTS reconstruído com auto-parada e onda sonora real.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.10.0</strong></td>
+                <td><code>21</code></td>
+                <td>Nova aba <em>Privacidade e Segurança</em>, conformidade LGPD/Marco Civil/GDPR, exportação JSON (SAF), exclusão seletiva e total (Local + Firestore), <code>LICENSE</code>/<code>PRIVACY.md</code>/<code>SECURITY.md</code>/<code>THIRD_PARTY_LICENSES.md</code>/<code>CHANGELOG.md</code>, README completo e notas obrigatórias em todas as Builds, Releases e F-Droid.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.9.0</strong></td>
+                <td><code>20</code></td>
+                <td>Guia <em>Sobre o App</em> na última posição do menu lateral, portal oficial GitHub Pages no tema TRON (Manual, Desenvolvedores, Objetivo e Agradecimentos) e deploy integrado ao <code>gh-pages</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.8.0</strong></td>
+                <td><code>19</code></td>
+                <td>Correções nos downloads e execução de modelos locais, botão dinâmico <em>Apagar</em>, pesquisa web em tempo real para todos os motores e cérebro de IA totalmente unificado.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.7.0</strong></td>
+                <td><code>18</code></td>
+                <td>Nova aba <em>Modelos Locais</em> (Cloud/LAN/Local/Offline), catálogo curado (Gemma 3n/4 recomendados, Qwen3.5, Llama 3.2, Moondream 2, Phi-4 Mini, SmolLM3 + custom) e definição imediata como padrão.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.6.0</strong></td>
+                <td><code>17</code></td>
+                <td>Nova aba <em>Automações</em> (fluxos estilo n8n, Casa Inteligente, IA agendada/continuidade, Webhooks, Meta WhatsApp Cloud API v21.0, APIs abertas) e logo oficial do disco Tron no menu lateral e botão flutuante.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.5.1</strong></td>
+                <td><code>16</code></td>
+                <td>Menu lateral <code>#</code>, abas <em>Configurações</em> e <em>AutoCode</em>, Botão Flutuante AssistiveTouch com HUD minimalista, mini-chat, Live, tela e 4–6 atalhos personalizáveis.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.5.0</strong></td>
+                <td><code>15</code></td>
+                <td>APIs externas (Claude, OpenAI, DeepSeek, Groq), Hub de Agentes/Skills/Plugins, Jarvis Code Studio (ClaudeCode/Codex) e Tela Inicial minimalista.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.4.0 – v1.4.4</strong></td>
+                <td><code>10–14</code></td>
+                <td>Ponte Desktop LAN Bridge v2 (HMAC-SHA256 + SSE + mDNS), contraste WCAG, correções de CI/CD e apksigner, App Check Debug Token e estado da conta Google com Logoff imediato.</td>
+              </tr>
+              <tr>
+                <td><strong>v1.0.0 – v1.3.5</strong></td>
+                <td><code>1–9</code></td>
+                <td>Base inicial A.O.Jarvis, Gemini Cloud/Live, Ollama Wi-Fi, Foreground Service, Waveform, "Hey Jarvis" via AudioRecord, TTS configurável, Crashlytics e repositório F-Droid estável.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <!-- =================================================================== -->
+  <!-- RODAPÉ: AGRADECIMENTOS ÀS PLATAFORMAS UTILIZADAS                    -->
+  <!-- =================================================================== -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-title-wrap">
+        <div class="section-kicker">AGRADECIMENTOS &amp; CRÉDITOS</div>
+        <h3>Construído sobre plataformas abertas e ferramentas incríveis</h3>
+        <p>
+          Nosso agradecimento especial às plataformas, equipes e comunidades que tornaram possível projetar,
+          desenvolver, compilar, distribuir e documentar o <strong>A.O.Jarvis</strong>.
+        </p>
+      </div>
+
+      <div class="credits-grid">
+        <a class="credit-card" href="https://aistudio.google.com/" target="_blank" rel="noopener">
+          <strong>Google AI Studio</strong>
+          <span>Ambiente central de criação, prototipação e engenharia assistida por IA do projeto.</span>
+        </a>
+        <a class="credit-card" href="https://github.com/Dazzlly/A.O.Jarvis" target="_blank" rel="noopener">
+          <strong>GitHub · Actions &amp; Pages</strong>
+          <span>Hospedagem do código-fonte, Issues, Pull Requests, pipelines Android CI/CD e este portal oficial.</span>
+        </a>
+        <a class="credit-card" href="https://firebase.google.com/" target="_blank" rel="noopener">
+          <strong>Firebase &amp; Google Gemini</strong>
+          <span>Firebase AI Logic, Gemini Cloud, Gemini Live em tempo real, App Check, Auth e Firestore.</span>
+        </a>
+        <a class="credit-card" href="https://developer.android.com/compose" target="_blank" rel="noopener">
+          <strong>Android, Kotlin &amp; Jetpack Compose</strong>
+          <span>Base moderna em Material Design 3, serviços em segundo plano, visão de tela e controles nativos.</span>
+        </a>
+        <a class="credit-card" href="https://ollama.com/" target="_blank" rel="noopener">
+          <strong>Ollama &amp; Modelos Abertos</strong>
+          <span>Execução local e offline para Gemma, Qwen, Llama, Moondream, SmolLM e Phi.</span>
+        </a>
+        <a class="credit-card" href="https://f-droid.org/" target="_blank" rel="noopener">
+          <strong>F-Droid</strong>
+          <span>Ecossistema livre para distribuição transparente e atualizações contínuas de APKs Android.</span>
+        </a>
+      </div>
+
+      <div class="footer-bottom">
+        <div class="footer-links">
+          <a href="https://github.com/Dazzlly/A.O.Jarvis" target="_blank" rel="noopener">Repositório Oficial</a>
+          <a href="#manual" data-tab="manual">Manual Completo</a>
+          <a href="#desenvolvedores" data-tab="desenvolvedores">Desenvolvedores</a>
+          <a href="#objetivo" data-tab="objetivo">Objetivo do App</a>
+          <a href="#privacidade" data-tab="privacidade">Privacidade &amp; LGPD</a>
+          <a href="#download" data-tab="download">Versões &amp; Download</a>
+          <a href="https://github.com/Dazzlly/A.O.Jarvis/issues" target="_blank" rel="noopener">Reportar Bug</a>
+        </div>
+        <p>A.O.Jarvis · Projeto Open Source mantido por Dazzlly · Obrigado à comunidade por ajudar a evoluir o projeto.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>

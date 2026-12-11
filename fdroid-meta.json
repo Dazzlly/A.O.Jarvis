@@ -1,0 +1,11 @@
+{
+  "versionName": "1.11.10",
+  "versionCode": 32,
+  "rawRepoUrl": "https://raw.githubusercontent.com/Dazzlly/A.O.Jarvis/gh-pages/fdroid/repo",
+  "pagesRepoUrl": "https://dazzlly.github.io/A.O.Jarvis/fdroid/repo",
+  "fdroidRawLink": "fdroidrepos://raw.githubusercontent.com/Dazzlly/A.O.Jarvis/gh-pages/fdroid/repo?fingerprint=42805C6FBF408B0838CEFE2B4807279576C56443EFB8CA272DF91A133EE3C711",
+  "fdroidPagesLink": "fdroidrepos://dazzlly.github.io/A.O.Jarvis/fdroid/repo?fingerprint=42805C6FBF408B0838CEFE2B4807279576C56443EFB8CA272DF91A133EE3C711",
+  "fingerprint": "42805C6FBF408B0838CEFE2B4807279576C56443EFB8CA272DF91A133EE3C711",
+  "whatsNewPtBr": "v1.11.10 (Build 32):\n• Novo Globo 3D Neural-Atômico ⚛: rede neural com impulsos elétricos, 3 órbitas com elétrons e pontos saltando como linhas nos picos de fala.\n• Silêncio inteligente: sem voz o globo mantém giro orbital 3D contínuo sem picos sonoros.\n• Novos motores no Laboratório 3D: GPU OpenGL Vetorial (linhas e pontos HD na GPU), Cache 3D HD e Cache de Movimento Pré-Gravado (180 keyframes).\n• Novo Mixer de Camadas 3D para combinar rede neural, raios, órbitas, malha geodésica e partículas ao vivo.",
+  "whatsNewEnUs": "v1.11.10 (Build 32):\n• New Neural-Atom 3D Globe: 3D neural network with glowing synaptic impulses, 3 atomic orbits with electrons, and points leaping outward as glowing lines on voice peaks.\n• Smart Silence Gate: zero sound spikes during silence while preserving smooth 3D orbital circulation.\n• New 3D Lab render engines: GPU OpenGL Vector (crisp GL_LINES + GL_POINTS on GPU), HD 3D Cache, and Pre-Baked Motion Cache (180 keyframes).\n• Interactive 3D Layer Mixer to blend neural web, rays, orbits, mesh, and particles live."
+}
