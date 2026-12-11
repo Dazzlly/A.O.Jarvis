@@ -125,8 +125,18 @@ data class JarvisSettings(
     val widgetShowStatusInfo: Boolean = true,
     val widgetShowBorder: Boolean = true,
     val widgetQuickActionIds: List<String> = com.example.widget.WidgetQuickAction.DEFAULT_IDS,
-    val audioVisualizerMode: com.example.voice.AudioVisualizerMode = com.example.voice.AudioVisualizerMode.DEFAULT
+    val audioVisualizerMode: com.example.voice.AudioVisualizerMode = com.example.voice.AudioVisualizerMode.DEFAULT,
+    val globalformStyle: com.example.voice.GlobalformStyle = com.example.voice.GlobalformStyle.DEFAULT,
+    val globalformEngine: com.example.voice.GlobalformRenderEngine = com.example.voice.GlobalformRenderEngine.DEFAULT,
+    val globalformReactivity: com.example.voice.GlobalformReactivity = com.example.voice.GlobalformReactivity.DEFAULT
 ) {
+    val globalformConfig: com.example.voice.GlobalformConfig
+        get() = com.example.voice.GlobalformConfig(
+            style = globalformStyle,
+            engine = globalformEngine,
+            reactivity = globalformReactivity
+        )
+
     val widgetPreferences: com.example.widget.WidgetPreferences
         get() = com.example.widget.WidgetPreferences(
             framelessMode = widgetFramelessMode,
@@ -188,6 +198,9 @@ class SettingsDataStore(private val context: Context) {
         val WIDGET_SHOW_BORDER = booleanPreferencesKey("widget_show_border")
         val WIDGET_QUICK_ACTIONS = stringPreferencesKey("widget_quick_actions")
         val AUDIO_VISUALIZER_MODE = stringPreferencesKey("audio_visualizer_mode")
+        val GLOBALFORM_STYLE = stringPreferencesKey("globalform_style")
+        val GLOBALFORM_ENGINE = stringPreferencesKey("globalform_engine")
+        val GLOBALFORM_REACTIVITY = stringPreferencesKey("globalform_reactivity")
     }
 
     val settingsFlow: Flow<JarvisSettings> = context.jarvisDataStore.data.map { prefs ->
@@ -266,6 +279,15 @@ class SettingsDataStore(private val context: Context) {
             widgetQuickActionIds = widgetQuickActions,
             audioVisualizerMode = com.example.voice.AudioVisualizerMode.fromNameOrDefault(
                 prefs[Keys.AUDIO_VISUALIZER_MODE]
+            ),
+            globalformStyle = com.example.voice.GlobalformStyle.fromNameOrDefault(
+                prefs[Keys.GLOBALFORM_STYLE]
+            ),
+            globalformEngine = com.example.voice.GlobalformRenderEngine.fromNameOrDefault(
+                prefs[Keys.GLOBALFORM_ENGINE]
+            ),
+            globalformReactivity = com.example.voice.GlobalformReactivity.fromNameOrDefault(
+                prefs[Keys.GLOBALFORM_REACTIVITY]
             )
         )
     }
@@ -504,6 +526,20 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateAudioVisualizerMode(mode: com.example.voice.AudioVisualizerMode) {
         context.jarvisDataStore.edit { prefs ->
             prefs[Keys.AUDIO_VISUALIZER_MODE] = mode.name
+        }
+    }
+
+    suspend fun updateGlobalformConfig(
+        config: com.example.voice.GlobalformConfig,
+        alsoActivateGlobalformMode: Boolean = false
+    ) {
+        context.jarvisDataStore.edit { prefs ->
+            prefs[Keys.GLOBALFORM_STYLE] = config.style.name
+            prefs[Keys.GLOBALFORM_ENGINE] = config.engine.name
+            prefs[Keys.GLOBALFORM_REACTIVITY] = config.reactivity.name
+            if (alsoActivateGlobalformMode) {
+                prefs[Keys.AUDIO_VISUALIZER_MODE] = com.example.voice.AudioVisualizerMode.GLOBALFORM.name
+            }
         }
     }
 

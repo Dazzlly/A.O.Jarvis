@@ -1364,6 +1364,8 @@ fun OpenJarvisApp(
                                     onImportHudFavoritesToWidget = { viewModel.importHudFavoritesToWidget() },
                                     onResetWidgetDefaults = { viewModel.resetWidgetPreferencesToDefault() },
                                     onUpdateAudioVisualizerMode = { viewModel.updateAudioVisualizerMode(it) },
+                                    onUpdateGlobalformConfig = { cfg, activate -> viewModel.updateGlobalformConfig(cfg, activate) },
+                                    speechVisualizerTelemetry = speechVisualizerTelemetry,
                                     onOpenDrawer = openDrawer
                                 )
 

@@ -1,7 +1,7 @@
 ================================================================================
 A.O.JARVIS — INSTRUÇÕES DE CONSTRUÇÃO, ARQUITETURA, COMPILAÇÃO E RELEASE
 Arquivo oculto de governança técnica para ferramentas e agentes de IA
-Última sincronização: v1.11.8 (versionCode 30)
+Última sincronização: v1.11.9 (versionCode 31)
 ================================================================================
 
 Este arquivo define os parâmetros técnicos, padrões de código, regras
@@ -15,7 +15,7 @@ qualquer agente ou ferramenta de IA e mantido atualizado a cada nova versão.
 - Nome do App          : A.O.Jarvis
 - applicationId        : com.aistudio.openjarvis.vkmqrx
 - Namespace Kotlin     : com.example
-- Versão Atual         : 1.11.8 (versionCode = 30)
+- Versão Atual         : 1.11.9 (versionCode = 31)
 - Repositório Oficial  : https://github.com/Dazzlly/A.O.Jarvis
 - GitHub Pages (docs/) : https://dazzlly.github.io/A.O.Jarvis/
 - Licença              : MIT (arquivo LICENSE na raiz)
@@ -293,7 +293,7 @@ sistema em vez de `./gradlew` (no GitHub Actions o workflow configura Gradle
 --------------------------------------------------------------------------------
 7. SNAPSHOT DO ESTADO ATUAL DO APP (MANTER SEMPRE ATUALIZADO)
 --------------------------------------------------------------------------------
-- Versão / Build       : v1.11.8 (versionCode 30)
+- Versão / Build       : v1.11.9 (versionCode 31)
 - Abas ativas (8)      : Início, Configurações, AutoCode, Automações,
                          Modelos Locais, Histórico, Privacidade e Segurança,
                          Sobre o App.
@@ -310,9 +310,12 @@ sistema em vez de `./gradlew` (no GitHub Actions o workflow configura Gradle
                          personalizado), OfflineCommandEngine e WebResearchEngine.
 - Recursos de Sistema  : Visualizador de Áudio em Tempo Real com 4 modos em
                          Configurações (`OFF_COMPATIBLE` padrão leve, `WAVEFORM`,
-                         `CIRCLE` radial 360° e `GLOBALFORM` orientado a fonemas
-                         e visemas via `PhonemeVisemeEngine` + `onRangeStart` do
-                         TTS, ativo estritamente em microfone, TTS/leitura em voz
+                         `CIRCLE` radial 360° e `GLOBALFORM` Globo Espectral 3D
+                         geométrico via OpenGL ES 2.0 + GLSL em `TextureView`
+                         transparente + `Globalform3DMeshCache` pré-calculado em
+                         cache + Área de Testes 3D `GlobalformTestLabSheet` com
+                         36 combinações de Estilo 1–4 × Motor 1–3 × Reação 1–3,
+                         ativo estritamente em microfone, TTS/leitura em voz
                          alta, Gemini Live e HUD — nunca em texto/imagem),
                          Widgets nativos adaptativos e redimensionáveis da Tela
                          Inicial (1×1 até 4×3, 1–6 botões entre 16 funções de IA
@@ -344,7 +347,8 @@ sistema em vez de `./gradlew` (no GitHub Actions o workflow configura Gradle
                          local + guarda visão/GGUF, pesquisa web, DocumentParser
                          OOXML, EverydayIntelligenceParser/SemanticMatchHelper,
                          JarvisWidgetContract, WidgetConfigHelper,
-                         AudioVisualizerMode/PhonemeVisemeEngine, links oficiais,
-                         Privacidade/LGPD, ReleaseHistory v1.11.8 Build 30 e
-                         GeminiLiveToolBridge).
+                         AudioVisualizerMode/PhonemeVisemeEngine,
+                         GlobalformConfig/Globalform3DMeshCache 36 combinações,
+                         links oficiais, Privacidade/LGPD, ReleaseHistory v1.11.9
+                         Build 31 e GeminiLiveToolBridge).
 ================================================================================

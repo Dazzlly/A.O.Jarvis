@@ -98,7 +98,9 @@ import com.example.overlay.FloatingHudRuntimeState
 import com.example.overlay.HudQuickAction
 import com.example.ui.theme.LocalAppThemeMode
 import com.example.voice.AudioVisualizerMode
+import com.example.voice.GlobalformConfig
 import com.example.voice.LanServerState
+import com.example.voice.SpeechVisualizerTelemetry
 import com.example.voice.TtsStatus
 import com.example.voice.WakeWordDetectorState
 import java.util.Locale
@@ -248,6 +250,8 @@ fun EnginesScreen(
     onImportHudFavoritesToWidget: () -> Unit = {},
     onResetWidgetDefaults: () -> Unit = {},
     onUpdateAudioVisualizerMode: (AudioVisualizerMode) -> Unit = {},
+    onUpdateGlobalformConfig: (GlobalformConfig, Boolean) -> Unit = { _, _ -> },
+    speechVisualizerTelemetry: SpeechVisualizerTelemetry = SpeechVisualizerTelemetry(),
     onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -347,11 +351,17 @@ fun EnginesScreen(
             )
         }
 
-        // 0A-3. Real-Time Audio Visualizer Mode (4 Tiers — Default: Compatível/Leve)
+        // 0A-3. Real-Time Audio Visualizer Mode (4 Tiers — Default: Compatível/Leve + 3D Globalform Test Lab)
         item {
             AudioVisualizerSettingsCard(
                 selectedMode = settings.audioVisualizerMode,
-                onSelectMode = onUpdateAudioVisualizerMode
+                globalformConfig = settings.globalformConfig,
+                isTtsSpeaking = isTtsSpeaking,
+                liveSpeechTelemetry = speechVisualizerTelemetry,
+                onSelectMode = onUpdateAudioVisualizerMode,
+                onSaveGlobalformConfig = onUpdateGlobalformConfig,
+                onTestRealTts = onTestTts,
+                onStopTts = onStopTts
             )
         }
 

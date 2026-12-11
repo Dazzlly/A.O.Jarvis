@@ -928,6 +928,71 @@ class ExampleUnitTest {
         assertEquals(24, wave.size)
         assertTrue(wave.all { it in 0.06f..1.0f })
     }
+
+    @Test
+    fun globalform3DConfigAndMeshCache_validates36CombinationsAndUnitGeometry() {
+        // 1) All 4 styles × 3 engines × 3 reactivity modes = 36 distinct combinations
+        val allCodes = mutableSetOf<String>()
+        for (s in 1..4) {
+            for (e in 1..3) {
+                for (r in 1..3) {
+                    val cfg = com.example.voice.GlobalformConfig.fromIndices(s, e, r)
+                    allCodes.add(cfg.code)
+                }
+            }
+        }
+        assertEquals(36, allCodes.size)
+
+        val jarvisCombo = com.example.voice.GlobalformConfig.fromIndices(3, 1, 1)
+        assertEquals("3, 1, 1", jarvisCombo.code)
+        assertEquals(com.example.voice.GlobalformStyle.JARVIS_PARTICLES, jarvisCombo.style)
+        assertEquals(com.example.voice.GlobalformRenderEngine.GPU_GLSL_FALLBACK, jarvisCombo.engine)
+        assertEquals(com.example.voice.GlobalformReactivity.HARMONIC_CADENCE, jarvisCombo.reactivity)
+        assertTrue(com.example.voice.GlobalformConfig.QUICK_PRESETS.any { it.config == jarvisCombo })
+
+        // 2) Pre-cached 3D meshes have valid topology and normalized unit-sphere vertices
+        val crystal = com.example.ui.components.Globalform3DMeshCache.crystalMesh
+        assertEquals(42, crystal.vertexCount)
+        assertEquals(80, crystal.triangleCount)
+        assertEquals(120, crystal.edgeCount)
+
+        val geodesic = com.example.ui.components.Globalform3DMeshCache.geodesicMesh
+        assertEquals(162, geodesic.vertexCount)
+        assertEquals(320, geodesic.triangleCount)
+        assertEquals(480, geodesic.edgeCount)
+        for (i in 0 until geodesic.vertexCount) {
+            val x = geodesic.vertices[i * 3]
+            val y = geodesic.vertices[i * 3 + 1]
+            val z = geodesic.vertices[i * 3 + 2]
+            val norm = kotlin.math.sqrt(x * x + y * y + z * z)
+            assertTrue("Vertex $i must lie on unit sphere (norm=$norm)", norm in 0.99f..1.01f)
+        }
+
+        val particles = com.example.ui.components.Globalform3DMeshCache.particleGlobe
+        assertEquals(240, particles.pointCount)
+        assertEquals(3, particles.rings.size)
+
+        // 3) Audio displacement math stays finite and bounded across all 3 reactivity modes
+        val sampleTelemetry = com.example.voice.SpeechVisualizerTelemetry(
+            isActive = true,
+            source = com.example.voice.AudioVisualizerSource.TTS_SPEECH,
+            energy = 0.85f,
+            currentViseme = com.example.voice.SpeechViseme.AA
+        )
+        val bands = com.example.ui.components.Globalform3DMeshCache.extractAudioBands(sampleTelemetry)
+        for (react in com.example.voice.GlobalformReactivity.entries) {
+            val scale = com.example.ui.components.Globalform3DMeshCache.computeRadialScale(
+                nx = 0.577f,
+                ny = 0.577f,
+                nz = 0.577f,
+                timeSec = 2.4f,
+                bands = bands,
+                reactivity = react
+            )
+            assertFalse(scale.isNaN())
+            assertTrue("Scale $scale out of bounds for $react", scale in 0.68f..1.52f)
+        }
+    }
 }
 
 

@@ -33,9 +33,9 @@ enum class AudioVisualizerMode(
         resourceWeight = 1
     ),
     GLOBALFORM(
-        title = "Animação modo Global",
+        title = "Animação modo Global (3D)",
         tierBadge = "Pesado · Alto Recurso",
-        description = "Globalform por fonemas e visemas em tempo real: boca articulada expressiva, pistas emocionais e aura holográfica.",
+        description = "Globo Espectral 3D geométrico (OpenGL ES/GLSL ou malha 3D em cache) reagindo em tempo real à voz e à fala.",
         resourceWeight = 2
     );
 
@@ -54,6 +54,172 @@ enum class AudioVisualizerSource {
     MICROPHONE,
     TTS_SPEECH,
     GEMINI_LIVE
+}
+
+/**
+ * Axis 1 (1..4): 3D geometric aesthetic of the Globalform Spectral Globe.
+ */
+enum class GlobalformStyle(
+    val index: Int,
+    val shortLabel: String,
+    val title: String,
+    val description: String
+) {
+    GEODESIC_HOLO(
+        index = 1,
+        shortLabel = "1 · Geodésica",
+        title = "Esfera geodésica 3D holográfica",
+        description = "Icosfera wireframe com profundidade Z, nós brilhantes e núcleo volumétrico."
+    ),
+    LIQUID_PLASMA(
+        index = 2,
+        shortLabel = "2 · Plasma",
+        title = "Esfera líquida de plasma 3D",
+        description = "Superfície orgânica ondulante com brilho Fresnel e fluxo luminoso contínuo."
+    ),
+    JARVIS_PARTICLES(
+        index = 3,
+        shortLabel = "3 · Partículas",
+        title = "Globo de partículas e anéis 3D",
+        description = "Nuvem esférica Fibonacci 3D com 3 anéis orbitais giroscópicos estilo JARVIS."
+    ),
+    CRYSTAL_POLYHEDRON(
+        index = 4,
+        shortLabel = "4 · Cristal",
+        title = "Poliedro cristalino 3D facetado",
+        description = "Icosaedro geométrico facetado com iluminação 3D direcional e arestas nítidas."
+    );
+
+    companion object {
+        val DEFAULT: GlobalformStyle = GEODESIC_HOLO
+
+        fun fromNameOrDefault(raw: String?): GlobalformStyle {
+            if (raw.isNullOrBlank()) return DEFAULT
+            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: DEFAULT
+        }
+
+        fun fromIndex(index: Int): GlobalformStyle =
+            entries.firstOrNull { it.index == index } ?: DEFAULT
+    }
+}
+
+/**
+ * Axis 2 (1..3): 3D rendering backend & caching strategy for Globalform.
+ */
+enum class GlobalformRenderEngine(
+    val index: Int,
+    val shortLabel: String,
+    val title: String,
+    val description: String
+) {
+    GPU_GLSL_FALLBACK(
+        index = 1,
+        shortLabel = "1 · GLSL + Cache",
+        title = "OpenGL ES + GLSL com fallback 3D em cache",
+        description = "Shaders GLSL reais na GPU com fallback instantâneo para malha 3D em cache."
+    ),
+    CACHED_3D_MESH(
+        index = 2,
+        shortLabel = "2 · Cache 3D",
+        title = "Malha 3D pré-calculada em cache",
+        description = "Topologia 3D pré-calculada em memória (zero alocação, máxima compatibilidade)."
+    ),
+    GPU_GLSL_ADAPTIVE(
+        index = 3,
+        shortLabel = "3 · GLSL Auto",
+        title = "GLSL na GPU com ajuste automático",
+        description = "Shaders GLSL monitorando tempo de quadro para ajustar densidade automaticamente."
+    );
+
+    companion object {
+        val DEFAULT: GlobalformRenderEngine = GPU_GLSL_FALLBACK
+
+        fun fromNameOrDefault(raw: String?): GlobalformRenderEngine {
+            if (raw.isNullOrBlank()) return DEFAULT
+            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: DEFAULT
+        }
+
+        fun fromIndex(index: Int): GlobalformRenderEngine =
+            entries.firstOrNull { it.index == index } ?: DEFAULT
+    }
+}
+
+/**
+ * Axis 3 (1..3): How the 3D Spectral Globe deforms and moves with real/emulated audio.
+ */
+enum class GlobalformReactivity(
+    val index: Int,
+    val shortLabel: String,
+    val title: String,
+    val description: String
+) {
+    HARMONIC_CADENCE(
+        index = 1,
+        shortLabel = "1 · Harmônica",
+        title = "Deformação harmônica 3D por frequência",
+        description = "Harmônicos esféricos 3D modulados pelas bandas de áudio e cadência da fala."
+    ),
+    RADIAL_SPIKES(
+        index = 2,
+        shortLabel = "2 · Picos",
+        title = "Picos radiais intensos por volume",
+        description = "Extrusão radial pronunciada dos vértices e partículas nos picos sonoros."
+    ),
+    DYNAMIC_WAVES(
+        index = 3,
+        shortLabel = "3 · Ondas 3D",
+        title = "Rotação dinâmica com ondas suaves",
+        description = "Rotação giroscópica fluida com frentes de onda suaves percorrendo a esfera."
+    );
+
+    companion object {
+        val DEFAULT: GlobalformReactivity = HARMONIC_CADENCE
+
+        fun fromNameOrDefault(raw: String?): GlobalformReactivity {
+            if (raw.isNullOrBlank()) return DEFAULT
+            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: DEFAULT
+        }
+
+        fun fromIndex(index: Int): GlobalformReactivity =
+            entries.firstOrNull { it.index == index } ?: DEFAULT
+    }
+}
+
+data class GlobalformPreset(
+    val label: String,
+    val config: GlobalformConfig
+)
+
+/**
+ * Full 3-axis configuration for the 3D Globalform Spectral Globe (4 × 3 × 3 = 36 combinations).
+ */
+data class GlobalformConfig(
+    val style: GlobalformStyle = GlobalformStyle.DEFAULT,
+    val engine: GlobalformRenderEngine = GlobalformRenderEngine.DEFAULT,
+    val reactivity: GlobalformReactivity = GlobalformReactivity.DEFAULT
+) {
+    val code: String get() = "${style.index}, ${engine.index}, ${reactivity.index}"
+    val compactCode: String get() = "${style.index}·${engine.index}·${reactivity.index}"
+
+    companion object {
+        val DEFAULT = GlobalformConfig()
+
+        fun fromIndices(styleIndex: Int, engineIndex: Int, reactivityIndex: Int): GlobalformConfig =
+            GlobalformConfig(
+                style = GlobalformStyle.fromIndex(styleIndex),
+                engine = GlobalformRenderEngine.fromIndex(engineIndex),
+                reactivity = GlobalformReactivity.fromIndex(reactivityIndex)
+            )
+
+        val QUICK_PRESETS: List<GlobalformPreset> = listOf(
+            GlobalformPreset("1·1·1 Geodésico", fromIndices(1, 1, 1)),
+            GlobalformPreset("2·1·1 Plasma", fromIndices(2, 1, 1)),
+            GlobalformPreset("3·1·1 JARVIS", fromIndices(3, 1, 1)),
+            GlobalformPreset("4·1·2 Cristal", fromIndices(4, 1, 2)),
+            GlobalformPreset("3·2·3 Leve Cache", fromIndices(3, 2, 3)),
+            GlobalformPreset("1·3·2 Auto GPU", fromIndices(1, 3, 2))
+        )
+    }
 }
 
 /**

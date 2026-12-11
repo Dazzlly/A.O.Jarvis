@@ -6,6 +6,17 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.11.9] - Build 31
+### Aprimorado & Adicionado (Globo Espectral 3D Globalform & Área de Testes Interativa)
+- **Globo Espectral 3D real no lugar do rosto 2D**: o modo **4. Globalform** agora renderiza uma forma geométrica 3D tridimensional (sem rosto 2D) reagindo em tempo real ao microfone, fala/leitura TTS e Gemini Live/HUD.
+- **4 Estilos 3D + 3 Motores + 3 Reações ao Som (36 combinações configuráveis)**:
+  - **Estilos 3D (1–4)**: `1` Esfera Geodésica 3D Holográfica, `2` Esfera Líquida de Plasma 3D, `3` Globo de Partículas Fibonacci & 3 Anéis Orbitais estilo JARVIS e `4` Poliedro Cristalino 3D Facetado.
+  - **Motores 3D (1–3)**: `1` GPU **OpenGL ES 2.0 + GLSL** em tempo real (`TextureView` transparente) com fallback automático para malha 3D em cache, `2` Malha 3D Pré-Calculada em Cache (`Globalform3DMeshCache`, zero alocação por frame) e `3` GPU GLSL com Ajuste Automático de Qualidade por FPS.
+  - **Reação ao Som (1–3)**: `1` Deformação Harmônica 3D por bandas de frequência e cadência da fala, `2` Picos Radiais Intensos por volume e `3` Rotação Dinâmica com ondas suaves pela esfera.
+- **Nova Área de Testes 3D (`GlobalformTestLabSheet`) em Configurações**: permite testar e comparar ao vivo qualquer combinação (incluindo atalhos prontos como `1·1·1`, `2·1·1`, `3·1·1 JARVIS`, `4·1·2 Cristal`), alternar simuladores de áudio (*Fala Natural*, *Graves & Picos*, *Onda Suave*) ou falar com o **TTS real**, ver FPS/motor ativo e salvar a combinação escolhida.
+
+---
+
 ## [1.11.8] - Build 30
 ### Adicionado (Visualizador de Áudio em Tempo Real — 4 Modos & Globalform por Fonemas/Visemas)
 - **4 modos configuráveis em Configurações (`Animação de Voz & Áudio`)**, com **padrão em Modo Compatível/Leve**:

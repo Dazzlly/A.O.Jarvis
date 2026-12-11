@@ -1545,6 +1545,16 @@ class OpenJarvisViewModel(
         settingsDataStore.updateAudioVisualizerMode(mode)
     }
 
+    fun updateGlobalformConfig(
+        config: com.example.voice.GlobalformConfig,
+        activateGlobalformMode: Boolean = false
+    ) = viewModelScope.launch {
+        settingsDataStore.updateGlobalformConfig(
+            config = config,
+            alsoActivateGlobalformMode = activateGlobalformMode
+        )
+    }
+
     // Remote Updates (GitHub Releases & F-Droid)
     fun updateRemoteUpdateConfig(
         githubRepo: String,

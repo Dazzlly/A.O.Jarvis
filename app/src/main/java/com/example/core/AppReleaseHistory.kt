@@ -16,6 +16,16 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.11.9",
+            versionCode = 31,
+            headline = "Globo Espectral 3D Globalform (OpenGL ES/GLSL + Cache 3D) & Área de Testes Interativa",
+            changes = listOf(
+                "Modo 4 (Globalform) totalmente refeito: saiu o rosto 2D e entrou um Globo Espectral 3D geométrico em tempo real sincronizado ao tema ativo, com 4 estéticas 3D (1. Esfera Geodésica Holográfica, 2. Esfera Líquida de Plasma, 3. Globo de Partículas e Anéis Orbitais estilo JARVIS e 4. Poliedro Cristalino Facetado).",
+                "Motor duplo em GLSL + Cache 3D: renderização GPU real via OpenGL ES 2.0 + Shaders GLSL em TextureView transparente (com monitoramento de FPS e ajuste automático de qualidade) e malha 3D pré-calculada em cache (icosaedro subdividido + nuvem Fibonacci) para máxima compatibilidade e fallback automático sem travamentos.",
+                "Nova Área de Testes 3D Globalform em Configurações: teste ao vivo todas as 36 combinações (Estilo 1–4 × Motor 1–3 × Reação ao Som 1–3), presets rápidos como 3·1·1, simuladores de sinal de áudio + voz real TTS e botão para aplicar a combinação favorita."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.11.8",
             versionCode = 30,
             headline = "Visualizador de Áudio em Tempo Real (4 Modos: Compatível, Onda, Círculo e Globalform)",

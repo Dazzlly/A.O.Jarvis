@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -19,11 +20,13 @@ import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,12 +38,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.JarvisAudioVisualizer
 import com.example.voice.AudioVisualizerMode
 import com.example.voice.AudioVisualizerSource
+import com.example.voice.GlobalformConfig
 import com.example.voice.PhonemeVisemeEngine
 import com.example.voice.SpeechViseme
 import com.example.voice.SpeechVisualizerTelemetry
@@ -50,9 +55,17 @@ import kotlinx.coroutines.delay
 @Composable
 fun AudioVisualizerSettingsCard(
     selectedMode: AudioVisualizerMode,
-    onSelectMode: (AudioVisualizerMode) -> Unit
+    globalformConfig: GlobalformConfig = GlobalformConfig.DEFAULT,
+    isTtsSpeaking: Boolean = false,
+    liveSpeechTelemetry: SpeechVisualizerTelemetry = SpeechVisualizerTelemetry(),
+    onSelectMode: (AudioVisualizerMode) -> Unit,
+    onSaveGlobalformConfig: (GlobalformConfig, Boolean) -> Unit = { _, _ -> },
+    onTestRealTts: () -> Unit = {},
+    onStopTts: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     var previewActive by remember { mutableStateOf(false) }
+    var showTestLab by remember { mutableStateOf(false) }
     var previewTelemetry by remember { mutableStateOf(SpeechVisualizerTelemetry()) }
 
     // On-demand interactive preview (OFF by default to save battery/CPU)
@@ -93,6 +106,29 @@ fun AudioVisualizerSettingsCard(
         )
         delay(260L)
         previewActive = false
+    }
+
+    if (showTestLab) {
+        GlobalformTestLabSheet(
+            initialConfig = globalformConfig,
+            isTtsSpeaking = isTtsSpeaking,
+            liveSpeechTelemetry = liveSpeechTelemetry,
+            onTestRealTts = onTestRealTts,
+            onStopTts = onStopTts,
+            onApplyConfig = { newConfig, activateGlobal ->
+                onSaveGlobalformConfig(newConfig, activateGlobal)
+                Toast.makeText(
+                    context,
+                    if (activateGlobal) {
+                        "Globalform 3D (${newConfig.code}) ativado!"
+                    } else {
+                        "Combinação 3D (${newConfig.code}) salva!"
+                    },
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onDismiss = { showTestLab = false }
+        )
     }
 
     Surface(
@@ -179,68 +215,110 @@ fun AudioVisualizerSettingsCard(
                         }
                     )
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        RadioButton(
-                            selected = isSelected,
-                            onClick = { onSelectMode(mode) }
-                        )
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = mode.title,
-                            tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "${idx + 1}. ${mode.title}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = badgeBg
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = { onSelectMode(mode) }
+                            )
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = mode.title,
+                                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = mode.tierBadge,
+                                        text = "${idx + 1}. ${mode.title}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = badgeBg
+                                    ) {
+                                        Text(
+                                            text = mode.tierBadge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = badgeFg,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = mode.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (mode == AudioVisualizerMode.GLOBALFORM) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 40.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Globo 3D atual (${globalformConfig.code}): ${globalformConfig.style.shortLabel.substringAfter("· ")}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = badgeFg,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.weight(1f)
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = mode.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
             }
 
+            // Action Buttons: Interactive 3D Test Lab + Quick Preview
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "Conversas só de texto/imagem não ativam a animação.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        previewActive = false
+                        showTestLab = true
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("open_globalform_3d_lab_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Science,
+                        contentDescription = "Abrir área de testes 3D",
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Área de Testes 3D")
+                }
+
                 FilledTonalButton(
                     onClick = { previewActive = !previewActive },
                     modifier = Modifier.testTag("audio_visualizer_preview_btn")
@@ -251,9 +329,15 @@ fun AudioVisualizerSettingsCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (previewActive) "Parar" else "Testar Prévia")
+                    Text(if (previewActive) "Parar" else "Prévia")
                 }
             }
+
+            Text(
+                text = "Conversas só de texto/imagem não ativam a animação.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             AnimatedVisibility(visible = previewActive && previewTelemetry.isActive) {
                 Surface(
@@ -273,7 +357,8 @@ fun AudioVisualizerSettingsCard(
                             mode = selectedMode,
                             telemetry = previewTelemetry,
                             compact = false,
-                            stageSize = 148.dp
+                            stageSize = 156.dp,
+                            globalformConfig = globalformConfig
                         )
                     }
                 }

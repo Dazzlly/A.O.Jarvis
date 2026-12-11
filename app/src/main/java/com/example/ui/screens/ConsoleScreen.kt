@@ -101,6 +101,7 @@ import com.example.ui.components.rememberGeminiLiveTelemetry
 import com.example.vision.ScreenShareState
 import com.example.voice.AudioVisualizerMode
 import com.example.voice.AudioVisualizerSource
+import com.example.voice.GlobalformConfig
 import com.example.voice.LanServerState
 import com.example.voice.PhonemeVisemeEngine
 import com.example.voice.SpeechViseme
@@ -409,6 +410,7 @@ fun ConsoleScreen(
                                 telemetry = effectiveMicTelemetry,
                                 compact = true,
                                 compactHeight = 44.dp,
+                                globalformConfig = settings.globalformConfig,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Text(
@@ -475,6 +477,7 @@ fun ConsoleScreen(
                                     telemetry = effectiveTtsTelemetry,
                                     compact = true,
                                     compactHeight = 46.dp,
+                                    globalformConfig = settings.globalformConfig,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("console_tts_visualizer_banner")
@@ -514,6 +517,7 @@ fun ConsoleScreen(
                         rmsDb = voiceState.rmsDb,
                         waveformSamples = voiceState.waveformSamples,
                         audioVisualizerMode = settings.audioVisualizerMode,
+                        globalformConfig = settings.globalformConfig,
                         telemetry = speechVisualizerTelemetry,
                         engineLabel = engineSummaryLabel,
                         agentName = activeAgent?.name ?: "A.O.Jarvis",
@@ -695,6 +699,7 @@ private fun MinimalEmptyConsole(
     rmsDb: Float,
     waveformSamples: List<Float>,
     audioVisualizerMode: AudioVisualizerMode,
+    globalformConfig: GlobalformConfig,
     telemetry: SpeechVisualizerTelemetry,
     engineLabel: String,
     agentName: String,
@@ -741,7 +746,8 @@ private fun MinimalEmptyConsole(
                 mode = audioVisualizerMode,
                 telemetry = stageTelemetry,
                 compact = false,
-                stageSize = 136.dp,
+                stageSize = 148.dp,
+                globalformConfig = globalformConfig,
                 centerOverlay = {
                     Icon(
                         imageVector = Icons.Rounded.GraphicEq,
@@ -1098,6 +1104,7 @@ private fun GeminiLiveVoicePanel(
                 compact = false,
                 stageSize = liveStageSize,
                 isTranslationMode = liveIsTranslation,
+                globalformConfig = settings.globalformConfig,
                 centerOverlay = {
                     if (isConnecting) {
                         CircularProgressIndicator(

@@ -77,6 +77,7 @@ import com.example.ui.theme.LocalAppThemeMode
 import com.example.vision.ScreenShareState
 import com.example.voice.AudioVisualizerMode
 import com.example.voice.AudioVisualizerSource
+import com.example.voice.GlobalformConfig
 import com.example.voice.PhonemeVisemeEngine
 import com.example.voice.SpeechViseme
 import com.example.voice.SpeechVisualizerTelemetry
@@ -211,6 +212,7 @@ fun FloatingJarvisHudCard(
     onCollapse: () -> Unit,
     onDismissFeedback: () -> Unit,
     audioVisualizerMode: AudioVisualizerMode = AudioVisualizerMode.DEFAULT,
+    globalformConfig: GlobalformConfig = GlobalformConfig.DEFAULT,
     isTtsSpeaking: Boolean = false,
     visualizerTelemetry: SpeechVisualizerTelemetry = SpeechVisualizerTelemetry(),
     previewMode: Boolean = false,
@@ -416,6 +418,7 @@ fun FloatingJarvisHudCard(
                             telemetry = effectiveHudTelemetry,
                             compact = true,
                             compactHeight = 40.dp,
+                            globalformConfig = globalformConfig,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

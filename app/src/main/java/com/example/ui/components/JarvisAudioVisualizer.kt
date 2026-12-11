@@ -33,10 +33,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -54,6 +56,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.voice.AudioVisualizerMode
 import com.example.voice.AudioVisualizerSource
+import com.example.voice.GlobalformConfig
+import com.example.voice.GlobalformRenderEngine
 import com.example.voice.NativeSpeechController
 import com.example.voice.PhonemeVisemeEngine
 import com.example.voice.SpeechViseme
@@ -82,6 +86,8 @@ fun JarvisAudioVisualizer(
     compactHeight: Dp = 44.dp,
     isTranslationMode: Boolean = false,
     showVisemeBadge: Boolean = !compact,
+    globalformConfig: GlobalformConfig = GlobalformConfig.DEFAULT,
+    onGlobalformStats: ((GlobalformRuntimeStats) -> Unit)? = null,
     centerOverlay: (@Composable () -> Unit)? = null
 ) {
     if (!telemetry.isActive || telemetry.source == AudioVisualizerSource.NONE) return
@@ -121,14 +127,16 @@ fun JarvisAudioVisualizer(
             modifier = modifier
         )
 
-        AudioVisualizerMode.GLOBALFORM -> GlobalformVisemeVisualizer(
+        AudioVisualizerMode.GLOBALFORM -> Globalform3DSpectralGlobeVisualizer(
+            config = globalformConfig,
             telemetry = telemetry,
-            size = if (compact) compactHeight.coerceAtLeast(56.dp) else stageSize,
+            size = if (compact) compactHeight.coerceAtLeast(52.dp) else stageSize,
             compact = compact,
-            showVisemeBadge = showVisemeBadge,
+            showBadge = showVisemeBadge,
             primaryColor = primary,
             secondaryColor = secondary,
             tertiaryColor = tertiary,
+            onStatsUpdated = onGlobalformStats,
             modifier = modifier
         )
     }
@@ -555,81 +563,33 @@ private fun CircularRadialAudioVisualizer(
 }
 
 /**
- * Mode 4: Animação modo Global (Globalform — Modo Pesado / Alto Recurso).
- * Expressive phoneme/viseme-driven holographic avatar with realistic parametric mouth shapes,
- * smooth spring articulation, natural eye blink, emotional brow cues, and layered harmonic aura.
+ * Mode 4: Animação modo Global (Globalform 3D — Globo Espectral Geométrico em Tempo Real).
+ *
+ * Replaces the 2D face completely with a real 3D geometric sphere/globe rendered via:
+ * - GPU OpenGL ES 2.0 + GLSL shaders (Engines 1 & 3) on a transparent TextureView, or
+ * - Pre-cached 3D geodesic / Fibonacci / crystal mesh projection (Engine 2, compact banners,
+ *   or seamless zero-crash fallback if EGL/GLES is unavailable).
  */
 @Composable
-private fun GlobalformVisemeVisualizer(
+private fun Globalform3DSpectralGlobeVisualizer(
+    config: GlobalformConfig,
     telemetry: SpeechVisualizerTelemetry,
     size: Dp,
     compact: Boolean,
-    showVisemeBadge: Boolean,
+    showBadge: Boolean,
     primaryColor: Color,
     secondaryColor: Color,
     tertiaryColor: Color,
+    onStatsUpdated: ((GlobalformRuntimeStats) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val pose = remember(telemetry.currentViseme) {
-        PhonemeVisemeEngine.visemePose(telemetry.currentViseme)
-    }
-    val energyBoost = telemetry.energy.coerceIn(0.15f, 1f)
+    var glslFallbackTriggered by remember(config.engine) { mutableStateOf(false) }
+    val useGpuGlsl = !compact &&
+        !glslFallbackTriggered &&
+        (config.engine == GlobalformRenderEngine.GPU_GLSL_FALLBACK ||
+            config.engine == GlobalformRenderEngine.GPU_GLSL_ADAPTIVE)
 
-    // Smooth spring-driven articulatory mouth parameters (realistic non-jittery lip sync)
-    val jawOpen by animateFloatAsState(
-        targetValue = (pose.jawOpen * (0.65f + energyBoost * 0.45f)).coerceIn(0.03f, 1f),
-        animationSpec = spring(dampingRatio = 0.66f, stiffness = 480f),
-        label = "globalform_jaw"
-    )
-    val mouthWidth by animateFloatAsState(
-        targetValue = pose.mouthWidth.coerceIn(0.28f, 1f),
-        animationSpec = spring(dampingRatio = 0.70f, stiffness = 460f),
-        label = "globalform_width"
-    )
-    val lipRound by animateFloatAsState(
-        targetValue = pose.lipRound.coerceIn(0f, 1f),
-        animationSpec = spring(dampingRatio = 0.70f, stiffness = 440f),
-        label = "globalform_round"
-    )
-    val teethHint by animateFloatAsState(
-        targetValue = pose.teethHint,
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = 420f),
-        label = "globalform_teeth"
-    )
-    val tongueHint by animateFloatAsState(
-        targetValue = pose.tongueHint,
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = 420f),
-        label = "globalform_tongue"
-    )
-
-    val infiniteTransition = rememberInfiniteTransition(label = "globalform_aura")
-    val auraPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (PI * 2.0).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "globalform_aura_phase"
-    )
-    val blinkCycle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "globalform_blink"
-    )
-    // Crisp, natural eye blink lasting ~4% of the 4.2s cycle
-    val eyeOpenFactor = if (blinkCycle in 0.92f..0.96f) {
-        val local = abs(blinkCycle - 0.94f) / 0.02f
-        local.coerceIn(0.12f, 1f)
-    } else {
-        1f
-    }
-
-    val desc = "Animação modo Global Globalform com visema ${telemetry.currentViseme.badge}"
+    val desc = "Globo Espectral 3D Globalform (${config.code}) — ${config.style.title}"
 
     Column(
         modifier = modifier
@@ -639,226 +599,63 @@ private fun GlobalformVisemeVisualizer(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Box(
-            modifier = Modifier.size(size),
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val w = this.size.width
-                val h = this.size.height
-                val maxR = minOf(w, h) / 2f
-                if (maxR <= 4f) return@Canvas
-                val center = Offset(w / 2f, h / 2f)
-
-                // 1) Layered holographic acoustic aura responding to vocal energy & phoneme formant
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            primaryColor.copy(alpha = 0.28f + energyBoost * 0.22f),
-                            secondaryColor.copy(alpha = 0.14f + lipRound * 0.08f),
-                            Color.Transparent
-                        ),
-                        center = center,
-                        radius = maxR
-                    ),
-                    radius = maxR,
-                    center = center
-                )
-
-                // Outer segmented holographic halo rings
-                val headR = maxR * 0.74f
-                val outerRingR = maxR * (0.86f + energyBoost * 0.07f)
-                drawCircle(
-                    color = primaryColor.copy(alpha = 0.55f),
-                    radius = headR,
-                    center = center,
-                    style = Stroke(width = if (compact) 1.6.dp.toPx() else 2.2.dp.toPx())
-                )
-                for (arcIdx in 0 until 4) {
-                    val startAngle = Math.toDegrees(auraPhase.toDouble()).toFloat() + arcIdx * 90f
-                    drawArc(
-                        color = if (arcIdx % 2 == 0) primaryColor.copy(alpha = 0.65f) else tertiaryColor.copy(alpha = 0.55f),
-                        startAngle = startAngle,
-                        sweepAngle = 52f,
-                        useCenter = false,
-                        topLeft = Offset(center.x - outerRingR, center.y - outerRingR),
-                        size = Size(outerRingR * 2f, outerRingR * 2f),
-                        style = Stroke(width = if (compact) 1.5.dp.toPx() else 2.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                }
-
-                // Subtle cheek harmonic telemetry filaments (6 micro bars flanking mouth)
-                if (!compact) {
-                    val samples = telemetry.waveformSamples
-                    for (side in listOf(-1f, 1f)) {
-                        for (b in 0 until 4) {
-                            val s = samples.getOrElse(b * 3) { energyBoost }
-                            val x = center.x + side * (headR * (0.68f + b * 0.06f))
-                            val halfLen = headR * (0.06f + s * 0.14f)
-                            drawLine(
-                                color = secondaryColor.copy(alpha = 0.48f),
-                                start = Offset(x, center.y + headR * 0.18f - halfLen),
-                                end = Offset(x, center.y + headR * 0.18f + halfLen),
-                                strokeWidth = 1.6.dp.toPx(),
-                                cap = StrokeCap.Round
+            if (useGpuGlsl) {
+                GlobalformGlslTextureView(
+                    config = config,
+                    telemetry = telemetry,
+                    primaryColor = primaryColor,
+                    secondaryColor = secondaryColor,
+                    tertiaryColor = tertiaryColor,
+                    onStatsUpdated = onStatsUpdated,
+                    onFallbackToCache = {
+                        glslFallbackTriggered = true
+                        onStatsUpdated?.invoke(
+                            GlobalformRuntimeStats(
+                                activeBackendLabel = "Cache 3D (Fallback)",
+                                isGpuGlslActive = false,
+                                fps = 60,
+                                qualityTier = "Compatível"
                             )
-                        }
-                    }
-                }
-
-                // 2) Expressive Holographic Eyes & Emotion-Reactive Brows
-                val eyeY = center.y - headR * 0.24f
-                val eyeSpread = headR * 0.32f
-                val eyeW = headR * 0.18f
-                val eyeH = (headR * 0.13f * eyeOpenFactor).coerceAtLeast(1.8.dp.toPx())
-
-                val leftBrowTilt = when (telemetry.emotionCue) {
-                    VisualizerEmotionCue.CURIOUS -> -headR * 0.05f
-                    VisualizerEmotionCue.ENTHUSIASTIC -> -headR * 0.04f
-                    VisualizerEmotionCue.FOCUSED -> headR * 0.03f
-                    VisualizerEmotionCue.NEUTRAL -> 0f
-                }
-                val rightBrowTilt = when (telemetry.emotionCue) {
-                    VisualizerEmotionCue.CURIOUS -> -headR * 0.01f
-                    VisualizerEmotionCue.ENTHUSIASTIC -> -headR * 0.04f
-                    VisualizerEmotionCue.FOCUSED -> headR * 0.03f
-                    VisualizerEmotionCue.NEUTRAL -> 0f
-                }
-
-                for (side in listOf(-1f, 1f)) {
-                    val ex = center.x + side * eyeSpread
-                    val tilt = if (side < 0f) leftBrowTilt else rightBrowTilt
-                    // Luminous eye pill
-                    drawRoundRect(
-                        color = primaryColor.copy(alpha = 0.92f),
-                        topLeft = Offset(ex - eyeW / 2f, eyeY - eyeH / 2f),
-                        size = Size(eyeW, eyeH),
-                        cornerRadius = CornerRadius(eyeH / 2f, eyeH / 2f)
-                    )
-                    // Subtle expressive brow arc
-                    val browPath = Path().apply {
-                        val browY = eyeY - headR * 0.14f + tilt
-                        moveTo(ex - eyeW * 0.65f, browY + if (telemetry.emotionCue == VisualizerEmotionCue.ENTHUSIASTIC) headR * 0.02f else 0f)
-                        quadraticTo(
-                            ex,
-                            browY - headR * 0.05f,
-                            ex + eyeW * 0.65f,
-                            browY
                         )
-                    }
-                    drawPath(
-                        path = browPath,
-                        color = secondaryColor.copy(alpha = 0.72f),
-                        style = Stroke(width = if (compact) 1.3.dp.toPx() else 1.8.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                }
-
-                // 3) Parametric Articulatory Viseme Mouth (Globalform Core)
-                val mouthCenterY = center.y + headR * 0.24f
-                val halfMouthW = headR * (0.19f + mouthWidth * 0.25f) * (1f - lipRound * 0.24f)
-                val upperLift = headR * (0.04f + jawOpen * 0.12f + lipRound * 0.06f)
-                val lowerDrop = headR * (0.05f + jawOpen * 0.30f)
-                val smileCurve = when (telemetry.emotionCue) {
-                    VisualizerEmotionCue.ENTHUSIASTIC -> -headR * 0.045f
-                    VisualizerEmotionCue.CURIOUS -> -headR * 0.015f
-                    else -> 0f
-                }
-
-                val leftCorner = Offset(center.x - halfMouthW, mouthCenterY + smileCurve)
-                val rightCorner = Offset(center.x + halfMouthW, mouthCenterY + smileCurve)
-
-                val mouthPath = Path().apply {
-                    moveTo(leftCorner.x, leftCorner.y)
-                    // Upper lip arch (Cupid's bow softened when lips round for OH / OO)
-                    cubicTo(
-                        center.x - halfMouthW * 0.48f,
-                        mouthCenterY - upperLift,
-                        center.x + halfMouthW * 0.48f,
-                        mouthCenterY - upperLift,
-                        rightCorner.x,
-                        rightCorner.y
-                    )
-                    // Lower jaw / lip contour
-                    cubicTo(
-                        center.x + halfMouthW * (0.55f - lipRound * 0.12f),
-                        mouthCenterY + lowerDrop,
-                        center.x - halfMouthW * (0.55f - lipRound * 0.12f),
-                        mouthCenterY + lowerDrop,
-                        leftCorner.x,
-                        leftCorner.y
-                    )
-                    close()
-                }
-
-                // Inner glowing oral cavity (deepens with jaw opening)
-                if (jawOpen > 0.08f) {
-                    drawPath(
-                        path = mouthPath,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                primaryColor.copy(alpha = 0.24f + jawOpen * 0.30f),
-                                tertiaryColor.copy(alpha = 0.16f + jawOpen * 0.22f)
-                            ),
-                            startY = mouthCenterY - upperLift,
-                            endY = mouthCenterY + lowerDrop
+                    },
+                    modifier = Modifier.matchParentSize()
+                )
+            } else {
+                GlobalformCached3DCanvas(
+                    config = config,
+                    telemetry = telemetry,
+                    primaryColor = primaryColor,
+                    secondaryColor = secondaryColor,
+                    tertiaryColor = tertiaryColor,
+                    compact = compact,
+                    onFpsUpdated = { fps ->
+                        onStatsUpdated?.invoke(
+                            GlobalformRuntimeStats(
+                                activeBackendLabel = if (glslFallbackTriggered) "Cache 3D (Fallback)" else "Cache 3D",
+                                isGpuGlslActive = false,
+                                fps = fps,
+                                qualityTier = if (compact) "Compacto" else "Cache 3D"
+                            )
                         )
-                    )
-                }
-
-                // Subtle upper teeth articulation cue (for EE, II, FV, LTS)
-                if (teethHint > 0.22f && jawOpen > 0.14f) {
-                    val teethW = halfMouthW * 1.15f
-                    val teethH = (lowerDrop * 0.28f).coerceAtLeast(1.8.dp.toPx())
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = (teethHint * 0.52f).coerceIn(0f, 0.55f)),
-                        topLeft = Offset(center.x - teethW / 2f, mouthCenterY - upperLift * 0.42f),
-                        size = Size(teethW, teethH),
-                        cornerRadius = CornerRadius(teethH / 2f, teethH / 2f)
-                    )
-                }
-
-                // Subtle tongue articulation arc (for AA, LTS)
-                if (tongueHint > 0.20f && jawOpen > 0.22f) {
-                    val tongueW = halfMouthW * 0.92f
-                    val tongueY = mouthCenterY + lowerDrop * 0.55f
-                    val tonguePath = Path().apply {
-                        moveTo(center.x - tongueW / 2f, tongueY)
-                        quadraticTo(
-                            center.x,
-                            tongueY - lowerDrop * 0.36f * tongueHint,
-                            center.x + tongueW / 2f,
-                            tongueY
-                        )
-                    }
-                    drawPath(
-                        path = tonguePath,
-                        color = secondaryColor.copy(alpha = 0.55f),
-                        style = Stroke(width = if (compact) 1.5.dp.toPx() else 2.2.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                }
-
-                // Crisp neon holographic lip outline
-                drawPath(
-                    path = mouthPath,
-                    brush = Brush.horizontalGradient(
-                        listOf(secondaryColor, primaryColor, tertiaryColor, primaryColor, secondaryColor)
-                    ),
-                    style = Stroke(
-                        width = if (compact) 1.8.dp.toPx() else 2.6.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
-                    )
+                    },
+                    modifier = Modifier.matchParentSize()
                 )
             }
         }
 
-        if (showVisemeBadge) {
+        if (showBadge) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
             ) {
                 val wordSuffix = telemetry.currentWord.take(18).takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
                 Text(
-                    text = "Globalform · Visema ${telemetry.currentViseme.badge}$wordSuffix",
+                    text = "Globalform 3D (${config.compactCode}) · ${config.style.shortLabel.substringAfter("· ")}$wordSuffix",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
@@ -867,3 +664,4 @@ private fun GlobalformVisemeVisualizer(
         }
     }
 }
+
