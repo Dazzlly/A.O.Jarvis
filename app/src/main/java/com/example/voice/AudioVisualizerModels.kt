@@ -57,7 +57,7 @@ enum class AudioVisualizerSource {
 }
 
 /**
- * Axis 1 (1..4): 3D geometric aesthetic of the Globalform Spectral Globe.
+ * Axis 1 (1..5): 3D geometric aesthetic of the Globalform Spectral Globe.
  */
 enum class GlobalformStyle(
     val index: Int,
@@ -88,10 +88,16 @@ enum class GlobalformStyle(
         shortLabel = "4 · Cristal",
         title = "Poliedro cristalino 3D facetado",
         description = "Icosaedro geométrico facetado com iluminação 3D direcional e arestas nítidas."
+    ),
+    NEURAL_ATOM(
+        index = 5,
+        shortLabel = "5 · Neural ⚛",
+        title = "Rede Neural & Átomo 3D em movimento",
+        description = "Sinapses cerebrais com impulsos elétricos, pontos saltando como linhas nos picos e órbitas atômicas com elétrons."
     );
 
     companion object {
-        val DEFAULT: GlobalformStyle = GEODESIC_HOLO
+        val DEFAULT: GlobalformStyle = NEURAL_ATOM
 
         fun fromNameOrDefault(raw: String?): GlobalformStyle {
             if (raw.isNullOrBlank()) return DEFAULT
@@ -104,7 +110,7 @@ enum class GlobalformStyle(
 }
 
 /**
- * Axis 2 (1..3): 3D rendering backend & caching strategy for Globalform.
+ * Axis 2 (1..5): 3D rendering backend & caching strategy for Globalform.
  */
 enum class GlobalformRenderEngine(
     val index: Int,
@@ -114,25 +120,37 @@ enum class GlobalformRenderEngine(
 ) {
     GPU_GLSL_FALLBACK(
         index = 1,
-        shortLabel = "1 · GLSL + Cache",
-        title = "OpenGL ES + GLSL com fallback 3D em cache",
-        description = "Shaders GLSL reais na GPU com fallback instantâneo para malha 3D em cache."
+        shortLabel = "1 · GLSL Shader",
+        title = "OpenGL ES Shader volumétrico + fallback 3D",
+        description = "Raymarching GLSL suave na GPU (ótimo para Plasma/Cristal) com fallback automático para Cache 3D."
     ),
     CACHED_3D_MESH(
         index = 2,
         shortLabel = "2 · Cache 3D",
-        title = "Malha 3D pré-calculada em cache",
-        description = "Topologia 3D pré-calculada em memória (zero alocação, máxima compatibilidade)."
+        title = "Cache 3D Vetorial (Canvas HD)",
+        description = "Malha, sinapses e partículas pré-calculadas em RAM com altíssima nitidez visual e 100% de compatibilidade."
     ),
     GPU_GLSL_ADAPTIVE(
         index = 3,
         shortLabel = "3 · GLSL Auto",
-        title = "GLSL na GPU com ajuste automático",
-        description = "Shaders GLSL monitorando tempo de quadro para ajustar densidade automaticamente."
+        title = "GLSL Shader na GPU com ajuste de FPS",
+        description = "Shader volumétrico monitorando o tempo de quadro para ajustar densidade automaticamente."
+    ),
+    GPU_OPENGL_VECTOR(
+        index = 4,
+        shortLabel = "4 · GPU Vetor",
+        title = "GPU OpenGL ES Vetorial (Linhas & Pontos 3D)",
+        description = "Renderiza sinapses, raios saltando, órbitas e partículas direto na GPU (GL_LINES + GL_POINTS) com nitidez cristalina e fallback 3D."
+    ),
+    PRE_BAKED_MOTION_CACHE(
+        index = 5,
+        shortLabel = "5 · Pré-Gravado",
+        title = "Cache de Movimento Pré-Gravado (Keyframes 3D)",
+        description = "180 quadros-chave de rotação 3D, órbitas de elétrons e fases sinápticas pré-calculados para uso mínimo de CPU."
     );
 
     companion object {
-        val DEFAULT: GlobalformRenderEngine = GPU_GLSL_FALLBACK
+        val DEFAULT: GlobalformRenderEngine = CACHED_3D_MESH
 
         fun fromNameOrDefault(raw: String?): GlobalformRenderEngine {
             if (raw.isNullOrBlank()) return DEFAULT
@@ -145,7 +163,8 @@ enum class GlobalformRenderEngine(
 }
 
 /**
- * Axis 3 (1..3): How the 3D Spectral Globe deforms and moves with real/emulated audio.
+ * Axis 3 (1..4): How the 3D Spectral Globe deforms and moves with real/emulated audio.
+ * All modes obey the Silence Gate: zero spikes during silence, smooth continuous 3D rotation only.
  */
 enum class GlobalformReactivity(
     val index: Int,
@@ -157,23 +176,29 @@ enum class GlobalformReactivity(
         index = 1,
         shortLabel = "1 · Harmônica",
         title = "Deformação harmônica 3D por frequência",
-        description = "Harmônicos esféricos 3D modulados pelas bandas de áudio e cadência da fala."
+        description = "No silêncio gira suave; na fala aplica harmônicos esféricos 3D por bandas de frequência."
     ),
     RADIAL_SPIKES(
         index = 2,
         shortLabel = "2 · Picos",
         title = "Picos radiais intensos por volume",
-        description = "Extrusão radial pronunciada dos vértices e partículas nos picos sonoros."
+        description = "No silêncio circula calmo; na voz extruda vértices e linhas radiais acompanhando cada pico."
     ),
     DYNAMIC_WAVES(
         index = 3,
         shortLabel = "3 · Ondas 3D",
         title = "Rotação dinâmica com ondas suaves",
-        description = "Rotação giroscópica fluida com frentes de onda suaves percorrendo a esfera."
+        description = "Rotação giroscópica fluida contínua com frentes de onda suaves percorrendo a esfera ao falar."
+    ),
+    NEURAL_SPIKE_RAYS(
+        index = 4,
+        shortLabel = "4 · Impulsos+Raios",
+        title = "Impulsos neurais e pontos saltando como linhas",
+        description = "No silêncio gira como átomo calmo; na fala dispara raios-linha dos nós ativos e acelera impulsos pelas sinapses."
     );
 
     companion object {
-        val DEFAULT: GlobalformReactivity = HARMONIC_CADENCE
+        val DEFAULT: GlobalformReactivity = NEURAL_SPIKE_RAYS
 
         fun fromNameOrDefault(raw: String?): GlobalformReactivity {
             if (raw.isNullOrBlank()) return DEFAULT
@@ -185,39 +210,203 @@ enum class GlobalformReactivity(
     }
 }
 
+/**
+ * Composable layer mixer allowing the user to blend Neural Synapses, Jumping Spike-Lines,
+ * Atomic Orbits + Electrons, Geodesic Wireframe, Fibonacci Particles, and Core Glow freely
+ * on top of any base 3D style.
+ */
+data class GlobalformMixLayers(
+    val showNeuralSynapses: Boolean = true,
+    val showSpikeLines: Boolean = true,
+    val showAtomicOrbits: Boolean = true,
+    val showGeodesicMesh: Boolean = false,
+    val showFibonacciParticles: Boolean = true,
+    val showCoreGlow: Boolean = true,
+    val rayIntensity: Float = 1.0f,
+    val orbitSpeed: Float = 1.0f,
+    val synapseDensity: Float = 0.72f
+) {
+    fun clamped(): GlobalformMixLayers = copy(
+        rayIntensity = rayIntensity.coerceIn(0.3f, 1.8f),
+        orbitSpeed = orbitSpeed.coerceIn(0.3f, 2.0f),
+        synapseDensity = synapseDensity.coerceIn(0.2f, 1.0f)
+    )
+
+    fun serialize(): String {
+        val c = clamped()
+        val flags = listOf(
+            if (c.showNeuralSynapses) "1" else "0",
+            if (c.showSpikeLines) "1" else "0",
+            if (c.showAtomicOrbits) "1" else "0",
+            if (c.showGeodesicMesh) "1" else "0",
+            if (c.showFibonacciParticles) "1" else "0",
+            if (c.showCoreGlow) "1" else "0"
+        ).joinToString(",")
+        return "$flags|${"%.2f".format(java.util.Locale.US, c.rayIntensity)}|${"%.2f".format(java.util.Locale.US, c.orbitSpeed)}|${"%.2f".format(java.util.Locale.US, c.synapseDensity)}"
+    }
+
+    companion object {
+        fun defaultFor(
+            style: GlobalformStyle,
+            reactivity: GlobalformReactivity = GlobalformReactivity.NEURAL_SPIKE_RAYS
+        ): GlobalformMixLayers {
+            val spikeDefault = reactivity == GlobalformReactivity.RADIAL_SPIKES ||
+                reactivity == GlobalformReactivity.NEURAL_SPIKE_RAYS
+            return when (style) {
+                GlobalformStyle.GEODESIC_HOLO -> GlobalformMixLayers(
+                    showNeuralSynapses = false,
+                    showSpikeLines = spikeDefault,
+                    showAtomicOrbits = false,
+                    showGeodesicMesh = true,
+                    showFibonacciParticles = false,
+                    showCoreGlow = true,
+                    rayIntensity = 0.95f,
+                    orbitSpeed = 1.0f,
+                    synapseDensity = 0.55f
+                )
+                GlobalformStyle.LIQUID_PLASMA -> GlobalformMixLayers(
+                    showNeuralSynapses = false,
+                    showSpikeLines = false,
+                    showAtomicOrbits = false,
+                    showGeodesicMesh = false,
+                    showFibonacciParticles = false,
+                    showCoreGlow = true,
+                    rayIntensity = 0.85f,
+                    orbitSpeed = 0.95f,
+                    synapseDensity = 0.50f
+                )
+                GlobalformStyle.JARVIS_PARTICLES -> GlobalformMixLayers(
+                    showNeuralSynapses = false,
+                    showSpikeLines = spikeDefault,
+                    showAtomicOrbits = true,
+                    showGeodesicMesh = false,
+                    showFibonacciParticles = true,
+                    showCoreGlow = true,
+                    rayIntensity = 1.10f,
+                    orbitSpeed = 1.05f,
+                    synapseDensity = 0.65f
+                )
+                GlobalformStyle.CRYSTAL_POLYHEDRON -> GlobalformMixLayers(
+                    showNeuralSynapses = false,
+                    showSpikeLines = false,
+                    showAtomicOrbits = false,
+                    showGeodesicMesh = true,
+                    showFibonacciParticles = false,
+                    showCoreGlow = true,
+                    rayIntensity = 0.90f,
+                    orbitSpeed = 0.95f,
+                    synapseDensity = 0.50f
+                )
+                GlobalformStyle.NEURAL_ATOM -> GlobalformMixLayers(
+                    showNeuralSynapses = true,
+                    showSpikeLines = true,
+                    showAtomicOrbits = true,
+                    showGeodesicMesh = false,
+                    showFibonacciParticles = true,
+                    showCoreGlow = true,
+                    rayIntensity = 1.15f,
+                    orbitSpeed = 1.0f,
+                    synapseDensity = 0.78f
+                )
+            }
+        }
+
+        fun deserialize(raw: String?, fallback: GlobalformMixLayers): GlobalformMixLayers {
+            if (raw.isNullOrBlank()) return fallback
+            return runCatching {
+                val parts = raw.split("|")
+                val flags = parts.getOrNull(0)?.split(",") ?: return fallback
+                if (flags.size < 6) return fallback
+                GlobalformMixLayers(
+                    showNeuralSynapses = flags[0] == "1",
+                    showSpikeLines = flags[1] == "1",
+                    showAtomicOrbits = flags[2] == "1",
+                    showGeodesicMesh = flags[3] == "1",
+                    showFibonacciParticles = flags[4] == "1",
+                    showCoreGlow = flags[5] == "1",
+                    rayIntensity = parts.getOrNull(1)?.toFloatOrNull() ?: fallback.rayIntensity,
+                    orbitSpeed = parts.getOrNull(2)?.toFloatOrNull() ?: fallback.orbitSpeed,
+                    synapseDensity = parts.getOrNull(3)?.toFloatOrNull() ?: fallback.synapseDensity
+                ).clamped()
+            }.getOrDefault(fallback)
+        }
+    }
+}
+
 data class GlobalformPreset(
     val label: String,
     val config: GlobalformConfig
 )
 
 /**
- * Full 3-axis configuration for the 3D Globalform Spectral Globe (4 × 3 × 3 = 36 combinations).
+ * Full 3-axis + Layer Mixer configuration for the 3D Globalform Spectral Globe
+ * (5 Styles × 5 Render Engines × 4 Reactivity modes = 100 base combinations + custom layer mixing).
  */
 data class GlobalformConfig(
     val style: GlobalformStyle = GlobalformStyle.DEFAULT,
     val engine: GlobalformRenderEngine = GlobalformRenderEngine.DEFAULT,
-    val reactivity: GlobalformReactivity = GlobalformReactivity.DEFAULT
+    val reactivity: GlobalformReactivity = GlobalformReactivity.DEFAULT,
+    val layers: GlobalformMixLayers = GlobalformMixLayers.defaultFor(style, reactivity)
 ) {
-    val code: String get() = "${style.index}, ${engine.index}, ${reactivity.index}"
-    val compactCode: String get() = "${style.index}·${engine.index}·${reactivity.index}"
+    val isCustomMix: Boolean
+        get() = layers != GlobalformMixLayers.defaultFor(style, reactivity)
+
+    val code: String
+        get() = if (isCustomMix) "${style.index}, ${engine.index}, ${reactivity.index} + Mix"
+        else "${style.index}, ${engine.index}, ${reactivity.index}"
+
+    val compactCode: String
+        get() = if (isCustomMix) "${style.index}·${engine.index}·${reactivity.index}+M"
+        else "${style.index}·${engine.index}·${reactivity.index}"
+
+    fun withStyleResetLayers(newStyle: GlobalformStyle): GlobalformConfig = copy(
+        style = newStyle,
+        layers = GlobalformMixLayers.defaultFor(newStyle, reactivity)
+    )
 
     companion object {
         val DEFAULT = GlobalformConfig()
 
-        fun fromIndices(styleIndex: Int, engineIndex: Int, reactivityIndex: Int): GlobalformConfig =
-            GlobalformConfig(
-                style = GlobalformStyle.fromIndex(styleIndex),
-                engine = GlobalformRenderEngine.fromIndex(engineIndex),
-                reactivity = GlobalformReactivity.fromIndex(reactivityIndex)
+        fun fromIndices(
+            styleIndex: Int,
+            engineIndex: Int,
+            reactivityIndex: Int,
+            layersOverride: GlobalformMixLayers? = null
+        ): GlobalformConfig {
+            val s = GlobalformStyle.fromIndex(styleIndex)
+            val e = GlobalformRenderEngine.fromIndex(engineIndex)
+            val r = GlobalformReactivity.fromIndex(reactivityIndex)
+            return GlobalformConfig(
+                style = s,
+                engine = e,
+                reactivity = r,
+                layers = layersOverride ?: GlobalformMixLayers.defaultFor(s, r)
             )
+        }
 
         val QUICK_PRESETS: List<GlobalformPreset> = listOf(
-            GlobalformPreset("1·1·1 Geodésico", fromIndices(1, 1, 1)),
-            GlobalformPreset("2·1·1 Plasma", fromIndices(2, 1, 1)),
-            GlobalformPreset("3·1·1 JARVIS", fromIndices(3, 1, 1)),
-            GlobalformPreset("4·1·2 Cristal", fromIndices(4, 1, 2)),
-            GlobalformPreset("3·2·3 Leve Cache", fromIndices(3, 2, 3)),
-            GlobalformPreset("1·3·2 Auto GPU", fromIndices(1, 3, 2))
+            GlobalformPreset("5·4·4 Neural Átomo (GPU Vetor)", fromIndices(5, 4, 4)),
+            GlobalformPreset("5·2·4 Neural Átomo (Cache HD)", fromIndices(5, 2, 4)),
+            GlobalformPreset("5·5·4 Neural Pré-Gravado", fromIndices(5, 5, 4)),
+            GlobalformPreset("3·2·2 JARVIS Picos", fromIndices(3, 2, 2)),
+            GlobalformPreset(
+                "Híbrido 3+1+5 (Rede+Geo+Raios)",
+                fromIndices(
+                    5, 2, 4,
+                    layersOverride = GlobalformMixLayers(
+                        showNeuralSynapses = true,
+                        showSpikeLines = true,
+                        showAtomicOrbits = true,
+                        showGeodesicMesh = true,
+                        showFibonacciParticles = true,
+                        showCoreGlow = true,
+                        rayIntensity = 1.25f,
+                        orbitSpeed = 1.05f,
+                        synapseDensity = 0.80f
+                    )
+                )
+            ),
+            GlobalformPreset("1·2·2 Geodésico Picos", fromIndices(1, 2, 2))
         )
     }
 }

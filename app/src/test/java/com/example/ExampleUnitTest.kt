@@ -930,27 +930,53 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun globalform3DConfigAndMeshCache_validates36CombinationsAndUnitGeometry() {
-        // 1) All 4 styles × 3 engines × 3 reactivity modes = 36 distinct combinations
+    fun globalform3DConfigAndMeshCache_validates100CombinationsMixerSilenceGateAndCaches() {
+        // 1) All 5 styles × 5 engines × 4 reactivity modes = 100 distinct base combinations
         val allCodes = mutableSetOf<String>()
-        for (s in 1..4) {
-            for (e in 1..3) {
-                for (r in 1..3) {
+        for (s in 1..5) {
+            for (e in 1..5) {
+                for (r in 1..4) {
                     val cfg = com.example.voice.GlobalformConfig.fromIndices(s, e, r)
                     allCodes.add(cfg.code)
                 }
             }
         }
-        assertEquals(36, allCodes.size)
+        assertEquals(100, allCodes.size)
 
-        val jarvisCombo = com.example.voice.GlobalformConfig.fromIndices(3, 1, 1)
-        assertEquals("3, 1, 1", jarvisCombo.code)
-        assertEquals(com.example.voice.GlobalformStyle.JARVIS_PARTICLES, jarvisCombo.style)
-        assertEquals(com.example.voice.GlobalformRenderEngine.GPU_GLSL_FALLBACK, jarvisCombo.engine)
-        assertEquals(com.example.voice.GlobalformReactivity.HARMONIC_CADENCE, jarvisCombo.reactivity)
-        assertTrue(com.example.voice.GlobalformConfig.QUICK_PRESETS.any { it.config == jarvisCombo })
+        val neuralGpuCombo = com.example.voice.GlobalformConfig.fromIndices(5, 4, 4)
+        assertEquals("5, 4, 4", neuralGpuCombo.code)
+        assertEquals(com.example.voice.GlobalformStyle.NEURAL_ATOM, neuralGpuCombo.style)
+        assertEquals(com.example.voice.GlobalformRenderEngine.GPU_OPENGL_VECTOR, neuralGpuCombo.engine)
+        assertEquals(com.example.voice.GlobalformReactivity.NEURAL_SPIKE_RAYS, neuralGpuCombo.reactivity)
+        assertTrue(com.example.voice.GlobalformConfig.QUICK_PRESETS.any { it.config == neuralGpuCombo })
 
-        // 2) Pre-cached 3D meshes have valid topology and normalized unit-sphere vertices
+        val jarvis322 = com.example.voice.GlobalformConfig.fromIndices(3, 2, 2)
+        assertEquals("3, 2, 2", jarvis322.code)
+        assertTrue(com.example.voice.GlobalformConfig.QUICK_PRESETS.any { it.config == jarvis322 })
+
+        // 2) Layer Mixer serialization round-trip & custom mix detection
+        val customLayers = com.example.voice.GlobalformMixLayers(
+            showNeuralSynapses = true,
+            showSpikeLines = true,
+            showAtomicOrbits = true,
+            showGeodesicMesh = true,
+            showFibonacciParticles = false,
+            showCoreGlow = true,
+            rayIntensity = 1.45f,
+            orbitSpeed = 1.35f,
+            synapseDensity = 0.85f
+        )
+        val serialized = customLayers.serialize()
+        val restored = com.example.voice.GlobalformMixLayers.deserialize(
+            raw = serialized,
+            fallback = com.example.voice.GlobalformMixLayers()
+        )
+        assertEquals(customLayers, restored)
+        val mixedCfg = neuralGpuCombo.copy(layers = customLayers)
+        assertTrue(mixedCfg.isCustomMix)
+        assertTrue(mixedCfg.code.contains("+ Mix"))
+
+        // 3) Pre-cached 3D meshes, Neural Network graph, and 180-keyframe pre-baked motion cache
         val crystal = com.example.ui.components.Globalform3DMeshCache.crystalMesh
         assertEquals(42, crystal.vertexCount)
         assertEquals(80, crystal.triangleCount)
@@ -972,25 +998,59 @@ class ExampleUnitTest {
         assertEquals(240, particles.pointCount)
         assertEquals(3, particles.rings.size)
 
-        // 3) Audio displacement math stays finite and bounded across all 3 reactivity modes
-        val sampleTelemetry = com.example.voice.SpeechVisualizerTelemetry(
+        val neural = com.example.ui.components.Globalform3DMeshCache.neuralGraph
+        assertEquals(168, neural.nodeCount)
+        assertTrue("Neural graph must have synaptic edges", neural.synapseCount > 150)
+        assertTrue("Neural graph must have electric impulse pathways", neural.impulseCount >= 24)
+
+        val motionCache = com.example.ui.components.Globalform3DMeshCache.motionKeyframeCache
+        assertEquals(180, motionCache.keyframeCount)
+        assertEquals(180 * 9, motionCache.rotMatrices.size)
+        assertEquals(180 * 6 * 3, motionCache.electronPositions.size)
+
+        // 4) Strict Silence Gate: zero spikes and unit radial scale (1.0f) during silence
+        val silentTelemetry = com.example.voice.SpeechVisualizerTelemetry(
+            isActive = true,
+            source = com.example.voice.AudioVisualizerSource.MICROPHONE,
+            energy = 0.05f,
+            currentViseme = com.example.voice.SpeechViseme.SILENCE
+        )
+        assertEquals(0f, com.example.ui.components.Globalform3DMeshCache.computeAudioReactivityGain(silentTelemetry), 0.0001f)
+        val silentBands = com.example.ui.components.Globalform3DMeshCache.extractAudioBands(silentTelemetry)
+        for (react in com.example.voice.GlobalformReactivity.entries) {
+            val silentScale = com.example.ui.components.Globalform3DMeshCache.computeRadialScale(
+                nx = 0.577f, ny = 0.577f, nz = 0.577f,
+                timeSec = 2.4f, bands = silentBands, reactivity = react
+            )
+            assertEquals("Silent radial scale must remain 1.0f for $react", 1.0f, silentScale, 0.0001f)
+        }
+        assertEquals(
+            0f,
+            com.example.ui.components.Globalform3DMeshCache.computeSpikeRayLength(
+                nodeIndex = 12, nx = 0.577f, ny = 0.577f, nz = 0.577f,
+                timeSec = 2.4f, bands = silentBands, audioGain = 0f,
+                reactivity = com.example.voice.GlobalformReactivity.NEURAL_SPIKE_RAYS, rayIntensity = 1.5f
+            ),
+            0.0001f
+        )
+
+        // 5) Active voice telemetry drives finite, bounded 3D deformation across all 4 reactivity modes
+        val activeTelemetry = com.example.voice.SpeechVisualizerTelemetry(
             isActive = true,
             source = com.example.voice.AudioVisualizerSource.TTS_SPEECH,
             energy = 0.85f,
             currentViseme = com.example.voice.SpeechViseme.AA
         )
-        val bands = com.example.ui.components.Globalform3DMeshCache.extractAudioBands(sampleTelemetry)
+        val activeGain = com.example.ui.components.Globalform3DMeshCache.computeAudioReactivityGain(activeTelemetry)
+        assertTrue("Active speech must open silence gate", activeGain > 0.7f)
+        val activeBands = com.example.ui.components.Globalform3DMeshCache.extractAudioBands(activeTelemetry)
         for (react in com.example.voice.GlobalformReactivity.entries) {
             val scale = com.example.ui.components.Globalform3DMeshCache.computeRadialScale(
-                nx = 0.577f,
-                ny = 0.577f,
-                nz = 0.577f,
-                timeSec = 2.4f,
-                bands = bands,
-                reactivity = react
+                nx = 0.577f, ny = 0.577f, nz = 0.577f,
+                timeSec = 2.4f, bands = activeBands, reactivity = react
             )
             assertFalse(scale.isNaN())
-            assertTrue("Scale $scale out of bounds for $react", scale in 0.68f..1.52f)
+            assertTrue("Scale $scale out of bounds for $react", scale in 0.74f..1.54f)
         }
     }
 }

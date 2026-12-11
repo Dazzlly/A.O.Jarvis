@@ -283,7 +283,7 @@ fun AudioVisualizerSettingsCard(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "Globo 3D atual (${globalformConfig.code}): ${globalformConfig.style.shortLabel.substringAfter("· ")}",
+                                        text = "Globo 3D (${globalformConfig.code}): ${globalformConfig.style.shortLabel.substringAfter("· ")} · ${globalformConfig.engine.shortLabel.substringAfter("· ")}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.weight(1f)

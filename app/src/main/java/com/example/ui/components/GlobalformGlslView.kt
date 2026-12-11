@@ -39,6 +39,8 @@ private data class GlslRenderSnapshot(
     val styleIndex: Int,
     val reactivityIndex: Int,
     val adaptiveQuality: Boolean,
+    val orbitSpeed: Float,
+    val audioGain: Float,
     val energy: Float,
     val lowBand: Float,
     val midBand: Float,
@@ -79,6 +81,8 @@ fun GlobalformGlslTextureView(
                 styleIndex = config.style.index,
                 reactivityIndex = config.reactivity.index,
                 adaptiveQuality = config.engine == GlobalformRenderEngine.GPU_GLSL_ADAPTIVE,
+                orbitSpeed = config.layers.orbitSpeed,
+                audioGain = bands.audioGain,
                 energy = bands.energy,
                 lowBand = bands.lowBand,
                 midBand = bands.midBand,
@@ -96,6 +100,8 @@ fun GlobalformGlslTextureView(
             styleIndex = config.style.index,
             reactivityIndex = config.reactivity.index,
             adaptiveQuality = config.engine == GlobalformRenderEngine.GPU_GLSL_ADAPTIVE,
+            orbitSpeed = config.layers.orbitSpeed,
+            audioGain = bands.audioGain,
             energy = bands.energy,
             lowBand = bands.lowBand,
             midBand = bands.midBand,
@@ -273,6 +279,9 @@ private class GlslRenderThread(
             GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
 
             val startNs = System.nanoTime()
+            var lastFrameNs = startNs
+            var orbitTimeSec = 0f
+            var smoothAudioGain = 0f
             var smoothedFrameMs = 16.6f
             var qualityFactor = 1.0f // 1.0 = Alta, 0.72 = Média, 0.48 = Eco
             var frameCount = 0
@@ -280,8 +289,14 @@ private class GlslRenderThread(
 
             while (running && !isInterrupted) {
                 val frameStartNs = System.nanoTime()
-                val elapsedSec = (frameStartNs - startNs) / 1_000_000_000f
+                val dt = ((frameStartNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                lastFrameNs = frameStartNs
                 val snap = snapshotRef.get()
+                orbitTimeSec += dt * snap.orbitSpeed.coerceIn(0.3f, 2.0f)
+
+                val blend = if (snap.audioGain > smoothAudioGain) 0.34f else 0.13f
+                val nextGain = smoothAudioGain + (snap.audioGain - smoothAudioGain) * blend
+                smoothAudioGain = if (nextGain < 0.004f && snap.audioGain <= 0.001f) 0f else nextGain
 
                 // Adaptive quality monitor for Engine 3 (GPU_GLSL_ADAPTIVE)
                 if (snap.adaptiveQuality) {
@@ -302,12 +317,18 @@ private class GlslRenderThread(
 
                 GLES20.glUseProgram(program)
                 GLES20.glUniform2f(uResolution, vw.toFloat(), vh.toFloat())
-                GLES20.glUniform1f(uTime, elapsedSec)
+                GLES20.glUniform1f(uTime, orbitTimeSec)
                 GLES20.glUniform1f(uStyle, snap.styleIndex.toFloat())
                 GLES20.glUniform1f(uReactivity, snap.reactivityIndex.toFloat())
                 GLES20.glUniform1f(uQuality, qualityFactor)
-                GLES20.glUniform4f(uAudio, snap.energy, snap.lowBand, snap.midBand, snap.highBand)
-                GLES20.glUniform1f(uCadence, snap.cadence)
+                GLES20.glUniform4f(
+                    uAudio,
+                    snap.energy * smoothAudioGain,
+                    snap.lowBand * smoothAudioGain,
+                    snap.midBand * smoothAudioGain,
+                    snap.highBand * smoothAudioGain
+                )
+                GLES20.glUniform1f(uCadence, snap.cadence * smoothAudioGain)
                 GLES20.glUniform3f(uPrimary, snap.r1, snap.g1, snap.b1)
                 GLES20.glUniform3f(uSecondary, snap.r2, snap.g2, snap.b2)
                 GLES20.glUniform3f(uTertiary, snap.r3, snap.g3, snap.b3)
@@ -456,28 +477,32 @@ private class GlslRenderThread(
 
             float audioDisplacement(vec3 n, float t) {
                 float energy = uAudio.x;
+                if (energy <= 0.005) return 0.0;
                 float lowB = uAudio.y;
                 float midB = uAudio.z;
                 float highB = uAudio.w;
 
                 if (uReactivity < 1.5) {
-                    // 1: Spherical harmonic 3D deformation driven by frequency bands & speech cadence
                     float h1 = sin(n.x * 3.4 + t * 2.6) * cos(n.y * 3.1 - t * 1.9) * lowB;
                     float h2 = sin(n.y * 4.6 + n.z * 4.2 + t * 3.8) * midB;
-                    float h3 = cos(n.x * 5.8 - n.z * 5.4 - t * 4.9) * highB * uCadence;
-                    return (h1 * 0.16 + h2 * 0.12 + h3 * 0.09) * (0.45 + energy * 0.85);
+                    float h3 = cos(n.x * 5.8 - n.z * 5.4 - t * 4.9) * highB * (0.4 + uCadence);
+                    return (h1 * 0.16 + h2 * 0.12 + h3 * 0.09) * (0.35 + energy * 0.85);
                 } else if (uReactivity < 2.5) {
-                    // 2: Sharp radial spikes pulsing with volume peaks
                     float s1 = abs(sin(n.x * 5.5 + n.y * 4.8 + t * 4.2));
                     float s2 = abs(cos(n.z * 6.0 - n.y * 4.4 - t * 3.6));
                     float spike = s1 * s2;
                     return spike * spike * (0.22 + energy * 0.48 + highB * 0.18) - 0.05 * energy;
-                } else {
-                    // 3: Smooth dynamic traveling 3D surface waves
+                } else if (uReactivity < 3.5) {
                     float polar = acos(clamp(n.y, -1.0, 1.0));
                     float w1 = sin(polar * 5.0 - t * 4.4) * (0.07 + midB * 0.11);
                     float w2 = cos((n.x + n.z) * 3.2 + t * 2.5) * (0.05 + lowB * 0.08);
-                    return (w1 + w2) * (0.55 + energy * 0.65);
+                    return (w1 + w2) * (0.45 + energy * 0.65);
+                } else {
+                    // 4: Neural impulses + sharp radial bursts on audio peaks
+                    float s1 = abs(sin(n.x * 6.4 + n.y * 5.2 + t * 4.6));
+                    float s2 = abs(cos(n.z * 6.8 - n.x * 4.9 - t * 3.9));
+                    float burst = pow(s1 * s2, 3.0);
+                    return burst * (0.26 + energy * 0.60 + highB * 0.24);
                 }
             }
 
@@ -485,7 +510,6 @@ private class GlslRenderThread(
             float crystalFacetDist(vec3 p, float baseR, float t) {
                 vec3 n = normalize(p + vec3(1e-5));
                 float disp = audioDisplacement(n, t);
-                // Quantize direction onto octahedral/icosahedral facet normals
                 vec3 a = abs(p);
                 float dOct = (a.x + a.y + a.z) * 0.57735;
                 float dCube = max(a.x, max(a.y, a.z));
@@ -497,7 +521,7 @@ private class GlslRenderThread(
             float mapScene(vec3 p, float t, float speedMult) {
                 vec3 q = rotate3D(p, t, speedMult);
                 float baseR = 0.78 + uAudio.x * 0.06;
-                if (uStyle > 3.5) {
+                if (uStyle > 3.5 && uStyle < 4.5) {
                     return crystalFacetDist(q, baseR, t);
                 }
                 vec3 n = normalize(q + vec3(1e-5));
@@ -506,7 +530,7 @@ private class GlslRenderThread(
             }
 
             vec3 calcNormal(vec3 p, float t, float speedMult) {
-                float eps = (uStyle > 3.5) ? 0.008 : 0.015;
+                float eps = (uStyle > 3.5 && uStyle < 4.5) ? 0.008 : 0.015;
                 vec2 e = vec2(eps, 0.0);
                 return normalize(vec3(
                     mapScene(p + e.xyy, t, speedMult) - mapScene(p - e.xyy, t, speedMult),
@@ -640,7 +664,7 @@ private class GlslRenderThread(
                             + mix(uPrimary, vec3(1.0), 0.55) * core;
                         col = col * 0.45 + surf;
                         alpha = max(alpha, clamp(0.28 + particle * 0.72 + fresnel * 0.35 + core * 0.5, 0.0, 1.0));
-                    } else {
+                    } else if (uStyle < 4.5) {
                         // STYLE 4: Faceted Crystal 3D Polyhedron
                         float crystalEdge = pow(1.0 - abs(dot(nSurf, nSphere)), 0.75);
                         vec3 facetCol = mix(uSecondary * 0.55, uPrimary, 0.35 + diff * 0.65);
@@ -651,17 +675,30 @@ private class GlslRenderThread(
                             + mix(uPrimary, vec3(1.0), 0.4) * crystalEdge * 0.65;
                         col = surf;
                         alpha = clamp(0.86 + fresnel * 0.14, 0.0, 1.0);
+                    } else {
+                        // STYLE 5: Neural Network & Atom 3D Sphere (synaptic filaments + electric pulses)
+                        float syn = geodesicGrid(nSphere * 1.15);
+                        float pulse = pow(0.5 + 0.5 * sin(nSphere.x * 11.0 + nSphere.y * 9.0 - uTime * (2.5 + energy * 4.0)), 6.0);
+                        vec3 synCol = mix(uSecondary, uPrimary, 0.55 + fresnel * 0.45);
+                        vec3 impulseCol = mix(uTertiary, vec3(1.0), 0.65);
+                        float core = exp(-radialLen * radialLen * 10.0) * (0.72 + energy * 0.45);
+                        vec3 surf = synCol * syn * (0.78 + energy * 0.55)
+                            + impulseCol * syn * pulse * (0.85 + energy * 0.85)
+                            + mix(uPrimary, vec3(1.0), 0.50) * core
+                            + uPrimary * fresnel * 0.62;
+                        col = col * 0.40 + surf;
+                        alpha = max(alpha, clamp(0.32 + syn * 0.68 + fresnel * 0.40 + core * 0.55, 0.0, 1.0));
                     }
                 }
 
-                // Style 3 (JARVIS): Overlay 3 tilted 3D gyroscopic orbital rings around the sphere
-                if (uStyle > 2.5 && uStyle < 3.5) {
-                    float r1 = ringGlow(ro, rd, 1.04 + energy * 0.09, 0.42, 0.18, uTime * 1.10);
-                    float r2 = ringGlow(ro, rd, 1.14 + energy * 0.11, -0.58, 1.05, -uTime * 0.88);
-                    float r3 = ringGlow(ro, rd, 1.22 + energy * 0.12, 1.18, -0.45, uTime * 0.72);
+                // Style 3 (JARVIS) & Style 5 (Neural Atom): Overlay 3 tilted 3D orbital rings
+                if ((uStyle > 2.5 && uStyle < 3.5) || uStyle > 4.5) {
+                    float r1 = ringGlow(ro, rd, 1.06 + energy * 0.09, 0.46, 0.18, uTime * 1.05);
+                    float r2 = ringGlow(ro, rd, 1.15 + energy * 0.11, -0.56, 1.06, -uTime * 0.86);
+                    float r3 = ringGlow(ro, rd, 1.24 + energy * 0.12, 1.16, -0.48, uTime * 0.72);
                     vec3 ringsCol = uPrimary * r1 + uSecondary * r2 + uTertiary * r3;
                     float ringsAlpha = clamp((r1 + r2 + r3) * 0.95, 0.0, 1.0);
-                    col += ringsCol * (0.75 + energy * 0.55);
+                    col += ringsCol * (0.72 + energy * 0.55);
                     alpha = max(alpha, ringsAlpha);
                 }
 

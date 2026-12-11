@@ -128,14 +128,23 @@ data class JarvisSettings(
     val audioVisualizerMode: com.example.voice.AudioVisualizerMode = com.example.voice.AudioVisualizerMode.DEFAULT,
     val globalformStyle: com.example.voice.GlobalformStyle = com.example.voice.GlobalformStyle.DEFAULT,
     val globalformEngine: com.example.voice.GlobalformRenderEngine = com.example.voice.GlobalformRenderEngine.DEFAULT,
-    val globalformReactivity: com.example.voice.GlobalformReactivity = com.example.voice.GlobalformReactivity.DEFAULT
+    val globalformReactivity: com.example.voice.GlobalformReactivity = com.example.voice.GlobalformReactivity.DEFAULT,
+    val globalformLayersSerialized: String = ""
 ) {
     val globalformConfig: com.example.voice.GlobalformConfig
-        get() = com.example.voice.GlobalformConfig(
-            style = globalformStyle,
-            engine = globalformEngine,
-            reactivity = globalformReactivity
-        )
+        get() {
+            val defaultLayers = com.example.voice.GlobalformMixLayers.defaultFor(globalformStyle, globalformReactivity)
+            val resolvedLayers = com.example.voice.GlobalformMixLayers.deserialize(
+                raw = globalformLayersSerialized,
+                fallback = defaultLayers
+            )
+            return com.example.voice.GlobalformConfig(
+                style = globalformStyle,
+                engine = globalformEngine,
+                reactivity = globalformReactivity,
+                layers = resolvedLayers
+            )
+        }
 
     val widgetPreferences: com.example.widget.WidgetPreferences
         get() = com.example.widget.WidgetPreferences(
@@ -201,6 +210,7 @@ class SettingsDataStore(private val context: Context) {
         val GLOBALFORM_STYLE = stringPreferencesKey("globalform_style")
         val GLOBALFORM_ENGINE = stringPreferencesKey("globalform_engine")
         val GLOBALFORM_REACTIVITY = stringPreferencesKey("globalform_reactivity")
+        val GLOBALFORM_LAYERS = stringPreferencesKey("globalform_layers")
     }
 
     val settingsFlow: Flow<JarvisSettings> = context.jarvisDataStore.data.map { prefs ->
@@ -288,7 +298,8 @@ class SettingsDataStore(private val context: Context) {
             ),
             globalformReactivity = com.example.voice.GlobalformReactivity.fromNameOrDefault(
                 prefs[Keys.GLOBALFORM_REACTIVITY]
-            )
+            ),
+            globalformLayersSerialized = prefs[Keys.GLOBALFORM_LAYERS] ?: ""
         )
     }
 
@@ -537,6 +548,7 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.GLOBALFORM_STYLE] = config.style.name
             prefs[Keys.GLOBALFORM_ENGINE] = config.engine.name
             prefs[Keys.GLOBALFORM_REACTIVITY] = config.reactivity.name
+            prefs[Keys.GLOBALFORM_LAYERS] = config.layers.serialize()
             if (alsoActivateGlobalformMode) {
                 prefs[Keys.AUDIO_VISUALIZER_MODE] = com.example.voice.AudioVisualizerMode.GLOBALFORM.name
             }

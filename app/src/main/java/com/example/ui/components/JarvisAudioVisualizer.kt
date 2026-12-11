@@ -563,12 +563,13 @@ private fun CircularRadialAudioVisualizer(
 }
 
 /**
- * Mode 4: Animação modo Global (Globalform 3D — Globo Espectral Geométrico em Tempo Real).
+ * Mode 4: Animação modo Global (Globalform 3D — Globo Espectral Neural-Atômico em Tempo Real).
  *
- * Replaces the 2D face completely with a real 3D geometric sphere/globe rendered via:
- * - GPU OpenGL ES 2.0 + GLSL shaders (Engines 1 & 3) on a transparent TextureView, or
- * - Pre-cached 3D geodesic / Fibonacci / crystal mesh projection (Engine 2, compact banners,
- *   or seamless zero-crash fallback if EGL/GLES is unavailable).
+ * Supports all 5 render engines:
+ * - Engine 1 & 3: GPU OpenGL ES 2.0 Raymarching GLSL Shader + fallback
+ * - Engine 2: Cache 3D Vetorial (Canvas HD)
+ * - Engine 4: GPU OpenGL ES 2.0 Vetorial (GL_LINES + GL_POINTS) + fallback
+ * - Engine 5: Cache de Movimento Pré-Gravado (180 keyframes em RAM)
  */
 @Composable
 private fun Globalform3DSpectralGlobeVisualizer(
@@ -583,11 +584,15 @@ private fun Globalform3DSpectralGlobeVisualizer(
     onStatsUpdated: ((GlobalformRuntimeStats) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    var glslFallbackTriggered by remember(config.engine) { mutableStateOf(false) }
+    var gpuFallbackTriggered by remember(config.engine) { mutableStateOf(false) }
+    val useGpuVector = !compact &&
+        !gpuFallbackTriggered &&
+        config.engine == GlobalformRenderEngine.GPU_OPENGL_VECTOR
     val useGpuGlsl = !compact &&
-        !glslFallbackTriggered &&
+        !gpuFallbackTriggered &&
         (config.engine == GlobalformRenderEngine.GPU_GLSL_FALLBACK ||
             config.engine == GlobalformRenderEngine.GPU_GLSL_ADAPTIVE)
+    val usePreBakedCache = config.engine == GlobalformRenderEngine.PRE_BAKED_MOTION_CACHE
 
     val desc = "Globo Espectral 3D Globalform (${config.code}) — ${config.style.title}"
 
@@ -604,47 +609,85 @@ private fun Globalform3DSpectralGlobeVisualizer(
                 .clip(CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            if (useGpuGlsl) {
-                GlobalformGlslTextureView(
-                    config = config,
-                    telemetry = telemetry,
-                    primaryColor = primaryColor,
-                    secondaryColor = secondaryColor,
-                    tertiaryColor = tertiaryColor,
-                    onStatsUpdated = onStatsUpdated,
-                    onFallbackToCache = {
-                        glslFallbackTriggered = true
-                        onStatsUpdated?.invoke(
-                            GlobalformRuntimeStats(
-                                activeBackendLabel = "Cache 3D (Fallback)",
-                                isGpuGlslActive = false,
-                                fps = 60,
-                                qualityTier = "Compatível"
+            when {
+                useGpuVector -> {
+                    GlobalformVectorGlTextureView(
+                        config = config,
+                        telemetry = telemetry,
+                        primaryColor = primaryColor,
+                        secondaryColor = secondaryColor,
+                        tertiaryColor = tertiaryColor,
+                        onStatsUpdated = onStatsUpdated,
+                        onFallbackToCache = {
+                            gpuFallbackTriggered = true
+                            onStatsUpdated?.invoke(
+                                GlobalformRuntimeStats(
+                                    activeBackendLabel = "Cache 3D (Fallback)",
+                                    isGpuGlslActive = false,
+                                    fps = 60,
+                                    qualityTier = "Compatível"
+                                )
                             )
-                        )
-                    },
-                    modifier = Modifier.matchParentSize()
-                )
-            } else {
-                GlobalformCached3DCanvas(
-                    config = config,
-                    telemetry = telemetry,
-                    primaryColor = primaryColor,
-                    secondaryColor = secondaryColor,
-                    tertiaryColor = tertiaryColor,
-                    compact = compact,
-                    onFpsUpdated = { fps ->
-                        onStatsUpdated?.invoke(
-                            GlobalformRuntimeStats(
-                                activeBackendLabel = if (glslFallbackTriggered) "Cache 3D (Fallback)" else "Cache 3D",
-                                isGpuGlslActive = false,
-                                fps = fps,
-                                qualityTier = if (compact) "Compacto" else "Cache 3D"
+                        },
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
+
+                useGpuGlsl -> {
+                    GlobalformGlslTextureView(
+                        config = config,
+                        telemetry = telemetry,
+                        primaryColor = primaryColor,
+                        secondaryColor = secondaryColor,
+                        tertiaryColor = tertiaryColor,
+                        onStatsUpdated = onStatsUpdated,
+                        onFallbackToCache = {
+                            gpuFallbackTriggered = true
+                            onStatsUpdated?.invoke(
+                                GlobalformRuntimeStats(
+                                    activeBackendLabel = "Cache 3D (Fallback)",
+                                    isGpuGlslActive = false,
+                                    fps = 60,
+                                    qualityTier = "Compatível"
+                                )
                             )
-                        )
-                    },
-                    modifier = Modifier.matchParentSize()
-                )
+                        },
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
+
+                else -> {
+                    GlobalformCached3DCanvas(
+                        config = config,
+                        telemetry = telemetry,
+                        primaryColor = primaryColor,
+                        secondaryColor = secondaryColor,
+                        tertiaryColor = tertiaryColor,
+                        compact = compact,
+                        usePreBakedMotionCache = usePreBakedCache,
+                        onFpsUpdated = { fps ->
+                            val backendLabel = when {
+                                gpuFallbackTriggered -> "Cache 3D (Fallback)"
+                                usePreBakedCache -> "Pré-Gravado 3D"
+                                else -> "Cache 3D HD"
+                            }
+                            val tierLabel = when {
+                                compact -> "Compacto"
+                                usePreBakedCache -> "180 Keyframes"
+                                else -> "Vetorial HD"
+                            }
+                            onStatsUpdated?.invoke(
+                                GlobalformRuntimeStats(
+                                    activeBackendLabel = backendLabel,
+                                    isGpuGlslActive = false,
+                                    fps = fps,
+                                    qualityTier = tierLabel
+                                )
+                            )
+                        },
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
             }
         }
 

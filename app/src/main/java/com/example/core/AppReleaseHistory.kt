@@ -16,6 +16,16 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.11.10",
+            versionCode = 32,
+            headline = "Globo 3D Neural-Atômico ⚛, Pontos Saltando como Linhas, Mixer de Camadas & Novos Motores",
+            changes = listOf(
+                "Novo Estilo 5 (Rede Neural & Átomo 3D ⚛) e Reação 4 (Impulsos Neurais + Pontos Saltando como Linhas): filamentos sinápticos com impulsos elétricos luminosos, 3 órbitas atômicas com 6 elétrons girando e pontos que saltam para fora em linhas brilhantes nos picos de voz.",
+                "Comportamento Silêncio vs Fala (Silence Gate): em silêncio ou nas pausas entre palavras, os picos e raios zeram completamente enquanto o globo segue girando/circulando de forma contínua e fluida como um átomo neural vivo.",
+                "2 novos motores comparáveis lado a lado no Laboratório 3D: Motor 4 GPU OpenGL ES Vetorial (GL_LINES + GL_POINTS direto na GPU com nitidez cristalina e fallback 3D) e Motor 5 Cache de Movimento Pré-Gravado (180 keyframes cíclicos em RAM), além do novo Mixer de Camadas 3D com 6 camadas combináveis e 3 controles deslizantes."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.11.9",
             versionCode = 31,
             headline = "Globo Espectral 3D Globalform (OpenGL ES/GLSL + Cache 3D) & Área de Testes Interativa",

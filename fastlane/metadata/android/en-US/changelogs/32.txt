@@ -1,0 +1,5 @@
+v1.11.10 (Build 32):
+• New Neural-Atom 3D Globe: 3D neural network with glowing synaptic impulses, 3 atomic orbits with electrons, and points leaping outward as glowing lines on voice peaks.
+• Smart Silence Gate: zero sound spikes during silence while preserving smooth 3D orbital circulation.
+• New 3D Lab render engines: GPU OpenGL Vector (crisp GL_LINES + GL_POINTS on GPU), HD 3D Cache, and Pre-Baked Motion Cache (180 keyframes).
+• Interactive 3D Layer Mixer to blend neural web, rays, orbits, mesh, and particles live.

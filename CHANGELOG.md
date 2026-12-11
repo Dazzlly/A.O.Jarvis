@@ -6,6 +6,17 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.11.10] - Build 32
+### Adicionado & Aprimorado (Globo 3D Neural-Atômico ⚛, Mixer de Camadas & Novos Motores GPU/Cache)
+- **Novo Estilo 5 (`Rede Neural & Átomo 3D ⚛`) & Reação 4 (`Impulsos Neurais + Pontos Saltando como Linhas`)**: combina rede neural tridimensional estilo cérebro (`CachedNeuralGraph` com filamentos sinápticos e impulsos elétricos percorrendo as conexões), 3 órbitas atômicas inclinadas com 6 elétrons luminosos em movimento contínuo e **pontos que saltam para fora como linhas radiais brilhantes** durante os picos de voz.
+- **Silence Gate (Silêncio Calmo vs Voz Reativa)**: no silêncio ou pausas entre palavras, todas as reações sonoras (picos e raios) zeram suavemente sem congelar o globo — mantendo apenas o giro orbital 3D suave e os elétrons circulando.
+- **2 Novos Motores de Renderização 3D (agora 5 motores comparáveis no Laboratório 3D)**:
+  - **Motor 4 — GPU OpenGL ES Vetorial (`GlobalformVectorGlTextureView`)**: renderiza sinapses, raios saltando, malha geodésica, órbitas e partículas direto na GPU via `GLES20.GL_LINES` e `GLES20.GL_POINTS` com nitidez vetorial cristalina e fallback automático para Cache 3D.
+  - **Motor 5 — Cache de Movimento Pré-Gravado (`GlobalformMotionKeyframeCache`)**: 180 quadros-chave cíclicos pré-calculados em RAM (matrizes de rotação 3×3, órbitas dos 6 elétrons e fases de impulsos sinápticos) para uso mínimo de CPU.
+- **Mixer de Camadas 3D & Simulador de Silêncio no Laboratório 3D**: misture livremente 6 camadas (*Rede Neural*, *Pontos → Linhas*, *Órbitas Átomo ⚛*, *Malha Geodésica*, *Partículas 3D* e *Núcleo*), ajuste 3 sliders (*Tamanho dos Raios*, *Velocidade do Giro 3D* e *Densidade de Sinapses*), teste **Silêncio (Só Giro)**, **Fala + Pausas**, **Picos & Raios** e **Voz Real (TTS)** e salve combinações híbridas (ex.: `5·4·4`, `5·2·4`, `5·5·4`, `3·2·2` e `Híbrido 3+1+5`).
+
+---
+
 ## [1.11.9] - Build 31
 ### Aprimorado & Adicionado (Globo Espectral 3D Globalform & Área de Testes Interativa)
 - **Globo Espectral 3D real no lugar do rosto 2D**: o modo **4. Globalform** agora renderiza uma forma geométrica 3D tridimensional (sem rosto 2D) reagindo em tempo real ao microfone, fala/leitura TTS e Gemini Live/HUD.
