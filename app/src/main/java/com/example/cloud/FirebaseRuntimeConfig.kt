@@ -91,6 +91,7 @@ object FirebaseRuntimeConfig {
 
     @Synchronized
     fun initializeFromSavedConfigOnly(context: Context): Boolean {
+        if (!FirebaseToggle.isEnabled(context)) return false
         val appContext = context.applicationContext
         if (FirebaseApp.getApps(appContext).isNotEmpty()) return true
         val saved = readSavedConfig(appContext) ?: return false
@@ -103,6 +104,8 @@ object FirebaseRuntimeConfig {
 
     @Synchronized
     fun ensureFirebaseInitialized(context: Context, appCheckIntent: Intent? = null): Boolean {
+        // Firebase opcional: toggle desligado = nunca inicializa.
+        if (!FirebaseToggle.isEnabled(context)) return false
         val appContext = context.applicationContext
         val alreadyRunning = FirebaseApp.getApps(appContext).isNotEmpty()
         val initialized = if (alreadyRunning) {

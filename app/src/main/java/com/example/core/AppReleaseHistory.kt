@@ -16,6 +16,17 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.12.0",
+            versionCode = 33,
+            headline = "Upd-Friday: Permissões completas, Firebase opcional, LLM offline no aparelho e ponte PC",
+            changes = listOf(
+                "Central de Permissões com as 3 listas do Android (acesso especial, runtime em lote e outras) e ferramentas reais para a IA: SMS, ligação, notificações, localização, contatos, Tasker, shell/root e bloqueio de tela.",
+                "Firebase opcional com toggle manual em Configurações: desligado, nada do Firebase inicializa e o app funciona 100% local. Padrão desligado; ativação manual pelo usuário.",
+                "Modelo LLM offline rodando no próprio aparelho via MediaPipe: baixar com progresso, carregar e conversar sem rede e sem depender de Ollama/PC; no modo Somente Offline o Jarvis usa esse modelo.",
+                "Ponte com a futura versão PC preparada (protocolo v3, negociação de capacidades e sincronização) e arquivo de regras de IA renomeado para .ai-crules."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.11.10",
             versionCode = 32,
             headline = "Globo 3D Neural-Atômico ⚛, Pontos Saltando como Linhas, Mixer de Camadas & Novos Motores",

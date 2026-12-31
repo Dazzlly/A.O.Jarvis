@@ -6,6 +6,16 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.12.0] - Build 33
+### Adicionado (Branch Upd-Friday: Permissões completas, Firebase opcional, LLM offline no aparelho, ponte PC v3)
+- **Central de Permissões (as 3 listas do Android)**: Acesso especial (todos os arquivos, sobrepor, Não Perturbar, escrever configurações, ler notificações, instalar apps, alarme exato, dados de uso, bateria, administrador do aparelho, NFC, PiP), Gestão de permissões runtime em lote (agenda, atividade física, câmera, contatos, dispositivos por perto, fotos/vídeos/áudio opcionais, localização, microfone, notificações, chamadas, saúde, SMS, telefone) e Outras permissões declaradas/documentadas (WireGuard, Tasker, shell/root, carro, privilegiadas). Ferramentas reais para a IA: enviar/ler SMS, ligar, registro de chamadas, contatos, localização, Wi-Fi, notificações recentes, Tasker, shell/root e bloquear tela.
+- **Firebase opcional de verdade**: toggle manual em Configurações; desligado, nada do Firebase inicializa e o app abre 100% local. Sem google-services.json o plugin já não era aplicado no build. Padrão desligado; ativação manual pelo usuário.
+- **Modelo offline no aparelho (MediaPipe LLM Inference)**: baixar modelo .task com progresso/retomada/SHA-256 opcional, carregar e conversar 100% offline no celular, sem depender de Ollama/PC. No modo Somente Offline o Jarvis usa esse modelo. Ollama/GGUF continua como opção separada.
+- **Ponte PC v3 preparada**: interface/cliente Android (`DesktopBridgeClient`) para falar com a futura versão desktop, negociação de capacidades, schemas JSON, sincronização com tombstones e checklist do servidor PC em `desktop_bridge/PROTOCOL.md`.
+- **Regras de IA renomeadas** para `.ai-crules` (A.I. Creation Rules), atualizadas com o estado novo.
+
+---
+
 ## [1.11.10] - Build 32
 ### Adicionado & Aprimorado (Globo 3D Neural-Atômico ⚛, Mixer de Camadas & Novos Motores GPU/Cache)
 - **Novo Estilo 5 (`Rede Neural & Átomo 3D ⚛`) & Reação 4 (`Impulsos Neurais + Pontos Saltando como Linhas`)**: combina rede neural tridimensional estilo cérebro (`CachedNeuralGraph` com filamentos sinápticos e impulsos elétricos percorrendo as conexões), 3 órbitas atômicas inclinadas com 6 elétrons luminosos em movimento contínuo e **pontos que saltam para fora como linhas radiais brilhantes** durante os picos de voz.

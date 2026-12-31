@@ -1053,7 +1053,44 @@ class ExampleUnitTest {
             assertTrue("Scale $scale out of bounds for $react", scale in 0.74f..1.54f)
         }
     }
+
+    @Test
+    fun updFridayPermissionsCatalogAndOnDeviceContracts() {
+        // As 3 listas do Android existem e têm rótulos claros
+        assertEquals(3, com.example.core.PermissionGroup.entries.size)
+        assertTrue(com.example.core.PermissionGroup.entries.all { it.label.isNotBlank() })
+
+        // Runtime em lote cobre as permissões pedidas (SMS, telefone, mídia, saúde...)
+        val runtime = com.example.core.FullPermissionsCatalog.allRuntimePermissions().toList()
+        assertTrue(runtime.contains(android.Manifest.permission.SEND_SMS))
+        assertTrue(runtime.contains(android.Manifest.permission.CALL_PHONE))
+        assertTrue(runtime.contains(android.Manifest.permission.RECORD_AUDIO))
+        assertEquals(runtime.size, runtime.distinct().size)
+
+        // Catálogo do modelo no aparelho: arquivos .task com URL https
+        val models = com.example.localmodels.OnDeviceModelCatalog.MODELS
+        assertTrue(models.isNotEmpty())
+        models.forEach { spec ->
+            assertTrue(spec.fileName.endsWith(".task"))
+            assertTrue(spec.downloadUrl.startsWith("https://"))
+            assertTrue(spec.minRamGb >= 4)
+        }
+
+        // HMAC da ponte PC confere com vetor conhecido (RFC 4231, caso 2)
+        assertEquals(
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+            com.example.voice.HttpDesktopBridgeClient.hmacSha256Hex(
+                key = "Jefe",
+                message = "what do ya want for nothing?"
+            )
+        )
+        assertTrue(
+            com.example.voice.HttpDesktopBridgeClient.CAPABILITIES.contains("ondevice_llm")
+        )
+
+        // Release history no topo corresponde à build atual
+        val top = com.example.core.AppReleaseHistory.entries.first()
+        assertEquals(com.example.BuildConfig.VERSION_CODE, top.versionCode)
+        assertEquals(com.example.BuildConfig.VERSION_NAME, top.versionName)
+    }
 }
-
-
-

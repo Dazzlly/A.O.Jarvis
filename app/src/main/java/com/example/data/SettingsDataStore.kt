@@ -41,6 +41,21 @@ enum class RoutingMode(val label: String, val description: String) {
     )
 }
 
+/**
+ * Onde o modo offline roda (decisão do Lucas, 2026-12-31):
+ * padrão é SÓ o aparelho; direcionar para um PC na LAN é opção posterior.
+ */
+enum class OfflineMode(val label: String, val description: String) {
+    ON_DEVICE(
+        label = "Offline no dispositivo móvel",
+        description = "LLM rodando 100% no celular (MediaPipe), sem PC e sem rede"
+    ),
+    LAN_PC(
+        label = "Offline em LAN pelo PC",
+        description = "Direciona para o Ollama de um PC na rede local (integração posterior)"
+    )
+}
+
 enum class AppThemeMode(
     val label: String,
     val subtitle: String,
@@ -83,6 +98,7 @@ fun normalizeSupportedGeminiModel(rawModel: String?): String {
 
 data class JarvisSettings(
     val routingMode: RoutingMode = RoutingMode.AUTO,
+    val offlineMode: OfflineMode = OfflineMode.ON_DEVICE,
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
     val liveVoiceName: String = "CHARON",
     val ollamaBaseUrl: String = "http://192.168.1.100:11434",
@@ -164,6 +180,7 @@ class SettingsDataStore(private val context: Context) {
 
     private object Keys {
         val ROUTING_MODE = stringPreferencesKey("routing_mode")
+        val OFFLINE_MODE = stringPreferencesKey("offline_mode")
         val GEMINI_MODEL = stringPreferencesKey("gemini_model")
         val LIVE_VOICE_NAME = stringPreferencesKey("live_voice_name")
         val OLLAMA_BASE_URL = stringPreferencesKey("ollama_base_url")
@@ -232,6 +249,9 @@ class SettingsDataStore(private val context: Context) {
 
         JarvisSettings(
             routingMode = routingMode,
+            offlineMode = runCatching {
+                OfflineMode.valueOf(prefs[Keys.OFFLINE_MODE] ?: OfflineMode.ON_DEVICE.name)
+            }.getOrDefault(OfflineMode.ON_DEVICE),
             geminiModel = normalizeSupportedGeminiModel(prefs[Keys.GEMINI_MODEL]),
             liveVoiceName = prefs[Keys.LIVE_VOICE_NAME] ?: "CHARON",
             ollamaBaseUrl = prefs[Keys.OLLAMA_BASE_URL] ?: "http://192.168.1.100:11434",
@@ -305,6 +325,10 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun updateRoutingMode(mode: RoutingMode) {
         context.jarvisDataStore.edit { it[Keys.ROUTING_MODE] = mode.name }
+    }
+
+    suspend fun updateOfflineMode(mode: OfflineMode) {
+        context.jarvisDataStore.edit { it[Keys.OFFLINE_MODE] = mode.name }
     }
 
     suspend fun updateGeminiModel(model: String) {

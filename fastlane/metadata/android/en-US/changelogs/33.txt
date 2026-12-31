@@ -1,0 +1,1 @@
+Full Permissions Center (special access, runtime and other) with real device tools for the AI. Optional Firebase with a manual toggle — the app runs 100% locally without it. On-device offline LLM (MediaPipe) with no Ollama/PC dependency. Bridge for the future PC version prepared.

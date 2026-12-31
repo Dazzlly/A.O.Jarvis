@@ -380,6 +380,16 @@ fun EnginesScreen(
             )
         }
 
+        // 0B-2. Firebase opcional (toggle manual; app funciona 100% sem ele)
+        item {
+            FirebaseToggleCard()
+        }
+
+        // 0B-3. Central de Permissões (as 3 listas do Android)
+        item {
+            PermissionsCenterCard()
+        }
+
         // 0C. Android Default Digital Assistant Configuration
         item {
             DefaultAssistantCard(

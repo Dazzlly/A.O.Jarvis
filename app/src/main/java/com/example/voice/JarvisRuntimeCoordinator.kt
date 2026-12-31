@@ -186,6 +186,7 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
         webResearchEngine = webResearchEngine,
         externalAiRepository = externalAiRepository,
         localModelDownloadManagerProvider = { localModelDownloadManager },
+        onDeviceModelEngineProvider = { onDeviceModelEngine },
         automationRepoProvider = { automationRepository },
         automationEngineProvider = { automationEngine },
         isBackgroundRunningProvider = { _voiceState.value.isBackgroundRunning },
@@ -236,6 +237,9 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
         ollamaEngine = ollamaEngine,
         networkEngineManager = networkEngineManager
     )
+    /** LLM offline no próprio aparelho (MediaPipe), sem depender de Ollama/PC. */
+    val onDeviceModelEngine: com.example.localmodels.OnDeviceModelEngine =
+        com.example.localmodels.OnDeviceModelEngine(appContext)
     val documentAnalyzerEngine: com.example.engine.DocumentAnalyzerEngine =
         com.example.engine.DocumentAnalyzerEngine(appContext)
     val everydayIntelligenceEngine: com.example.engine.EverydayIntelligenceEngine =

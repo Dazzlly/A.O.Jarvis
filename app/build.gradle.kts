@@ -150,8 +150,8 @@ android {
     applicationId = "com.aistudio.openjarvis.vkmqrx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 32
-    versionName = "1.11.10"
+    versionCode = 33
+    versionName = "1.12.0"
 
     buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${packageOAuthInfo.projectId}\"")
     buildConfigField("String", "GOOGLE_OAUTH_WEB_CLIENT_ID", "\"${packageOAuthInfo.webClientId}\"")
@@ -206,6 +206,13 @@ android {
     compose = true
     buildConfig = true
   }
+  // MediaPipe: bibliotecas nativas empacotadas e modelo .task sem compressão
+  packaging {
+    jniLibs { pickFirsts += "**/*.so" }
+  }
+  androidResources {
+    noCompress += "task"
+  }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
     includeInApk = false
@@ -257,6 +264,8 @@ dependencies {
   implementation(libs.googleid)
   implementation(libs.firebase.appcheck.recaptcha)
   implementation(libs.firebase.appcheck.debug)
+  // LLM offline no aparelho (MediaPipe LLM Inference, biblioteca empacotada no APK)
+  implementation(libs.mediapipe.tasks.genai)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.kotlinx.serialization.json)

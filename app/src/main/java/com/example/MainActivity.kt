@@ -73,12 +73,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // STEP 1: Configure App Check FIRST with launch intent (also ensures FirebaseApp init) before UI/ViewModels
-        runCatching { configureAppCheck(this, intent) }
-            .onFailure { Log.w(MAIN_TAG, "AppCheck init skipped: ${it.message}") }
-        runCatching { FirebaseRuntimeConfig.ensureFirebaseInitialized(this, appCheckIntent = intent) }
-        runCatching { CrashlyticsLogger.initialize(this) }
-            .onFailure { Log.w(MAIN_TAG, "Crashlytics init skipped: ${it.message}") }
+        // STEP 1: Firebase é OPCIONAL (toggle manual). Desligado = app 100% local,
+        // sem inicializar App Check/Firebase/Crashlytics.
+        if (com.example.cloud.FirebaseToggle.isEnabled(this)) {
+            runCatching { configureAppCheck(this, intent) }
+                .onFailure { Log.w(MAIN_TAG, "AppCheck init skipped: ${it.message}") }
+            runCatching { FirebaseRuntimeConfig.ensureFirebaseInitialized(this, appCheckIntent = intent) }
+            runCatching { CrashlyticsLogger.initialize(this) }
+                .onFailure { Log.w(MAIN_TAG, "Crashlytics init skipped: ${it.message}") }
+        } else {
+            Log.i(MAIN_TAG, "Firebase desligado manualmente: modo local.")
+        }
 
         // STEP 2: Check if launched via Android Default Digital Assistant gesture / ACTION_ASSIST
         handleAssistantLaunchIntent(intent)
