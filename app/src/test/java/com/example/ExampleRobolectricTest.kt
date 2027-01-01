@@ -21,7 +21,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [35])
 class ExampleRobolectricTest {
 
     @Test
@@ -377,12 +377,12 @@ class ExampleRobolectricTest {
         )
         assertEquals("com.aistudio.openjarvis.vk", wrongPkg)
 
-        // Deprecated Gemini models must auto-migrate to gemini-3.8-flash
-        assertEquals("gemini-3.8-flash", com.example.data.normalizeSupportedGeminiModel("gemini-2.0-flash"))
-        assertEquals("gemini-3.8-flash", com.example.data.normalizeSupportedGeminiModel("gemini-2.5-flash"))
-        assertEquals("gemini-3.8-flash", com.example.data.normalizeSupportedGeminiModel("gemini-1.5-pro"))
-        assertEquals("gemini-3.8-flash", com.example.data.normalizeSupportedGeminiModel(""))
-        assertEquals("gemini-4-argon", com.example.data.normalizeSupportedGeminiModel("gemini-4-argon"))
+        // Deprecated Gemini models must auto-migrate to gemini-2.5-flash
+        assertEquals("gemini-2.5-flash", com.example.data.normalizeSupportedGeminiModel("gemini-2.0-flash"))
+        assertEquals("gemini-2.5-flash", com.example.data.normalizeSupportedGeminiModel("gemini-2.5-flash"))
+        assertEquals("gemini-2.5-flash", com.example.data.normalizeSupportedGeminiModel("gemini-1.5-pro"))
+        assertEquals("gemini-2.5-flash", com.example.data.normalizeSupportedGeminiModel(""))
+        assertEquals("gemini-2.5-flash", com.example.data.normalizeSupportedGeminiModel("gemini-4-argon"))
     }
 
     @Test

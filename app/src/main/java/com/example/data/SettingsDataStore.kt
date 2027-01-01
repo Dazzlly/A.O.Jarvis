@@ -93,9 +93,13 @@ fun normalizeSupportedGeminiModel(rawModel: String?): String {
     val cleaned = rawModel?.trim().orEmpty()
     if (cleaned.isBlank()) return DEFAULT_GEMINI_MODEL
     val lower = cleaned.lowercase()
+    // Nomes inventados do legado e modelos antigos migram para o padrão real;
+    // modelos reais atuais (ex.: gemini-2.5-*) são preservados. Catálogo vivo: ponto 4.
     val isDeprecated = lower == "gemini-pro" ||
         lower.startsWith("gemini-1.") ||
-        lower.startsWith("gemini-2.")
+        lower.startsWith("gemini-2.0") ||
+        lower.startsWith("gemini-3.") ||
+        lower.startsWith("gemini-4")
     return if (isDeprecated) DEFAULT_GEMINI_MODEL else cleaned
 }
 

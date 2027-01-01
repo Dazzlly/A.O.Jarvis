@@ -6,8 +6,9 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
-## [Não lançado] - Correção de compilação do CI
+## [Não lançado] - Correções do CI
 ### Corrigido
+- Testes unitários: modelos Gemini legados/inventados migram para gemini-2.5-flash (ponto 4), org.json no classpath de teste para o parser da API direta (ponto 10) e Robolectric fixado no SDK 35 suportado.
 - Import do `ProgressListener` do MediaPipe no motor offline: pacote correto é `com.google.mediapipe.tasks.genai.llminference` (não `tasks.core`), que quebrava a compilação Kotlin no CI.
 
 ---
