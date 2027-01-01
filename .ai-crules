@@ -195,9 +195,18 @@ Diretórios auxiliares na raiz:
 --------------------------------------------------------------------------------
 4. REGRAS INVIOLÁVEIS DE BUILD, SEGURANÇA E POLÍTICAS
 --------------------------------------------------------------------------------
-1. NUNCA modificar ou apagar `debug.keystore`, `debug.keystore.base64`,
-   `signingConfigs` (`release` e `debugConfig`) ou suas atribuições em
-   `app/build.gradle.kts`.
+1. Assinatura (decisão do Lucas, 2026-12-31, ponto 3): chave de release
+   PRÓPRIA dele, gerada e guardada por ele — nunca gerar keystore com senha
+   inventada, nunca commitar chave/senha/base64, nunca pedir senha em chat.
+   O Gradle lê `ANDROID_KEYSTORE_PATH`/`ANDROID_KEYSTORE_PASSWORD`/
+   `ANDROID_KEY_ALIAS` (padrão `dazzlly`)/`ANDROID_KEY_PASSWORD`; no CI os
+   valores vêm dos GitHub Secrets `ANDROID_KEYSTORE_BASE64`,
+   `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`
+   (nomes antigos KEYSTORE_*/STORE_PASSWORD/KEY_PASSWORD, alias `upload`,
+   só como fallback de transição). Sem chave, build release cai para debug
+   com aviso (não publicável). GitHub Secrets NÃO é backup recuperável:
+   o backup offline do Lucas (2 lugares) é a fonte da verdade.
+   Passo a passo em `docs/signing-keystore.md`.
 2. NUNCA alterar `applicationId`, adicionar `productFlavors` ou mudar a pasta de
    saída dos APKs/AABs.
 3. NUNCA criar, editar ou commitar `local.properties` (o ambiente usa
@@ -479,10 +488,17 @@ menor risco (identidade do app é o applicationId; renomear pacote-fonte é
 refatoração separada). metadata.json segue legado do AI Studio por ora.
 Firebase/F-Droid: cadastrar o novo pacote com SHA-1/SHA-256 ao publicar.
 
-[PENDENTE 3] signingConfigs/debug.keystore "nunca modificar" é regra do AI
-Studio. Opções: manter; migrar para keystore próprio fora do repo com CI por
-secret. Recomendação: migrar quando for publicar fora do fluxo atual, com
-backup da chave atual.
+[DECIDIDO 3 — Lucas, 2026-12-31] Chave de assinatura própria dele ("minha
+própria chave; se isso for algo que deve ser guardado, o Secrets do GitHub
+serve pra isso, guarde lá também"). Configurado: Gradle lê env
+ANDROID_KEYSTORE_PATH/ANDROID_KEYSTORE_PASSWORD/ANDROID_KEY_ALIAS
+(padrão dazzlly)/ANDROID_KEY_PASSWORD com fallback debug honesto sem
+chave; workflow decodifica ANDROID_KEYSTORE_BASE64 dos GitHub Secrets
+(nomes antigos só como transição). Ele gera a chave, faz backup offline
+em 2 lugares e cadastra os 4 secrets — IA nunca gera chave com senha
+inventada nem commita chave/senha. Secrets não é backup recuperável.
+Guia: docs/signing-keystore.md. Troca de chave + applicationId =
+quebra única (instalar ao lado, migrar, desinstalar o antigo).
 
 [PENDENTE 4] Nomes de modelos Gemini citados nas regras/UI (ex.: "Gemini 4
 Hydrogen") precisam ser conferidos contra os modelos reais da API; nome

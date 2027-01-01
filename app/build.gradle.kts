@@ -165,15 +165,41 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // Do not remove or modify these signingConfigs. They are necessary for building, installing,
-  // and updating Android apps in AI Studio.
+  // Assinatura release com a chave PRÓPRIA do Lucas (decisão 2026-12-31, ponto 3
+  // das regras; ver docs/signing-keystore.md). A chave e as senhas NUNCA ficam
+  // no repositório: no CI vêm dos GitHub Secrets ANDROID_KEYSTORE_BASE64,
+  // ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS e ANDROID_KEY_PASSWORD
+  // (o workflow decodifica o keystore e exporta ANDROID_KEYSTORE_PATH).
+  // Nomes antigos (KEYSTORE_PATH/STORE_PASSWORD/KEY_PASSWORD, alias "upload")
+  // continuam aceitos como fallback de transição. Sem chave/senhas, o build
+  // release cai honestamente para a assinatura debug (build local continua
+  // funcionando; APK assim NÃO é release publicável).
+  val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+    ?: System.getenv("KEYSTORE_PATH")
+    ?: "${rootDir}/my-upload-key.jks"
+  val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    ?: System.getenv("STORE_PASSWORD")
+  val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    ?: "dazzlly"
+  val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+    ?: System.getenv("KEY_PASSWORD")
+  val hasReleaseSigning = file(releaseKeystorePath).exists() &&
+    !releaseStorePassword.isNullOrBlank() && !releaseKeyPassword.isNullOrBlank()
+  val hasDebugKeystore = file("${rootDir}/debug.keystore").exists()
+  if (!hasReleaseSigning) {
+    logger.warn(
+      "WARNING: chave de assinatura release ausente (ANDROID_KEYSTORE_PATH/" +
+        "ANDROID_KEYSTORE_PASSWORD/ANDROID_KEY_PASSWORD). Build release usara " +
+        "assinatura debug (fallback local, nao publicavel). Ver docs/signing-keystore.md."
+    )
+  }
+
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      storeFile = file(releaseKeystorePath)
+      storePassword = releaseStorePassword
+      keyAlias = releaseKeyAlias
+      keyPassword = releaseKeyPassword
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -188,14 +214,20 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("release")
+      signingConfig = if (hasReleaseSigning) {
+        signingConfigs.getByName("release")
+      } else if (hasDebugKeystore) {
+        signingConfigs.getByName("debugConfig")
+      } else {
+        signingConfigs.getByName("debug")
+      }
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      signingConfig = if (hasDebugKeystore) {
+        signingConfigs.getByName("debugConfig")
+      } else {
+        signingConfigs.getByName("debug")
+      }
     }
   }
   compileOptions {

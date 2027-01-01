@@ -150,8 +150,8 @@ Cada atualização do A.O.Jarvis mantém sincronizadas as notas do que foi alter
    - Publica o resumo das novidades na aba **Actions** e no artefato da build;
    - Atualiza o repositório **F-Droid** e o portal **GitHub Pages** (`gh-pages`).
 
-Para assinatura permanente entre builds no seu fork, configure os secrets em **Settings → Secrets and variables → Actions**:
-- `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD` (chave de release com `alias = upload`);
+Para assinatura permanente entre builds no seu fork, configure os secrets em **Settings → Secrets and variables → Actions** (guia completo em [`docs/signing-keystore.md`](./docs/signing-keystore.md)):
+- `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`dazzlly`), `ANDROID_KEY_PASSWORD` (chave de release própria; nomes antigos `KEYSTORE_BASE64`/`STORE_PASSWORD`/`KEY_PASSWORD` só como transição);
 - `FDROID_KEYSTORE_BASE64`, `FDROID_KEYSTORE_PASS`, `FDROID_KEY_PASS` (keystore `.p12` do repositório F-Droid);
 - `GOOGLE_SERVICES_JSON` ou `GOOGLE_SERVICES_JSON_BASE64` (opcional para recursos Firebase/Google Sign-In).
 

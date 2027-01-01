@@ -12,6 +12,7 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 - **Ferramenta "Importar dados da versão antiga" em Configurações**: importa histórico (conversas, mensagens, memórias, comandos de voz, traces), configurações (DataStore) e SharedPreferences. Caminhos reais: arquivo de backup JSON via SAF (exportar na versão antiga, importar na nova — sem root) ou leitura direta da pasta do pacote antigo com root (sem root o Android bloqueia e a tela explica). Segredos cifrados com a chave do Keystore do app antigo não migram e precisam ser recadastrados.
 - **Exportar backup** deste app em JSON pela mesma tela.
 - ⚠️ **Aviso de migração**: quem atualizar do pacote antigo não recebe atualização por cima (applicationId diferente). Firebase/F-Droid precisam cadastrar `com.dazzlly.aojarvis` com SHA-1/SHA-256 ao publicar.
+- **Assinatura com chave própria** (ponto 3 das regras): Gradle e CI leem `ANDROID_KEYSTORE_BASE64`/`ANDROID_KEYSTORE_PASSWORD`/`ANDROID_KEY_ALIAS`/`ANDROID_KEY_PASSWORD` dos GitHub Secrets, com fallback debug honesto sem chave. Guia em `docs/signing-keystore.md` (gerar chave, backup offline em 2 lugares, cadastrar secrets; Secrets não é backup recuperável).
 
 ---
 
