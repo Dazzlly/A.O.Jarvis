@@ -16,6 +16,14 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.15.4b",
+            versionCode = 40,
+            headline = "Correção do Pipeline F-Droid (dois pacotes no mesmo canal)",
+            changes = listOf(
+                "Pipeline Unificado volta a gerar o repositório F-Droid: applicationId atual declarado primeiro no build.gradle.kts (a condicional do modo legado fazia o pipeline esperar o pacote antigo e rejeitar o APK novo). Workflow em docs/ci/ com extração robusta e sanitização aceitando os dois pacotes: histórico do antigo preservado e APK legado de exportação publicado quando gerado."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.15.3b",
             versionCode = 39,
             headline = "Ultima versao do pacote antigo com exportar backup",
