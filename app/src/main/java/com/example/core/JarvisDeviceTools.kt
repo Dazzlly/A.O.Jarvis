@@ -31,7 +31,12 @@ object JarvisDeviceTools {
     private fun missing(permissionLabel: String): String =
         "Permissão não concedida: $permissionLabel. Conceda em Configurações > Central de Permissões."
 
-    fun sendSms(context: Context, phoneNumber: String, message: String): String {
+    fun sendSms(context: Context, phoneNumber: String, message: String): String =
+        PrivacyActionPolicy.gateSync(context, ActionKind.SEND_MESSAGE, "SMS direto para $phoneNumber: $message") {
+            sendSmsDirect(context, phoneNumber, message)
+        }
+
+    private fun sendSmsDirect(context: Context, phoneNumber: String, message: String): String {
         if (!granted(context, Manifest.permission.SEND_SMS)) return missing("SMS")
         if (phoneNumber.isBlank() || message.isBlank()) return "Número ou mensagem vazios."
         return runCatching {
@@ -65,7 +70,12 @@ object JarvisDeviceTools {
         }.getOrElse { "Falha ao ler SMS: ${it.message}" }
     }
 
-    fun callPhone(context: Context, phoneNumber: String): String {
+    fun callPhone(context: Context, phoneNumber: String): String =
+        PrivacyActionPolicy.gateSync(context, ActionKind.CALL, "Ligar para $phoneNumber") {
+            callPhoneDirect(context, phoneNumber)
+        }
+
+    private fun callPhoneDirect(context: Context, phoneNumber: String): String {
         if (phoneNumber.isBlank()) return "Número vazio."
         val direct = granted(context, Manifest.permission.CALL_PHONE)
         val intent = Intent(
@@ -156,7 +166,12 @@ object JarvisDeviceTools {
         JarvisNotificationStore.summarizeForPrompt(limit)
 
     /** Dispara uma tarefa do Tasker (exige Tasker + permissão liberada nele). */
-    fun runTaskerTask(context: Context, taskName: String): String {
+    fun runTaskerTask(context: Context, taskName: String): String =
+        PrivacyActionPolicy.gateSync(context, ActionKind.AUTOMATION, "Tarefa Tasker: $taskName") {
+            runTaskerTaskDirect(context, taskName)
+        }
+
+    private fun runTaskerTaskDirect(context: Context, taskName: String): String {
         if (taskName.isBlank()) return "Nome da tarefa vazio."
         val intent = Intent("net.dinglisch.android.tasker.ACTION_TASK").apply {
             putExtra("version_number", "1.1")
@@ -169,7 +184,12 @@ object JarvisDeviceTools {
         }.getOrElse { "Falha ao disparar Tasker: ${it.message}" }
     }
 
-    fun lockScreen(context: Context): String {
+    fun lockScreen(context: Context): String =
+        PrivacyActionPolicy.gateSync(context, ActionKind.LOCK_SCREEN, "Bloquear a tela") {
+            lockScreenDirect(context)
+        }
+
+    private fun lockScreenDirect(context: Context): String {
         val policy = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         val admin = ComponentName(context, JarvisDeviceAdminReceiver::class.java)
         if (!policy.isAdminActive(admin)) {
@@ -190,6 +210,12 @@ object JarvisDeviceTools {
      * [asRoot]=true usa `su` (só funciona em aparelho com root).
      * Timeout curto e saída truncada — pensado para comandos de diagnóstico.
      */
+    fun runShellCommandGated(context: Context, command: String, asRoot: Boolean = false): String =
+        PrivacyActionPolicy.gateSync(
+            context, ActionKind.SHELL,
+            if (asRoot) "Shell root: $command" else "Shell: $command"
+        ) { runShellCommand(command, asRoot) }
+
     fun runShellCommand(command: String, asRoot: Boolean = false, timeoutSec: Long = 15): String {
         if (command.isBlank()) return "Comando vazio."
         if (asRoot && !hasRootAccess()) return "Root não disponível neste aparelho (binário su não encontrado)."

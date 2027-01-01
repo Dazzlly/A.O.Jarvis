@@ -14,6 +14,16 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [Não lançado] - Branch Upd-Friday: autonomia e confirmações (ponto 12 — 12 de 12 fechados)
+### Adicionado
+- **Privacidade e Segurança: autonomia configurável** (decisão do Lucas, 2027-01-01, ponto 12): interruptores separados de wake word e de leitura de notificações; indicador visual do microfone; pausa temporária "silêncio por 1h"; lista de apps cujas notificações podem ser lidas, cada um ligável/desligável individualmente e com ativar tudo / desativar tudo de uma vez.
+- **Matriz de confirmação por tipo de ação** (enviar mensagem, ligar, apagar dados, shell/root, bloquear tela, automação externa): sempre perguntar / permitir direto / negar, padrão perguntar, aplicada em SMS/WhatsApp/ligação e nas ferramentas de dispositivo; ação pendente confirma ou cancela na própria aba.
+- **Sugestão negociável**: após 5 confirmações acertadas da mesma ação, o app sugere liberar direto — nunca libera sozinho.
+- **Histórico auditável**: transcrições de voz e ações com resultado na aba Privacidade e Segurança, para conferir se ele ouviu/escreveu certo.
+- Com isso, os **12 pontos** da revisão das regras estão fechados no `.ai-crules`.
+
+---
+
 ## [Não lançado] - Branch Upd-Friday: regras de UI como padrão (ponto 11)
 ### Alterado
 - **Regras de UI como padrão de qualidade, em teste** (decisão do Lucas, 2027-01-01, ponto 11 das regras): testTag, alvo de toque de 48dp, arquivos com menos de 500 linhas e ordem fixa de abas valem como padrão; quando a função pedir, exceção permitida desde que registrada no `.ai-crules`. Regra a serviço do app, não o app a serviço da regra — a revisar com o uso.

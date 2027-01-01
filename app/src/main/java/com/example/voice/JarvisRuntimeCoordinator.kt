@@ -78,7 +78,7 @@ class JarvisRuntimeCoordinator private constructor(appContext: Context) {
     val offlineVoiceCommandRepository: OfflineVoiceCommandRepository =
         OfflineVoiceCommandRepository(database.offlineVoiceCommandDao())
     val voiceCommandHistoryRepository: VoiceCommandHistoryRepository =
-        VoiceCommandHistoryRepository(database.voiceCommandLogDao())
+        VoiceCommandHistoryRepository(database.voiceCommandLogDao(), appContext)
     private val coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val settingsDataStore: SettingsDataStore = SettingsDataStore(appContext)

@@ -500,11 +500,11 @@ SEGURANÇA DE CRIAÇÃO COM IA (vale para qualquer agente/ferramenta de IA):
     atualiza docs/play-store-permission-justifications.md no mesmo commit.
 
 --------------------------------------------------------------------------------
-9. PENDÊNCIAS DE DECISÃO DO LUCAS [NÃO DECIDIDAS — NÃO TRATAR COMO REGRA]
+9. DECISÕES DO LUCAS NA REVISÃO DO LEGADO [12 DE 12 FECHADOS — 2027-01-01]
 --------------------------------------------------------------------------------
-Cada item abaixo foi levantado na revisão do legado do Google AI Studio.
-Enquanto ele não decidir, vale o comportamento atual descrito, sem travar o
-objetivo supremo.
+Cada item abaixo foi levantado na revisão do legado do Google AI Studio e
+decidido por ele, um por vez. Todos os 12 pontos estão fechados; o que está
+marcado [DECIDIDO] é regra vigente do projeto.
 
 [DECIDIDO 1 — Lucas, 2026-12-31] Google Play Store x todos os acessos: ele
 quer TODAS as permissões e ainda não distribui pela Google Play Store
@@ -630,7 +630,22 @@ qualidade, com exceção registrada neste arquivo quando a função pedir;
 regra a serviço do app, não o app a serviço da regra. Lucas: "vamos testar
 essa dessa maneira" — revisar com o uso e ajustar se travar evolução.
 
-[PENDENTE 12] Wake word/microfone em segundo plano e leitura de notificações:
-privacidade x autonomia. Opções: manter com indicadores e toggle; exigir
-confirmação por ação sensível. Recomendação: toggles claros + confirmação
-para ação externa/destrutiva (já na Seção 8).
+[DECIDIDO 12 — Lucas, 2027-01-01] Wake word, microfone e leitura de
+notificações com autonomia sob comando dele ("Sim perfeito", aberto a
+complementos). Desenho: interruptores claros e separados em Privacidade e
+Segurança (wake word liga/desliga; leitura de notificações liga/desliga);
+wake word processada localmente no aparelho, áudio só sai depois que acorda;
+confirmação configurável por tipo de ação (enviar mensagem, ligar, apagar
+dados, shell/root, bloquear tela, automação externa): sempre perguntar /
+permitir direto / negar, como no app da Muse — padrão perguntar, aplicado
+nos pontos de ação externa/destrutiva (AppIntegrationManager e
+JarvisDeviceTools via core/PrivacyActionPolicy). Negociável com o uso: após
+5 confirmações acertadas da mesma ação, o app SUGERE liberar direto; nunca
+libera sozinho, ele decide. Histórico auditável na tela: o que ouviu, como
+transcreveu e o que fez, para conferir se escreveu certo. Complementos
+aceitos: indicador visual do microfone ativo, pausa temporária ("silêncio
+por 1h") e lista de apps cujas notificações podem ser lidas — cada item
+ligável/desligável individualmente e também ativar tudo / desativar tudo de
+uma vez. Estado honesto da wake word: detector local atual (energia/cadência
+via AudioRecord + confirmação); escuta contínua dedicada em segundo plano
+depende do serviço de fundo ativo — não fingir além disso.

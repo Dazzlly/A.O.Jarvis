@@ -1594,7 +1594,10 @@ fun OpenJarvisApp(
                                     onDeleteAutomations = { viewModel.deletePrivacyAutomations() },
                                     onDeleteCloudBackup = { viewModel.deletePrivacyCloudBackup() },
                                     onDeleteAllData = { includeCloud -> viewModel.deleteAllPrivacyUserData(includeCloud) },
-                                    onOpenDrawer = openDrawer
+                                    onOpenDrawer = openDrawer,
+                                    wakeWordEnabled = settings.audioRecordWakeWordEnabled,
+                                    wakeWordMonitoring = wakeWordState.isMonitoring,
+                                    onToggleWakeWord = { viewModel.toggleAudioRecordWakeWord() }
                                 )
 
                                 JarvisTab.ABOUT -> AboutAppScreen(

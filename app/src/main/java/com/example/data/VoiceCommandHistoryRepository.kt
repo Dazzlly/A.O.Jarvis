@@ -1,6 +1,8 @@
 package com.example.data
 
+import android.content.Context
 import com.example.BuildConfig
+import com.example.core.PrivacyActionPolicy
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -8,7 +10,8 @@ import kotlinx.coroutines.flow.Flow
  * para registrar e consultar todo o histórico de interações por voz no dispositivo.
  */
 class VoiceCommandHistoryRepository(
-    private val dao: VoiceCommandLogDao
+    private val dao: VoiceCommandLogDao,
+    private val appContext: Context? = null
 ) {
     fun observeRecentLogs(limit: Int = 200): Flow<List<VoiceCommandLogEntity>> =
         dao.observeRecentLogs(limit)
@@ -29,6 +32,13 @@ class VoiceCommandHistoryRepository(
     ): Long {
         val cleanTranscript = transcript.trim()
         if (cleanTranscript.isEmpty()) return -1L
+        // DECIDIDO 12: transcrição entra no histórico auditável (Privacidade e Segurança).
+        appContext?.let {
+            PrivacyActionPolicy.recordAudit(
+                it, "Transcrição de voz", "\"$cleanTranscript\"",
+                responsePreview.trim().take(200).ifBlank { "Sem resposta registrada." }
+            )
+        }
         return dao.insertLog(
             VoiceCommandLogEntity(
                 transcript = cleanTranscript,

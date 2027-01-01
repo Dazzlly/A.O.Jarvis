@@ -856,6 +856,7 @@ class OpenJarvisViewModel(
         val shouldMonitor = isAppInForeground &&
             isNativeConsoleActive &&
             currentSettings.audioRecordWakeWordEnabled &&
+            !com.example.core.PrivacyActionPolicy.isMicPaused(getApplication()) &&
             !vState.isBackgroundRunning &&
             !vState.isListening &&
             !vState.isSpeaking &&
@@ -877,6 +878,8 @@ class OpenJarvisViewModel(
             )
         } else if (!vState.isBackgroundRunning && !isVerifyingForegroundWakeWord) {
             val reason = when {
+                com.example.core.PrivacyActionPolicy.isMicPaused(getApplication()) ->
+                    "Microfone pausado por você (Privacidade e Segurança)"
                 !currentSettings.audioRecordWakeWordEnabled -> "Detecção \"Hey Jarvis\" desativada"
                 vState.isListening -> "Ouvindo comando…"
                 vState.isSpeaking || isTtsSpeaking.value -> "A.O.Jarvis falando…"

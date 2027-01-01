@@ -169,6 +169,9 @@ fun PrivacySecurityScreen(
     onDeleteCloudBackup: () -> Unit,
     onDeleteAllData: (Boolean) -> Unit,
     onOpenDrawer: () -> Unit,
+    wakeWordEnabled: Boolean = false,
+    wakeWordMonitoring: Boolean = false,
+    onToggleWakeWord: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -256,6 +259,15 @@ fun PrivacySecurityScreen(
                         }
                     }
                 }
+            }
+
+            // DECIDIDO 12: autonomia e confirmações configuráveis
+            item {
+                PrivacyActionCard(
+                    wakeWordEnabled = wakeWordEnabled,
+                    wakeWordMonitoring = wakeWordMonitoring,
+                    onToggleWakeWord = onToggleWakeWord
+                )
             }
 
             // Status Banner (export / delete feedback)

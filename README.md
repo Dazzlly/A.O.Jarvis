@@ -64,6 +64,7 @@ Em vez de ficar preso a um único fornecedor ou a um aplicativo de chat isolado,
 ## Novidades da v1.12.0 (Build 33)
 
 - **Central de Permissões completa** (as 3 listas do Android) com ferramentas reais para a IA: SMS, ligação, chamadas, contatos, localização, Wi-Fi, notificações, Tasker, shell/root e bloquear tela.
+- **Autonomia sob seu comando** (Privacidade e Segurança): interruptores separados de wake word e leitura de notificações (com lista de apps, individual ou ativar/desativar tudo), indicador de microfone, pausa "silêncio por 1h", confirmação configurável por tipo de ação (perguntar/permitir/negar) com sugestão negociável de liberação e histórico auditável de transcrições e ações.
 - **Firebase opcional**: desligado por padrão, app 100% local; ativação manual em Configurações.
 - **Chave Gemini própria**: cadastre sua chave da API do Google em Configurações e use o Gemini direto, sem Firebase; com Firebase ligado, escolha entre "Minha chave de API" e "Firebase com Google".
 - **Modelo offline no próprio aparelho** (MediaPipe LLM Inference), sem depender de PC; modo LAN pelo PC (Ollama) como opção separada.

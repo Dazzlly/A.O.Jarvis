@@ -384,4 +384,46 @@ class ExampleRobolectricTest {
         assertEquals("gemini-3.8-flash", com.example.data.normalizeSupportedGeminiModel(""))
         assertEquals("gemini-4-argon", com.example.data.normalizeSupportedGeminiModel("gemini-4-argon"))
     }
+
+    @Test
+    fun privacyActionPolicyContracts() {
+        // Ponto 12: matriz perguntar/permitir/negar + sugestão negociável
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val policy = com.example.core.PrivacyActionPolicy
+        val kind = com.example.core.ActionKind.SEND_MESSAGE
+        assertEquals(com.example.core.ConfirmationMode.ASK, policy.modeFor(context, kind))
+        var executed = false
+        val pendingMsg = policy.gateSync(context, kind, "SMS teste") { executed = true; "ok" }
+        assertFalse(executed)
+        assertTrue(pendingMsg.contains("Confirmação pendente"))
+        assertTrue(policy.pending.value != null)
+        policy.cancelPending(context)
+        policy.setMode(context, kind, com.example.core.ConfirmationMode.DENY)
+        assertTrue(policy.gateSync(context, kind, "SMS teste") { executed = true; "ok" }
+            .contains("Bloqueado"))
+        assertFalse(executed)
+        policy.setMode(context, kind, com.example.core.ConfirmationMode.ALLOW)
+        assertEquals("ok", policy.gateSync(context, kind, "SMS teste") { executed = true; "ok" })
+        assertTrue(executed)
+        // Notificações: interruptor e lista de apps
+        policy.setNotificationReadingEnabled(context, false)
+        assertFalse(policy.notificationAllowed(context, "com.whatsapp"))
+        policy.setNotificationReadingEnabled(context, true)
+        policy.setAllowedNotificationApps(context, setOf("com.whatsapp"))
+        assertTrue(policy.notificationAllowed(context, "com.whatsapp"))
+        assertFalse(policy.notificationAllowed(context, "com.outro"))
+        policy.denyAllNotificationApps(context)
+        assertFalse(policy.notificationAllowed(context, "com.whatsapp"))
+        policy.allowAllNotificationApps(context)
+        assertTrue(policy.notificationAllowed(context, "com.outro"))
+        policy.setNotificationAppAllowed(context, "com.outro", false, listOf("com.whatsapp", "com.outro"))
+        assertTrue(policy.notificationAllowed(context, "com.whatsapp"))
+        assertFalse(policy.notificationAllowed(context, "com.outro"))
+        policy.allowAllNotificationApps(context)
+        // Pausa do microfone
+        policy.pauseMic(context, 60_000L)
+        assertTrue(policy.isMicPaused(context))
+        policy.resumeMic(context)
+        assertFalse(policy.isMicPaused(context))
+    }
 }

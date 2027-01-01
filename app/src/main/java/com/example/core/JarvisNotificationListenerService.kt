@@ -21,6 +21,8 @@ data class CapturedNotification(
 class JarvisNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        // DECIDIDO 12: interruptor + lista de apps permitidos (Privacidade e Segurança).
+        if (!PrivacyActionPolicy.notificationAllowed(this, sbn?.packageName.orEmpty())) return
         val notification = sbn?.notification ?: return
         val extras = notification.extras
         val title = extras.getCharSequence("android.title")?.toString().orEmpty()
@@ -56,6 +58,10 @@ object JarvisNotificationStore {
 
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
+
+    fun clear() {
+        _items.value = emptyList()
+    }
 
     fun setConnected(value: Boolean) {
         _connected.value = value
