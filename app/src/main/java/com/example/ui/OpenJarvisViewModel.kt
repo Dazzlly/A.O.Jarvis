@@ -88,6 +88,7 @@ import com.example.overlay.HudQuickAction
 import com.example.state.AssistantPhase
 import com.example.state.AssistantState
 import com.example.state.CommandSource
+import com.example.engine.DynamicModelCatalog
 import com.example.voice.AudioRecordWakeWordDetector
 import com.example.voice.JarvisRuntimeCoordinator
 import com.example.voice.LanServerState
@@ -381,6 +382,8 @@ class OpenJarvisViewModel(
                 Log.w("OpenJarvisVM", "Startup initialization warning: ${err.message}")
             }
         }
+        // Catálogo dinâmico de modelos (ponto 4): atualiza ao abrir o app.
+        refreshModelCatalogs()
         viewModelScope.launch {
             speechController.waveformSamples.collect { samples ->
                 coordinator.updateVoiceState { it.copy(waveformSamples = samples) }
@@ -393,6 +396,46 @@ class OpenJarvisViewModel(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = JarvisSettings()
     )
+
+    private val _geminiModelCatalog = MutableStateFlow(
+        DynamicModelCatalog.CatalogResult(
+            DynamicModelCatalog.GEMINI_FALLBACK_MODELS, fromApi = false, fetchedAt = 0L
+        )
+    )
+    val geminiModelCatalog: StateFlow<DynamicModelCatalog.CatalogResult> =
+        _geminiModelCatalog.asStateFlow()
+
+    private val _externalModelCatalogs =
+        MutableStateFlow<Map<String, DynamicModelCatalog.CatalogResult>>(emptyMap())
+    val externalModelCatalogs: StateFlow<Map<String, DynamicModelCatalog.CatalogResult>> =
+        _externalModelCatalogs.asStateFlow()
+
+    /**
+     * Puxa os nomes reais dos modelos das APIs com as chaves do usuário
+     * (Gemini quando houver chave; provedores externos cadastrados).
+     * Chamado ao abrir o app e ao abrir o seletor de modelo.
+     */
+    fun refreshModelCatalogs(force: Boolean = false) {
+        viewModelScope.launch {
+            runCatching {
+                val app = getApplication<android.app.Application>()
+                DynamicModelCatalog.cachedModels(app, "gemini")?.let {
+                    _geminiModelCatalog.value = it
+                }
+                _geminiModelCatalog.value =
+                    DynamicModelCatalog.refreshGeminiModels(app, apiKey = null, force = force)
+                val catalogs = _externalModelCatalogs.value.toMutableMap()
+                externalAiRepository.providers.value.forEach { provider ->
+                    catalogs[provider.id] = DynamicModelCatalog.refreshExternalModels(
+                        app, provider, externalAiRepository.getApiKey(provider.id), force
+                    )
+                }
+                _externalModelCatalogs.value = catalogs
+            }.onFailure { err ->
+                Log.w("OpenJarvisVM", "refreshModelCatalogs: ${err.message}")
+            }
+        }
+    }
 
     val floatingHudState: StateFlow<FloatingHudRuntimeState> = coordinator.floatingHudState
 

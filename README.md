@@ -46,6 +46,11 @@ Em vez de ficar preso a um único fornecedor ou a um aplicativo de chat isolado,
 
 ---
 
+## Novidades da v1.14.0 (Build 35)
+
+- **Catálogo dinâmico de modelos**: nomes reais puxados das APIs (Gemini, Anthropic, OpenAI, DeepSeek, OpenRouter, Groq e compatíveis) com as chaves do usuário, ao abrir o app e o seletor de modelo, com cache local. Nomes inventados legados removidos.
+- Notas completas: [`docs/release-notes-v1.14.0.md`](./docs/release-notes-v1.14.0.md) · [`CHANGELOG.md`](./CHANGELOG.md)
+
 ## Novidades da v1.13.0 (Build 34)
 
 - **Novo applicationId `com.dazzlly.aojarvis`** (identidade do Lucas), substituindo o legado do Google AI Studio (`com.aistudio.openjarvis.vkmqrx`). Para o Android é um app novo: instale ao lado do antigo e migre os dados antes de desinstalar o antigo.

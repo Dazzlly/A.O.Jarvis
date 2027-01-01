@@ -16,6 +16,15 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.14.0",
+            versionCode = 35,
+            headline = "Catálogo dinâmico de modelos: nomes reais puxados das APIs",
+            changes = listOf(
+                "Como Copilot/VS Code: o app puxa os nomes reais dos modelos das APIs com as suas chaves (Gemini, Anthropic, OpenAI, DeepSeek, OpenRouter, Groq e compatíveis) ao abrir o app e ao abrir o seletor de modelo, com cache local.",
+                "Nomes inventados legados (ex.: Gemini 4 Hydrogen) removidos: modelo só é chamado pelo nome retornado pela API do provedor; sem chave ou offline, fallback mínimo de modelos reais."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.13.0",
             versionCode = 34,
             headline = "Identidade do Lucas: novo applicationId com.dazzlly.aojarvis e migração da versão antiga",

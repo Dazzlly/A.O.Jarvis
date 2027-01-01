@@ -1027,7 +1027,7 @@ private fun GeminiLiveVoicePanel(
 
         EngineBadge(
             engineName = if (translationMode || activeState?.isTranslationMode == true) "LIVE_TRANSLATOR" else "GEMINI_LIVE",
-            modelName = "gemini-3.8-live · ${settings.liveVoiceName}"
+            modelName = "gemini-2.5-flash-native-audio-preview-12-2025 · ${settings.liveVoiceName}"
         )
 
         if (translationMode) {

@@ -34,7 +34,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
 private const val TAG = "GeminiLiveManager"
-private const val LIVE_MODEL_NAME = "gemini-3.8-live"
+private const val LIVE_MODEL_NAME = "gemini-2.5-flash-native-audio-preview-12-2025"
 private const val LIVE_SCREEN_FRAME_INTERVAL_MS = 1_400L
 
 val LIVE_TRANSLATION_LANGUAGES: List<String> = listOf(

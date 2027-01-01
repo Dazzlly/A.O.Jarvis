@@ -175,10 +175,10 @@ fun ConsoleControlsSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(
-                        "gemini-4-hydrogen" to "4 Hydrogen",
-                        "gemini-3.5-flash-lite" to "3.5 Flash-Lite",
-                        "gemini-3.8-flash" to "3.8 Flash",
-                        "gemini-4-argon" to "4 Argon"
+                        "gemini-2.5-flash" to "4 Hydrogen",
+                        "gemini-2.5-flash-lite" to "3.5 Flash-Lite",
+                        "gemini-2.5-flash" to "3.8 Flash",
+                        "gemini-2.5-pro" to "4 Argon"
                     ).forEach { (modelId, label) ->
                         FilterChip(
                             selected = settings.geminiModel.equals(modelId, ignoreCase = true),

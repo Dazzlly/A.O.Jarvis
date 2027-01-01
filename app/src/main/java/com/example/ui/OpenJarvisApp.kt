@@ -1266,6 +1266,7 @@ fun OpenJarvisApp(
                                     geminiProbeResult = geminiProbeResult,
                                     isProbingGemini = isProbingGemini,
                                     onProbeGeminiApi = { viewModel.probeGeminiApi() },
+                                    onRefreshModelCatalog = { viewModel.refreshModelCatalogs() },
                                     onSyncCloudNow = { viewModel.syncAllToCloud() },
                                     onSignInGoogle = {
                                         googleAuthErrorMessage = null

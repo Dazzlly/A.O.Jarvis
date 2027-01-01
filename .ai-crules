@@ -3,7 +3,7 @@
 description: A.I. Creation Rules
 A.O.JARVIS — INSTRUÇÕES DE CONSTRUÇÃO, ARQUITETURA, COMPILAÇÃO E RELEASE
 Arquivo oculto de governança técnica para ferramentas e agentes de IA
-Última sincronização: v1.12.0 (versionCode 33), branch Upd-Friday
+Última sincronização: v1.14.0 (versionCode 35), branch Upd-Friday
 (Renomeado de .AI-instructionConstructApp.txt para .ai-crules em 2026-12-31,
 por decisão do Lucas. Referências históricas em CHANGELOG/fastlane antigos
 permanecem como registro.)
@@ -27,7 +27,7 @@ decisão dele, registrada aqui.
 - Nome do App          : A.O.Jarvis
 - applicationId        : com.dazzlly.aojarvis
 - Namespace Kotlin     : com.example
-- Versão Atual         : 1.13.0 (versionCode = 34)
+- Versão Atual         : 1.14.0 (versionCode = 35)
 - Repositório Oficial  : https://github.com/Dazzlly/A.O.Jarvis
 - GitHub Pages (docs/) : https://dazzlly.github.io/A.O.Jarvis/
 - Licença              : MIT (arquivo LICENSE na raiz)
@@ -500,10 +500,17 @@ inventada nem commita chave/senha. Secrets não é backup recuperável.
 Guia: docs/signing-keystore.md. Troca de chave + applicationId =
 quebra única (instalar ao lado, migrar, desinstalar o antigo).
 
-[PENDENTE 4] Nomes de modelos Gemini citados nas regras/UI (ex.: "Gemini 4
-Hydrogen") precisam ser conferidos contra os modelos reais da API; nome
-inexistente = erro em runtime. Opções: auditar e corrigir para modelos reais;
-manter apelidos internos mapeados. Recomendação: auditar.
+[DECIDIDO 4 — Lucas, 2026-12-31] Catálogo dinâmico de modelos, como
+Copilot/VS Code: o app puxa automaticamente os nomes reais dos modelos das
+APIs cujas chaves o usuário usa, definidos ao abrir o app e ao abrir o
+seletor de modelo (engine/DynamicModelCatalog.kt: Gemini /v1beta/models,
+Anthropic /v1/models, OpenAI-compatíveis /models; cache local 6h; fallback
+mínimo de modelos reais sem chave/offline). Nomes inventados legados
+(ex.: "Gemini 4 Hydrogen") foram removidos. REGRA: modelo só é chamado
+pelo nome retornado pela API do provedor (ou fallback mínimo documentado).
+Complemento do ponto 3: a Sexta-feira guarda cópia CRIPTOGRAFADA do
+keystore de release dele (fora do repo; nenhuma senha no repo/GitHub) e
+devolve descriptografada quando ele pedir.
 
 [PENDENTE 5] "Nunca encerrar sem BUILD SUCCESSFUL": ambientes de IA podem não
 ter JDK/Android SDK. Opções: CI (GitHub Actions) como portão oficial de

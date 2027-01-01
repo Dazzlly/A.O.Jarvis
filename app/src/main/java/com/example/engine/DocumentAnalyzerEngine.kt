@@ -36,7 +36,7 @@ private const val MAX_OFFICE_ZIP_BYTES = 24 * 1024 * 1024
 private const val MAX_EXTRACTED_TEXT_CHARS = 38_000
 private const val DOC_PRIMARY_TIMEOUT_MS = 28_000L
 private const val DOC_FALLBACK_TIMEOUT_MS = 35_000L
-private const val DOC_FALLBACK_MODEL = "gemini-3.5-flash-lite"
+private const val DOC_FALLBACK_MODEL = "gemini-2.5-flash-lite"
 
 enum class DocumentKind(val label: String) {
     PDF("PDF"),
@@ -100,7 +100,7 @@ data class DocumentAnalysisResult(
 /**
  * Motor real de leitura e análise de documentos (PDF, DOCX, XLSX, PPTX, TXT/CSV/JSON/MD)
  * usando Android Storage Access Framework (zero permissões amplas de armazenamento)
- * + Firebase AI Logic (`gemini-4-hydrogen` com failover para `gemini-3.5-flash-lite`).
+ * + Firebase AI Logic (`gemini-2.5-flash` com failover para `gemini-2.5-flash-lite`).
  */
 class DocumentAnalyzerEngine(private val appContext: Context) {
 

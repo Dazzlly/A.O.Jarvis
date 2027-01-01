@@ -42,7 +42,7 @@ import kotlinx.coroutines.withTimeout
 private const val TAG = "GeminiInferenceEngine"
 private const val PRIMARY_TIMEOUT_MS = 26_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
-private const val FALLBACK_GEMINI_MODEL = "gemini-3.5-flash-lite"
+private const val FALLBACK_GEMINI_MODEL = "gemini-2.5-flash-lite"
 
 private val TRANSIENT_HTTP_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -105,7 +105,7 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
         return if (lower.contains("flash-lite")) {
             ThinkingLevel.MINIMAL
         } else {
-            // gemini-4-hydrogen, gemini-3.8-flash and gemini-4-argon require LOW or higher (MINIMAL throws HTTP 400)
+            // gemini-2.5-flash, gemini-2.5-flash and gemini-2.5-pro require LOW or higher (MINIMAL throws HTTP 400)
             ThinkingLevel.LOW
         }
     }

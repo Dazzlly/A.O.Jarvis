@@ -674,7 +674,7 @@ class OpenJarvisOrchestrator(
         database.traceDao().insertTrace(
             TraceEntity(
                 engineType = EngineType.GEMINI_LIVE.name,
-                modelName = "gemini-3.8-live ($voiceName)",
+                modelName = "gemini-2.5-flash-native-audio-preview-12-2025 ($voiceName)",
                 promptPreview = "Sessão de voz em tempo real (Live API)",
                 latencyMs = durationMs,
                 tokensPerSec = 0.0,
