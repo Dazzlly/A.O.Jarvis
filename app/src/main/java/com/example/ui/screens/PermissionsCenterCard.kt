@@ -145,11 +145,35 @@ fun PermissionsCenterCard(modifier: Modifier = Modifier) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (!item.isGranted && item.unavailableReason != null) {
+                                Text(
+                                    text = "Não concedível neste aparelho — ${item.unavailableReason}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                        if (!item.isGranted) {
+                        // Botão só quando há ação real que funciona; permissão
+                        // não concedível mostra a explicação, sem erro.
+                        if (!item.isGranted && item.unavailableReason == null) {
                             OutlinedButton(
                                 onClick = {
                                     when {
+                                        item.specialAction == SpecialAccessAction.OPEN_EXTERNAL_APP -> {
+                                            val pkg = item.externalPackage
+                                            val intent = pkg?.let {
+                                                FullPermissionsCatalog.externalAppIntent(context, it)
+                                            }
+                                            if (intent != null) {
+                                                runCatching { context.startActivity(intent) }
+                                            } else {
+                                                Toast.makeText(
+                                                    context,
+                                                    "App dono da permissão não instalado neste aparelho.",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        }
                                         item.specialAction != SpecialAccessAction.NONE -> {
                                             val intent = FullPermissionsCatalog
                                                 .specialAccessIntent(context, item.specialAction)
@@ -162,21 +186,23 @@ fun PermissionsCenterCard(modifier: Modifier = Modifier) {
                                                             Toast.LENGTH_SHORT
                                                         ).show()
                                                     }
+                                            } else if (item.specialAction == SpecialAccessAction.HEALTH_CONNECT) {
+                                                Toast.makeText(
+                                                    context,
+                                                    "Health Connect não disponível neste aparelho. " +
+                                                        "Instale/ative o Health Connect para conceder saúde.",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
                                             }
                                         }
                                         item.runtimePermissions.isNotEmpty() ->
                                             runtimeLauncher.launch(item.runtimePermissions.toTypedArray())
-                                        else -> Toast.makeText(
-                                            context,
-                                            "Permissão privilegiada: só com root/sistema ou liberação do app dono.",
-                                            Toast.LENGTH_LONG
-                                        ).show()
                                     }
                                 },
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.testTag("permission_grant_${item.id}")
                             ) {
-                                Text("Conceder")
+                                Text(item.actionLabel ?: "Conceder")
                             }
                         }
                     }

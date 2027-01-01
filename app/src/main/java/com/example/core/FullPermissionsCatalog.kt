@@ -51,7 +51,9 @@ enum class SpecialAccessAction {
     USAGE_STATS,
     BATTERY_OPTIMIZATION,
     DEVICE_ADMIN,
-    APP_SETTINGS
+    APP_SETTINGS,
+    HEALTH_CONNECT,
+    OPEN_EXTERNAL_APP
 }
 
 data class FullPermissionItem(
@@ -63,7 +65,17 @@ data class FullPermissionItem(
     val specialAction: SpecialAccessAction = SpecialAccessAction.NONE,
     /** true quando um app comum normalmente NÃO recebe (assinatura/root/dono). */
     val privilegedOnly: Boolean = false,
-    val isGranted: Boolean = false
+    val isGranted: Boolean = false,
+    /** Rótulo do botão quando há uma ação real; null = sem botão. */
+    val actionLabel: String? = null,
+    /**
+     * Por que não dá para conceder neste aparelho e o que destravaria.
+     * Quando preenchido, a tela mostra "Não concedível neste aparelho"
+     * com esta explicação — sem botão que só gera erro.
+     */
+    val unavailableReason: String? = null,
+    /** Pacote do app dono, para abrir e liberar lá dentro (WireGuard/Tasker). */
+    val externalPackage: String? = null
 )
 
 object FullPermissionsCatalog {
@@ -118,9 +130,8 @@ object FullPermissionsCatalog {
         }
         if (Build.VERSION.SDK_INT >= 34) {
             list += Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
-            list += "android.permission.health.READ_HEART_RATE"
-            list += "android.permission.health.READ_STEPS"
-            list += "android.permission.health.READ_SLEEP"
+            // Permissões android.permission.health.* NÃO entram no lote runtime:
+            // quem concede é a tela do Health Connect (ação HEALTH_CONNECT).
         }
         return list.distinct().toTypedArray()
     }
@@ -227,7 +238,9 @@ object FullPermissionsCatalog {
             id = "media_management", title = "Gerenciar mídia / saída de mídia",
             description = "Gerenciar arquivos de mídia e rota de áudio (declaradas; parte é privilegiada)",
             group = PermissionGroup.SPECIAL_ACCESS, privilegedOnly = true,
-            isGranted = anyGranted(context, Manifest.permission.READ_MEDIA_AUDIO)
+            isGranted = anyGranted(context, Manifest.permission.READ_MEDIA_AUDIO),
+            unavailableReason = "MANAGE_MEDIA/MEDIA_CONTENT_CONTROL são de sistema; " +
+                "só destrava como app de sistema/privilegiado. O acesso normal a mídia já está em Fotos e vídeos."
         )
         items += FullPermissionItem(
             id = "wifi_control", title = "Controle de Wi-Fi",
@@ -293,9 +306,20 @@ object FullPermissionsCatalog {
         runtime("call_log", "Registro de chamadas", "Histórico de ligações",
             listOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG),
             isGranted(context, Manifest.permission.READ_CALL_LOG))
-        runtime("health", "Saúde, cond. físico e bem-estar", "Sensores corporais e Health Connect",
-            listOf(Manifest.permission.BODY_SENSORS),
-            isGranted(context, Manifest.permission.BODY_SENSORS))
+        items += FullPermissionItem(
+            id = "health", title = "Saúde, cond. físico e bem-estar",
+            description = "Sensores corporais e Health Connect — a concessão é feita na tela do Health Connect",
+            group = PermissionGroup.RUNTIME,
+            specialAction = SpecialAccessAction.HEALTH_CONNECT,
+            actionLabel = "Abrir Health Connect",
+            isGranted = isGranted(context, Manifest.permission.BODY_SENSORS) ||
+                (Build.VERSION.SDK_INT >= 34 && anyGranted(
+                    context,
+                    "android.permission.health.READ_HEART_RATE",
+                    "android.permission.health.READ_STEPS",
+                    "android.permission.health.READ_SLEEP"
+                ))
+        )
         runtime("sms", "SMS", "Enviar e ler SMS por comando",
             listOf(Manifest.permission.SEND_SMS, Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS),
             allGranted(context, Manifest.permission.SEND_SMS, Manifest.permission.READ_SMS))
@@ -304,32 +328,53 @@ object FullPermissionsCatalog {
             isGranted(context, Manifest.permission.CALL_PHONE))
 
         // ---------- 3. Outras permissões ----------
-        fun other(id: String, title: String, description: String, granted: Boolean = false) {
+        fun other(
+            id: String, title: String, description: String, granted: Boolean = false,
+            unavailableReason: String? = null, externalPackage: String? = null,
+            actionLabel: String? = null, specialAction: SpecialAccessAction = SpecialAccessAction.NONE
+        ) {
             items += FullPermissionItem(
                 id = id, title = title, description = description,
-                group = PermissionGroup.OTHER, privilegedOnly = true, isGranted = granted
+                group = PermissionGroup.OTHER, privilegedOnly = true, isGranted = granted,
+                unavailableReason = if (granted) null else unavailableReason,
+                externalPackage = externalPackage, actionLabel = actionLabel,
+                specialAction = specialAction
             )
         }
         other("browser_history", "Histórico de navegação no app",
-            "Declarada; navegadores modernos não concedem a apps comuns")
+            "Declarada; navegadores modernos não concedem a apps comuns",
+            unavailableReason = "Navegadores atuais não expõem histórico a outros apps. " +
+                "Só destravaria com navegador que conceda essa permissão ou acesso de sistema.")
         other("files_media_other", "Arquivos e mídia",
             "Coberto por Acesso a todos os arquivos + Fotos e vídeos",
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager())
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager(),
+            actionLabel = "Conceder", specialAction = SpecialAccessAction.ALL_FILES_ACCESS)
         other("wireguard", "Controlar túneis do WireGuard",
-            "Declarada (com.wireguard.android.permission.CONTROL_TUNNELS); exige liberação no WireGuard")
+            "A liberação é feita dentro do WireGuard (configurações do app)",
+            isGranted(context, "com.wireguard.android.permission.CONTROL_TUNNELS"),
+            externalPackage = "com.wireguard.android", actionLabel = "Abrir WireGuard",
+            specialAction = SpecialAccessAction.OPEN_EXTERNAL_APP)
         other("shell", "Execute shell commands",
-            "Declarada; comandos rodam sem root, ou via su se o aparelho tiver root",
-            JarvisDeviceTools.hasRootAccess())
+            "Declarado e ativo sem concessão: sem root roda no sandbox do app; com root, via su",
+            granted = true)
         other("superuser", "Full (superuser) access",
             "Declarada; só é concedida em aparelho com root/ROM customizada",
-            JarvisDeviceTools.hasRootAccess())
+            JarvisDeviceTools.hasRootAccess(),
+            unavailableReason = "Este aparelho não tem root (su não encontrado). " +
+                "Destrava com root/ROM customizada; sem isso, o shell limitado já funciona.")
         other("car_info", "Informações do carro",
-            "Declarada; só em Android Automotive/carros compatíveis")
+            "Declarada; só em Android Automotive/carros compatíveis",
+            unavailableReason = "Este aparelho não é Android Automotive. " +
+                "Destrava num carro/head unit com Android Automotive.")
         other("tasker", "Acionar e pedir tarefas ao Tasker",
-            "Declaradas (net.dinglisch.android.tasker.PERMISSION_RUN_TASKS); exige Tasker instalado e liberado",
-            isGranted(context, "net.dinglisch.android.tasker.PERMISSION_RUN_TASKS"))
+            "A liberação é feita dentro do Tasker (acesso externo)",
+            isGranted(context, "net.dinglisch.android.tasker.PERMISSION_RUN_TASKS"),
+            externalPackage = "net.dinglisch.android.taskerm", actionLabel = "Abrir Tasker",
+            specialAction = SpecialAccessAction.OPEN_EXTERNAL_APP)
         other("privileged", "Privileged / superuser (sistema)",
-            "Declarada; reservada a apps de sistema — documentada, sem travar instalação")
+            "Declarada; reservada a apps de sistema — documentada, sem travar instalação",
+            unavailableReason = "Reservada a apps de sistema/assinados pela plataforma. " +
+                "Destrava só instalando como app de sistema (root/ROM).")
 
         return items
     }
@@ -388,9 +433,34 @@ object FullPermissionsCatalog {
                 )
             SpecialAccessAction.APP_SETTINGS ->
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+            SpecialAccessAction.HEALTH_CONNECT -> healthConnectIntent(context)
+            // OPEN_EXTERNAL_APP é resolvido na tela com o pacote do item.
+            SpecialAccessAction.OPEN_EXTERNAL_APP -> null
             SpecialAccessAction.NONE -> null
         }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
+
+    /**
+     * Tela do Health Connect onde as permissões de saúde são concedidas.
+     * Android 14+: ação oficial; antes, o app Health Connect; se nenhum
+     * existir, volta null e a tela explica que não está disponível.
+     */
+    fun healthConnectIntent(context: Context): Intent? {
+        val candidates = listOf(
+            Intent("android.health.connect.action.HEALTH_CONNECT_SETTINGS"),
+            Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS")
+                .putExtra("android.intent.extra.PACKAGE_NAME", context.packageName),
+            context.packageManager.getLaunchIntentForPackage("com.google.android.apps.healthdata")
+        )
+        return candidates.firstOrNull { intent ->
+            intent != null && intent.resolveActivity(context.packageManager) != null
+        }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    /** Intent para abrir o app dono da permissão (WireGuard/Tasker). */
+    fun externalAppIntent(context: Context, packageName: String): Intent? =
+        context.packageManager.getLaunchIntentForPackage(packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun summaryForPrompt(context: Context): String {
         val items = snapshot(context)
