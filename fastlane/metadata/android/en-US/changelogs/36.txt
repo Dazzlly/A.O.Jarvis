@@ -1,0 +1,1 @@
+BETA (testing): in-app bug report straight to GitHub (screenshot + text + screen path), instrumented tests and beta flow. Test with the manual checklist and report via the in-app button.

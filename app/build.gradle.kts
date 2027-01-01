@@ -128,7 +128,7 @@ fun extractGoogleServicesOAuthInfo(googleServicesFile: File, targetPackage: Stri
 
 val packageOAuthInfo = extractGoogleServicesOAuthInfo(
   googleServicesFile = file("google-services.json"),
-  targetPackage = "com.aistudio.openjarvis.vkmqrx"
+  targetPackage = "com.dazzlly.aojarvis"
 )
 
 if (packageOAuthInfo.hasMatchingPackageClient) {
@@ -136,7 +136,7 @@ if (packageOAuthInfo.hasMatchingPackageClient) {
   apply(plugin = "com.google.firebase.crashlytics")
 } else if (file("google-services.json").exists()) {
   logger.warn(
-    "WARNING: app/google-services.json does not contain package 'com.aistudio.openjarvis.vkmqrx' " +
+    "WARNING: app/google-services.json does not contain package 'com.dazzlly.aojarvis' " +
       "(found: ${packageOAuthInfo.foundPackages.ifEmpty { "none" }}). " +
       "Skipping google-services & crashlytics plugins so the build can succeed."
   )
@@ -147,11 +147,11 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.openjarvis.vkmqrx"
+    applicationId = "com.dazzlly.aojarvis"
     minSdk = 24
     targetSdk = 36
-    versionCode = 32
-    versionName = "1.11.10"
+    versionCode = 37
+    versionName = "1.15.1b"
 
     buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${packageOAuthInfo.projectId}\"")
     buildConfigField("String", "GOOGLE_OAUTH_WEB_CLIENT_ID", "\"${packageOAuthInfo.webClientId}\"")
@@ -165,15 +165,41 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // Do not remove or modify these signingConfigs. They are necessary for building, installing,
-  // and updating Android apps in AI Studio.
+  // Assinatura release com a chave PRÓPRIA do Lucas (decisão 2026-12-31, ponto 3
+  // das regras; ver docs/signing-keystore.md). A chave e as senhas NUNCA ficam
+  // no repositório: no CI vêm dos GitHub Secrets ANDROID_KEYSTORE_BASE64,
+  // ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS e ANDROID_KEY_PASSWORD
+  // (o workflow decodifica o keystore e exporta ANDROID_KEYSTORE_PATH).
+  // Nomes antigos (KEYSTORE_PATH/STORE_PASSWORD/KEY_PASSWORD, alias "upload")
+  // continuam aceitos como fallback de transição. Sem chave/senhas, o build
+  // release cai honestamente para a assinatura debug (build local continua
+  // funcionando; APK assim NÃO é release publicável).
+  val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+    ?: System.getenv("KEYSTORE_PATH")
+    ?: "${rootDir}/my-upload-key.jks"
+  val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    ?: System.getenv("STORE_PASSWORD")
+  val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    ?: "dazzlly"
+  val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+    ?: System.getenv("KEY_PASSWORD")
+  val hasReleaseSigning = file(releaseKeystorePath).exists() &&
+    !releaseStorePassword.isNullOrBlank() && !releaseKeyPassword.isNullOrBlank()
+  val hasDebugKeystore = file("${rootDir}/debug.keystore").exists()
+  if (!hasReleaseSigning) {
+    logger.warn(
+      "WARNING: chave de assinatura release ausente (ANDROID_KEYSTORE_PATH/" +
+        "ANDROID_KEYSTORE_PASSWORD/ANDROID_KEY_PASSWORD). Build release usara " +
+        "assinatura debug (fallback local, nao publicavel). Ver docs/signing-keystore.md."
+    )
+  }
+
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      storeFile = file(releaseKeystorePath)
+      storePassword = releaseStorePassword
+      keyAlias = releaseKeyAlias
+      keyPassword = releaseKeyPassword
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -188,14 +214,20 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("release")
+      signingConfig = if (hasReleaseSigning) {
+        signingConfigs.getByName("release")
+      } else if (hasDebugKeystore) {
+        signingConfigs.getByName("debugConfig")
+      } else {
+        signingConfigs.getByName("debug")
+      }
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      signingConfig = if (hasDebugKeystore) {
+        signingConfigs.getByName("debugConfig")
+      } else {
+        signingConfigs.getByName("debug")
+      }
     }
   }
   compileOptions {
@@ -205,6 +237,13 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+  }
+  // MediaPipe: bibliotecas nativas empacotadas e modelo .task sem compressão
+  packaging {
+    jniLibs { pickFirsts += "**/*.so" }
+  }
+  androidResources {
+    noCompress += "task"
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
@@ -257,6 +296,8 @@ dependencies {
   implementation(libs.googleid)
   implementation(libs.firebase.appcheck.recaptcha)
   implementation(libs.firebase.appcheck.debug)
+  // LLM offline no aparelho (MediaPipe LLM Inference, biblioteca empacotada no APK)
+  implementation(libs.mediapipe.tasks.genai)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.kotlinx.serialization.json)

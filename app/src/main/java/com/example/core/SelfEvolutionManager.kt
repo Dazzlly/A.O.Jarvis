@@ -119,7 +119,7 @@ class SelfEvolutionManager(
 
     private val devModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.8-flash",
+            modelName = "gemini-2.5-flash",
             generationConfig = generationConfig {
                 temperature = 0.2f
                 responseMimeType = "application/json"

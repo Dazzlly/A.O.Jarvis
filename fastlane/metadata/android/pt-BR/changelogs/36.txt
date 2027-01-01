@@ -1,0 +1,1 @@
+BETA (teste): report de bug direto no GitHub (print + texto + tela), testes instrumentados e fluxo beta. Testar pelo checklist manual e reportar pelo botão no app.

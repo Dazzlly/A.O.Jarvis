@@ -38,6 +38,7 @@ class OpenJarvisOrchestrator(
     val webResearchEngine: WebResearchEngine = WebResearchEngine(),
     private val externalAiRepository: ExternalAiRepository? = null,
     private val localModelDownloadManagerProvider: () -> LocalModelDownloadManager? = { null },
+    private val onDeviceModelEngineProvider: () -> com.example.localmodels.OnDeviceModelEngine? = { null },
     private val automationRepoProvider: () -> AutomationRepository? = { null },
     private val automationEngineProvider: () -> AutomationEngine? = { null },
     private val isBackgroundRunningProvider: () -> Boolean = { false },
@@ -202,10 +203,92 @@ class OpenJarvisOrchestrator(
             OfflineMatchResult.NotMatched -> trimmed
         }
 
-        // 2. If forced OFFLINE mode and no command matched
+        // 2. If forced OFFLINE mode and no command matched:
+        //    primeiro tenta o LLM no próprio aparelho (MediaPipe); sem modelo
+        //    baixado, cai na mensagem de fallback honesta.
         if (effectiveRoutingMode == RoutingMode.OFFLINE) {
+            // Opção posterior de integração: direcionar para um PC na LAN (Ollama).
+            // Padrão (ON_DEVICE) é só o aparelho, sem PC.
+            if (settings.offlineMode == com.example.data.OfflineMode.LAN_PC) {
+                var finalText = ""
+                var finalModel = settings.ollamaModel
+                var finalLatency = 0L
+                var finalError: String? = null
+                ollamaEngine.streamChat(
+                    prompt = effectivePrompt,
+                    history = emptyList(),
+                    memories = emptyList(),
+                    settings = settings
+                ).collect { event ->
+                    when (event) {
+                        is InferenceStreamEvent.Chunk -> emit(event)
+                        is InferenceStreamEvent.Completed -> {
+                            finalText = event.fullText
+                            finalModel = event.modelName
+                            finalLatency = event.latencyMs
+                            emit(event)
+                        }
+                        is InferenceStreamEvent.Error -> {
+                            finalText = event.message
+                            finalModel = event.modelName
+                            finalLatency = event.latencyMs
+                            finalError = event.message
+                            emit(event)
+                        }
+                    }
+                }
+                recordAssistantAndTrace(
+                    sessionId = sessionId,
+                    text = finalText,
+                    engineType = EngineType.OLLAMA,
+                    modelName = finalModel,
+                    promptPreview = trimmed,
+                    latencyMs = finalLatency.coerceAtLeast(1L),
+                    tokensPerSec = 0.0,
+                    success = finalError == null,
+                    errorMessage = finalError
+                )
+                return@flow
+            }
+            val onDevice = onDeviceModelEngineProvider()
+            if (onDevice != null && onDevice.downloadedSpecs().isNotEmpty()) {
+                val prompt = buildString {
+                    append(settings.systemPrompt)
+                    append("\n\nUsuário: ")
+                    append(effectivePrompt)
+                    append("\nAssistente:")
+                }
+                val result = onDevice.generate(prompt)
+                val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                val reply = result.getOrElse {
+                    "Modelo offline no aparelho falhou: ${it.message}. " +
+                        "Verifique em Modelos Locais > Modelo no aparelho."
+                }
+                recordAssistantAndTrace(
+                    sessionId = sessionId,
+                    text = reply,
+                    engineType = EngineType.OFFLINE,
+                    modelName = "ondevice:mediapipe",
+                    promptPreview = trimmed,
+                    latencyMs = elapsed,
+                    tokensPerSec = 0.0,
+                    success = result.isSuccess,
+                    errorMessage = result.exceptionOrNull()?.message
+                )
+                emit(
+                    InferenceStreamEvent.Completed(
+                        fullText = reply,
+                        engineType = EngineType.OFFLINE,
+                        modelName = "ondevice:mediapipe",
+                        latencyMs = elapsed
+                    )
+                )
+                return@flow
+            }
             val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
-            val fallbackMsg = "Modo Somente Offline ativo. Nenhum comando local correspondeu a \"$trimmed\". Diga \"status do sistema\", \"abrir WhatsApp\", \"ir para Modelos Locais\", \"me guie pelo app\" ou crie um comando personalizado na aba AutoCode."
+            val fallbackMsg = "Modo Somente Offline ativo e nenhum modelo offline baixado no aparelho. " +
+                "Baixe um em Modelos Locais > Modelo no aparelho para conversar offline, " +
+                "ou diga \"status do sistema\", \"abrir WhatsApp\", \"ir para Modelos Locais\"."
             recordAssistantAndTrace(
                 sessionId = sessionId,
                 text = fallbackMsg,
@@ -591,7 +674,7 @@ class OpenJarvisOrchestrator(
         database.traceDao().insertTrace(
             TraceEntity(
                 engineType = EngineType.GEMINI_LIVE.name,
-                modelName = "gemini-3.8-live ($voiceName)",
+                modelName = "gemini-2.5-flash-native-audio-preview-12-2025 ($voiceName)",
                 promptPreview = "Sessão de voz em tempo real (Live API)",
                 latencyMs = durationMs,
                 tokensPerSec = 0.0,

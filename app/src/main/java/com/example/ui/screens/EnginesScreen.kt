@@ -112,32 +112,20 @@ private data class GeminiModelPreset(
     val description: String
 )
 
-private val GEMINI_MODELS = listOf(
+// Fallback mínimo de modelos reais; a lista viva vem da API do provedor
+// via DynamicModelCatalog (ponto 4 — nomes nunca inventados).
+private val GEMINI_MODELS = com.example.engine.DynamicModelCatalog.GEMINI_FALLBACK_MODELS.map { id ->
     GeminiModelPreset(
-        id = "gemini-4-hydrogen",
-        title = "Gemini 4 Hydrogen",
-        badge = "Padrão",
-        description = "Modelo principal para chat, Google Search/Maps Grounding, visão e documentos."
-    ),
-    GeminiModelPreset(
-        id = "gemini-3.5-flash-lite",
-        title = "Gemini 3.5 Flash-Lite",
-        badge = "Ultra Rápido",
-        description = "Latência mínima para triagem, decisões rápidas e comandos curtos."
-    ),
-    GeminiModelPreset(
-        id = "gemini-3.8-flash",
-        title = "Gemini 3.8 Flash",
-        badge = "Equilibrado",
-        description = "Alternativa rápida com ótimo equilíbrio para conversas cotidianas."
-    ),
-    GeminiModelPreset(
-        id = "gemini-4-argon",
-        title = "Gemini 4 Argon",
-        badge = "Raciocínio",
-        description = "Máxima profundidade para engenharia, código e raciocínio complexo."
+        id = id,
+        title = id,
+        badge = when {
+            id.endsWith("flash-lite") -> "Ultra Rápido"
+            id.endsWith("pro") -> "Raciocínio"
+            else -> "Padrão"
+        },
+        description = "Modelo retornado pela API do Google (ou fallback mínimo offline)."
     )
-)
+}
 
 private val LIVE_VOICES = listOf(
     "CHARON" to "Charon",
@@ -216,6 +204,7 @@ fun EnginesScreen(
     geminiProbeResult: GeminiApiProbeResult? = null,
     isProbingGemini: Boolean = false,
     onProbeGeminiApi: () -> Unit = {},
+    onRefreshModelCatalog: () -> Unit = {},
     onSyncCloudNow: () -> Unit,
     onSignInGoogle: () -> Unit,
     onSignOutGoogle: () -> Unit,
@@ -262,6 +251,7 @@ fun EnginesScreen(
     var systemPromptDraft by remember { mutableStateOf(settings.systemPrompt) }
     var lanPortDraft by remember { mutableStateOf(settings.lanTriggerPort.toString()) }
 
+    LaunchedEffect(Unit) { onRefreshModelCatalog() }
     LaunchedEffect(settings.ollamaBaseUrl, settings.ollamaModel) {
         ollamaUrlDraft = settings.ollamaBaseUrl
         ollamaModelDraft = settings.ollamaModel
@@ -378,6 +368,31 @@ fun EnginesScreen(
                 onSignOut = onSignOutGoogle,
                 onImportGoogleServicesJson = onImportGoogleServicesJson
             )
+        }
+
+        // 0B-2. Firebase opcional (toggle manual; app funciona 100% sem ele)
+        item {
+            FirebaseToggleCard()
+        }
+
+        // 0B-2b. Chave Gemini própria + via (minha chave ou Firebase) - ponto 10
+        item {
+            GeminiAccessCard(onKeyChanged = onRefreshModelCatalog)
+        }
+
+        // 0B-3. Central de Permissões (as 3 listas do Android)
+        item {
+            PermissionsCenterCard()
+        }
+
+        // 0B-4. Importar dados da versão antiga (pacote legado -> com.dazzlly.aojarvis)
+        item {
+            LegacyMigrationCard()
+        }
+
+        // 0B-5. Reportar bug direto no GitHub (print + texto + caminho da tela)
+        item {
+            BugReportCard()
         }
 
         // 0C. Android Default Digital Assistant Configuration
@@ -673,7 +688,7 @@ fun EnginesScreen(
             }
         }
 
-        // 3. Gemini Cloud & Gemini Live
+        // 3. Gemini Cloud & Gemini Live (catálogo atualizado ao abrir o seletor)
         item {
             SectionCard(
                 title = "Gemini Cloud & Live API",
@@ -740,7 +755,7 @@ fun EnginesScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Voz do Gemini 3.8 Live", style = MaterialTheme.typography.titleSmall)
+                    Text("Voz do Gemini Live", style = MaterialTheme.typography.titleSmall)
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(

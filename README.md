@@ -27,7 +27,7 @@
 
 ## O que é o A.O.Jarvis?
 
-O **A.O.Jarvis** (`com.aistudio.openjarvis.vkmqrx`) é um **sistema operacional pessoal de inteligência artificial para Android**, construído em **Kotlin + Jetpack Compose + Material Design 3**.
+O **A.O.Jarvis** (`com.dazzlly.aojarvis`) é um **sistema operacional pessoal de inteligência artificial para Android**, construído em **Kotlin + Jetpack Compose + Material Design 3**.
 
 Em vez de ficar preso a um único fornecedor ou a um aplicativo de chat isolado, o A.O.Jarvis reúne **modelos de IA em nuvem, APIs externas e modelos locais/offline** em um **único cérebro unificado** — capaz de conversar por voz em tempo real, enxergar a tela quando autorizado, pesquisar na internet ao vivo, programar código com diffs e Pull Requests, controlar Casa Inteligente, executar fluxos estilo **n8n**, integrar **Meta WhatsApp Cloud API** e operar sobre qualquer aplicativo por meio de um **Botão Flutuante HUD AssistiveTouch**.
 
@@ -43,6 +43,38 @@ Em vez de ficar preso a um único fornecedor ou a um aplicativo de chat isolado,
 - **Código Aberto, Privacidade & LGPD:** Código auditável no GitHub, chaves salvas em cofre criptografado (Android Keystore AES-256-GCM), conformidade transparente com a **LGPD (Lei nº 13.709/2018)** e ferramentas nativas para **baixar ou excluir todos os seus dados**.
 
 ---
+
+---
+
+## Novidades da v1.15.0b (Build 36) — BETA de teste
+- Report de bug direto no GitHub, testes instrumentados e fluxo beta F-Droid (versão com "b" para testar; estável sem b após confirmação).
+- Notas completas: [`docs/release-notes-v1.15.0b.md`](./docs/release-notes-v1.15.0b.md) · [`CHANGELOG.md`](./CHANGELOG.md)
+
+## Novidades da v1.14.0 (Build 35)
+
+- **Catálogo dinâmico de modelos**: nomes reais puxados das APIs (Gemini, Anthropic, OpenAI, DeepSeek, OpenRouter, Groq e compatíveis) com as chaves do usuário, ao abrir o app e o seletor de modelo, com cache local. Nomes inventados legados removidos.
+- Notas completas: [`docs/release-notes-v1.14.0.md`](./docs/release-notes-v1.14.0.md) · [`CHANGELOG.md`](./CHANGELOG.md)
+
+## Novidades da v1.13.0 (Build 34)
+
+- **Novo applicationId `com.dazzlly.aojarvis`** (identidade do Lucas), substituindo o legado do Google AI Studio (`com.aistudio.openjarvis.vkmqrx`). Para o Android é um app novo: instale ao lado do antigo e migre os dados antes de desinstalar o antigo.
+- **Importar dados da versão antiga** em Configurações: histórico, memórias e configurações por arquivo de backup JSON (exportar na versão antiga, importar na nova — sem root) ou leitura direta do pacote antigo com root.
+- Notas completas: [`docs/release-notes-v1.13.0.md`](./docs/release-notes-v1.13.0.md) · [`CHANGELOG.md`](./CHANGELOG.md)
+
+## Novidades da v1.12.0 (Build 33)
+
+- **Central de Permissões completa** (as 3 listas do Android) com ferramentas reais para a IA: SMS, ligação, chamadas, contatos, localização, Wi-Fi, notificações, Tasker, shell/root e bloquear tela.
+- **Autonomia sob seu comando** (Privacidade e Segurança): interruptores separados de wake word e leitura de notificações (com lista de apps, individual ou ativar/desativar tudo), indicador de microfone, pausa "silêncio por 1h", confirmação configurável por tipo de ação (perguntar/permitir/negar) com sugestão negociável de liberação e histórico auditável de transcrições e ações.
+- **Firebase opcional**: desligado por padrão, app 100% local; ativação manual em Configurações.
+- **Chave Gemini própria**: cadastre sua chave da API do Google em Configurações e use o Gemini direto, sem Firebase; com Firebase ligado, escolha entre "Minha chave de API" e "Firebase com Google".
+- **Modelo offline no próprio aparelho** (MediaPipe LLM Inference), sem depender de PC; modo LAN pelo PC (Ollama) como opção separada.
+- **Ponte PC v3** preparada para a futura versão desktop (protocolo em `desktop_bridge/PROTOCOL.md`).
+- Justificativas de permissões para a Google Play Store preparadas em [`docs/play-store-permission-justifications.md`](./docs/play-store-permission-justifications.md) — ainda não distribuído pela Google Play Store; distribuição por GitHub Releases e F-Droid.
+- Notas completas: [`docs/release-notes-v1.12.0.md`](./docs/release-notes-v1.12.0.md) · [`CHANGELOG.md`](./CHANGELOG.md)
+
+## Comunidade e documentos do projeto
+
+[Contribuindo](./CONTRIBUTING.md) · [Código de Conduta](./CODE_OF_CONDUCT.md) · [Segurança](./SECURITY.md) · [Privacidade](./PRIVACY.md) · [Licença MIT](./LICENSE) · [Licenças de terceiros](./THIRD_PARTY_LICENSES.md)
 
 ## Principais Recursos
 
@@ -115,10 +147,13 @@ gradle :app:assembleDebug
 
 ## Versionamento & Descrição em Todas as Builds e Releases
 
-Cada atualização do A.O.Jarvis mantém sincronizadas as notas do que foi alterado ou adicionado em **todos os canais** (App, GitHub Releases, GitHub Actions Build Summary, F-Droid e GitHub Pages):
+Cada atualização do A.O.Jarvis mantém sincronizadas as notas do que foi alterado ou adicionado em **todos os canais** (App, GitHub Releases, GitHub Actions Build Summary, F-Droid e GitHub Pages).
 
-1. Incremente `versionCode` e `versionName` em `app/build.gradle.kts`.
-2. Registre as alterações em:
+**Bump de versão (decisão do Lucas, 2027-01-01):** não é a cada commit — vale quando ele fala para subir a versão nova, depois da soma das modificações pedidas. Número pelo grau das alterações (correção=patch, função=minor, mudança grande=major; beta com `b`, estável sem `b`). Dispare pela Action **Bump de versão** ou peça "bump de versão" à Sexta-feira; por baixo, `scripts/bump-version.py` sincroniza os 7 lugares de uma vez. Processo completo em [`docs/version-bump.md`](./docs/version-bump.md).
+
+**Comunicação PC↔celular (decisão do Lucas, 2027-01-01):** cada app tem seu canal principal próprio; o vínculo entre eles é canal nomeado pelas pontas (WSS com pinning, HMAC, código visual e MAC real registrado), com canais externos preparados para MCP/conectores/APIs. Plano em [`docs/communication-plan.md`](./docs/communication-plan.md).
+
+Ao subir a versão, o script registra as alterações em:
    - [`CHANGELOG.md`](./CHANGELOG.md) (seção `## [<versionName>] - Build <versionCode>`);
    - `fastlane/metadata/android/pt-BR/changelogs/<versionCode>.txt` e `en-US/changelogs/<versionCode>.txt`;
    - `app/src/main/java/com/example/core/AppReleaseHistory.kt` (exibido dentro do app em *Sobre o App → O que mudou*).
@@ -129,8 +164,8 @@ Cada atualização do A.O.Jarvis mantém sincronizadas as notas do que foi alter
    - Publica o resumo das novidades na aba **Actions** e no artefato da build;
    - Atualiza o repositório **F-Droid** e o portal **GitHub Pages** (`gh-pages`).
 
-Para assinatura permanente entre builds no seu fork, configure os secrets em **Settings → Secrets and variables → Actions**:
-- `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD` (chave de release com `alias = upload`);
+Para assinatura permanente entre builds no seu fork, configure os secrets em **Settings → Secrets and variables → Actions** (guia completo em [`docs/signing-keystore.md`](./docs/signing-keystore.md)):
+- `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`dazzlly`), `ANDROID_KEY_PASSWORD` (chave de release própria; nomes antigos `KEYSTORE_BASE64`/`STORE_PASSWORD`/`KEY_PASSWORD` só como transição);
 - `FDROID_KEYSTORE_BASE64`, `FDROID_KEYSTORE_PASS`, `FDROID_KEY_PASS` (keystore `.p12` do repositório F-Droid);
 - `GOOGLE_SERVICES_JSON` ou `GOOGLE_SERVICES_JSON_BASE64` (opcional para recursos Firebase/Google Sign-In).
 
@@ -158,3 +193,5 @@ O **A.O.Jarvis** só é possível graças às plataformas e ecossistemas abertos
 - **Android, Kotlin & Jetpack Compose** — interface moderna Material Design 3 e integrações nativas;
 - **Ollama & Comunidade de Modelos Abertos** — inferência local e offline (Gemma, Qwen, Llama, Phi, SmolLM, Moondream);
 - **F-Droid** — distribuição aberta e atualizações verificáveis.
+
+- Referência Android SDK do projeto: [`docs/android-sdk-reference.md`](./docs/android-sdk-reference.md) · CI oficial (portão de build): [`docs/ci/android-ci.yml`](./docs/ci/android-ci.yml)

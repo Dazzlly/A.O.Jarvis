@@ -16,6 +16,7 @@ Abaixo estão listadas as bibliotecas de código aberto, SDKs e famílias de mod
 | OkHttp & Retrofit | Apache License 2.0 | `https://square.github.io/okhttp/` |
 | Moshi JSON | Apache License 2.0 | `https://github.com/square/moshi` |
 | Firebase Android SDK (AI Logic, Auth, Firestore, App Check, Crashlytics) | Apache License 2.0 | `https://github.com/firebase/firebase-android-sdk` |
+| MediaPipe Tasks GenAI (LLM Inference no aparelho) | Apache License 2.0 | `https://github.com/google-ai-edge/mediapipe` |
 | JUnit 4 & Robolectric (Testes JVM) | EPL 1.0 / MIT | `https://robolectric.org/` |
 
 ---

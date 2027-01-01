@@ -145,7 +145,7 @@ class AppIntegrationManager(private val context: Context) {
         )
     }
 
-    suspend fun dialContactOrNumber(target: String): IntegrationResult = withContext(Dispatchers.IO) {
+    private suspend fun dialContactOrNumberImpl(target: String): IntegrationResult = withContext(Dispatchers.IO) {
         val trimmed = target.trim()
         val digitsOnly = trimmed.filter { it.isDigit() || it == '+' }
         val resolved: Pair<String, String>? = if (digitsOnly.length >= 6) {
@@ -180,7 +180,7 @@ class AppIntegrationManager(private val context: Context) {
         )
     }
 
-    suspend fun sendWhatsAppMessage(target: String, messageText: String): IntegrationResult =
+    private suspend fun sendWhatsAppMessageImpl(target: String, messageText: String): IntegrationResult =
         withContext(Dispatchers.IO) {
             val trimmed = target.trim()
             val digitsOnly = trimmed.filter { it.isDigit() }
@@ -220,7 +220,7 @@ class AppIntegrationManager(private val context: Context) {
             )
         }
 
-    suspend fun sendSmsMessage(target: String, messageText: String): IntegrationResult =
+    private suspend fun sendSmsMessageImpl(target: String, messageText: String): IntegrationResult =
         withContext(Dispatchers.IO) {
             val trimmed = target.trim()
             val digitsOnly = trimmed.filter { it.isDigit() || it == '+' }
@@ -244,6 +244,39 @@ class AppIntegrationManager(private val context: Context) {
                 else "Não foi possível abrir o aplicativo de mensagens.",
                 toolName = "integracao:sms"
             )
+        }
+
+
+    // DECIDIDO 12: matriz de confirmação (Privacidade e Segurança) antes de
+    // ação externa. Perguntar = pendente p/ ele confirmar; negar = bloqueado.
+    private suspend fun gated(
+        kind: ActionKind,
+        detail: String,
+        toolName: String,
+        block: suspend () -> IntegrationResult
+    ): IntegrationResult {
+        var inner: IntegrationResult? = null
+        val message = PrivacyActionPolicy.gate(appContext, kind, detail) {
+            val result = block()
+            inner = result
+            result.message
+        }
+        return inner ?: IntegrationResult(success = false, message = message, toolName = toolName)
+    }
+
+    suspend fun dialContactOrNumber(target: String): IntegrationResult =
+        gated(ActionKind.CALL, "Ligar para $target", "integracao:telefone") {
+            dialContactOrNumberImpl(target)
+        }
+
+    suspend fun sendWhatsAppMessage(target: String, messageText: String): IntegrationResult =
+        gated(ActionKind.SEND_MESSAGE, "WhatsApp para $target: $messageText", "integracao:whatsapp") {
+            sendWhatsAppMessageImpl(target, messageText)
+        }
+
+    suspend fun sendSmsMessage(target: String, messageText: String): IntegrationResult =
+        gated(ActionKind.SEND_MESSAGE, "SMS para $target: $messageText", "integracao:sms") {
+            sendSmsMessageImpl(target, messageText)
         }
 
     fun navigateWithMaps(destination: String): IntegrationResult {

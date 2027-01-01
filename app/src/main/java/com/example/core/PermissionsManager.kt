@@ -20,24 +20,7 @@ data class AutonomyPermissionItem(
  */
 object PermissionsManager {
 
-    fun allRuntimePermissions(): Array<String> {
-        val list = mutableListOf(
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.READ_CONTACTS,
-            Manifest.permission.READ_CALENDAR,
-            Manifest.permission.WRITE_CALENDAR,
-            Manifest.permission.CAMERA
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            list.add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            list.add(Manifest.permission.BLUETOOTH_CONNECT)
-        }
-        return list.toTypedArray()
-    }
+    fun allRuntimePermissions(): Array<String> = FullPermissionsCatalog.allRuntimePermissions()
 
     fun missingPermissions(context: Context): Array<String> {
         return allRuntimePermissions().filter { perm ->
@@ -123,16 +106,7 @@ object PermissionsManager {
         return items
     }
 
-    fun summarizePermissionsForPrompt(context: Context): String {
-        val snapshot = getPermissionSnapshot(context)
-        val granted = snapshot.filter { it.isGranted }.map { it.title }
-        val pending = snapshot.filter { !it.isGranted }.map { it.title }
-        return buildString {
-            append("Permissões concedidas (${granted.size}/${snapshot.size}): ")
-            append(if (granted.isEmpty()) "nenhuma" else granted.joinToString(", "))
-            if (pending.isNotEmpty()) {
-                append(". Pendentes: ${pending.joinToString(", ")}")
-            }
-        }
-    }
+    fun summarizePermissionsForPrompt(context: Context): String =
+        FullPermissionsCatalog.summaryForPrompt(context) + " " +
+            JarvisDeviceTools.toolsSummaryForPrompt(context)
 }

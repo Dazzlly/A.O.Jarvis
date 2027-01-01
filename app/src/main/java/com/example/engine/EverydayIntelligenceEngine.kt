@@ -47,7 +47,7 @@ import kotlin.math.sqrt
 private const val EI_TAG = "EverydayIntelligence"
 private const val EI_PRIMARY_TIMEOUT_MS = 26_000L
 private const val EI_FALLBACK_TIMEOUT_MS = 35_000L
-private const val EI_LITE_MODEL = "gemini-3.5-flash-lite"
+private const val EI_LITE_MODEL = "gemini-2.5-flash-lite"
 
 // --- 1. Grounded Google Maps & Local Places ---
 
@@ -374,7 +374,7 @@ class EverydayIntelligenceEngine(
                 }
             }
 
-            // STEP 4: Synthesize cited executive report with Gemini 4 Hydrogen + Google Search Grounding
+            // STEP 4: Synthesize cited executive report with Gemini (modelo da API) + Google Search Grounding
             emit(
                 DeepResearchUpdate.Progress(
                     stepIndex = 4,

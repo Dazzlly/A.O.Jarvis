@@ -1,6 +1,6 @@
 # Política de Segurança — A.O.Jarvis
 
-A segurança e a privacidade do usuário são pilares centrais do **A.O.Jarvis** (`com.aistudio.openjarvis.vkmqrx`). Este documento detalha os controles técnicos implementados no aplicativo e o canal oficial para reporte responsável de vulnerabilidades.
+A segurança e a privacidade do usuário são pilares centrais do **A.O.Jarvis** (`com.dazzlly.aojarvis`). Este documento detalha os controles técnicos implementados no aplicativo e o canal oficial para reporte responsável de vulnerabilidades.
 
 ---
 

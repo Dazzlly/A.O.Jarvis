@@ -650,9 +650,9 @@ private fun DecideAndScoreToolPanel(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Análise aprofundada (Gemini 4 Hydrogen)", style = MaterialTheme.typography.labelLarge)
+                Text("Análise aprofundada (Gemini (modelo da API))", style = MaterialTheme.typography.labelLarge)
                 Text(
-                    if (useDeepModel) "Mais nuance nos critérios" else "Ultra rápido via Gemini 3.5 Flash-Lite",
+                    if (useDeepModel) "Mais nuance nos critérios" else "Ultra rápido via Gemini Flash-Lite",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

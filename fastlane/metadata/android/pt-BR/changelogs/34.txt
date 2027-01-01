@@ -1,0 +1,3 @@
+- Novo applicationId com.dazzlly.aojarvis (identidade do Lucas), substituindo o legado do Google AI Studio. É um app novo para o Android: instale ao lado do antigo.
+- Configurações: "Importar dados da versão antiga" — histórico, memórias e configurações por arquivo de backup (sem root) ou leitura direta com root.
+- Exportar backup deste app em JSON.

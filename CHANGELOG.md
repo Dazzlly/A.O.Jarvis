@@ -1,8 +1,100 @@
 # Changelog — Histórico de Versões e Releases do A.O.Jarvis
 
-Todas as alterações relevantes, novos recursos, correções e melhorias de cada versão e build do **A.O.Jarvis** (`com.aistudio.openjarvis.vkmqrx`) são documentadas abaixo em ordem cronológica reversa.
+Todas as alterações relevantes, novos recursos, correções e melhorias de cada versão e build do **A.O.Jarvis** (`com.dazzlly.aojarvis`) são documentadas abaixo em ordem cronológica reversa.
 
 Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Releases**, o resumo de cada **Build no GitHub Actions**, o **repositório F-Droid** e o **portal oficial no GitHub Pages**.
+
+---
+
+## [1.15.1b] - Build 37 (BETA de teste)
+### Alterado
+- Beta de teste com os pontos 7 a 12 das regras: bump de versão só sob comando, plano de comunicação e canais PC/celular, código dinâmico ajustado para não travar função, chave Gemini própria com seletor de via (minha chave ou Firebase), padrões de interface em teste e Privacidade e Segurança com confirmação configurável por ação, histórico auditável e lista de apps individual ou tudo de uma vez.
+
+---
+
+## [1.15.0b] - Build 36 (BETA de teste)
+### Adicionado (Branch Upd-Friday: ponto 6 — testes, beta e report de bug)
+- **Testes instrumentados liberados** (decisão do Lucas, 2027-01-01, ponto 6): `androidTest` real (catálogo de permissões, Central de Permissões, modelo offline), job de emulador no CI e checklist manual em `docs/manual-test-checklist.md`.
+- **Report de bug no app**: card em Configurações com print da tela, texto e caminho da tela, revisão exata e confirmação antes de enviar; issue direta no GitHub com token dele ou página pré-preenchida sem token; print salvo em Pictures/A.O.Jarvis para anexar.
+- **Fluxo beta F-Droid**: versão de teste com "b" no final (1.15.0b), estável sem b após confirmação; convenção e passos em `docs/fdroid-beta-flow.md`.
+
+---
+
+## [Não lançado] - Branch Upd-Friday: autonomia e confirmações (ponto 12 — 12 de 12 fechados)
+### Adicionado
+- **Privacidade e Segurança: autonomia configurável** (decisão do Lucas, 2027-01-01, ponto 12): interruptores separados de wake word e de leitura de notificações; indicador visual do microfone; pausa temporária "silêncio por 1h"; lista de apps cujas notificações podem ser lidas, cada um ligável/desligável individualmente e com ativar tudo / desativar tudo de uma vez.
+- **Matriz de confirmação por tipo de ação** (enviar mensagem, ligar, apagar dados, shell/root, bloquear tela, automação externa): sempre perguntar / permitir direto / negar, padrão perguntar, aplicada em SMS/WhatsApp/ligação e nas ferramentas de dispositivo; ação pendente confirma ou cancela na própria aba.
+- **Sugestão negociável**: após 5 confirmações acertadas da mesma ação, o app sugere liberar direto — nunca libera sozinho.
+- **Histórico auditável**: transcrições de voz e ações com resultado na aba Privacidade e Segurança, para conferir se ele ouviu/escreveu certo.
+- Com isso, os **12 pontos** da revisão das regras estão fechados no `.ai-crules`.
+
+---
+
+## [Não lançado] - Branch Upd-Friday: regras de UI como padrão (ponto 11)
+### Alterado
+- **Regras de UI como padrão de qualidade, em teste** (decisão do Lucas, 2027-01-01, ponto 11 das regras): testTag, alvo de toque de 48dp, arquivos com menos de 500 linhas e ordem fixa de abas valem como padrão; quando a função pedir, exceção permitida desde que registrada no `.ai-crules`. Regra a serviço do app, não o app a serviço da regra — a revisar com o uso.
+
+---
+
+## [Não lançado] - Branch Upd-Friday: chave Gemini própria (ponto 10)
+### Adicionado
+- **Chave Gemini própria + seletor de via** (decisão do Lucas, 2027-01-01, ponto 10): campo em Configurações para cadastrar a chave da API do Google (cofre Android Keystore, nunca texto puro); motor direto `GeminiDirectApiEngine` fala com a API do Google sem Firebase, modelo pelo catálogo dinâmico. Com Firebase ligado, ele opta entre "Minha chave de API" e "Firebase com Google" (escolha persistida). Sem chave e sem Firebase, Gemini fica indisponível com mensagem honesta. APIs de terceiros não mudam.
+
+---
+
+## [Não lançado] - Branch Upd-Friday: código dinâmico sem travar função (ponto 9)
+### Alterado
+- **Proibição legada de código dinâmico substituída** (decisão do Lucas, 2027-01-01, ponto 9 das regras): a proibição veio do Google AI Studio, não foi pedido dele. Função/interação em primeiro lugar — biblioteca nativa necessária entra empacotada no APK e revisada (ex.: MediaPipe); a regra só barra baixar código executável solto (`.dex`/`.jar`/`.so`) da internet após a instalação, sem revisão/assinatura dele. Arquivo de modelo é dado, não código: baixa com verificação de integridade. Função que só exista com código dinâmico vira caso para ele decidir, não proibição automática.
+
+---
+
+## [Não lançado] - Branch Upd-Friday: plano de comunicação (ponto 8)
+### Adicionado
+- **Arquitetura de canais** (decisão do Lucas, 2027-01-01, ponto 8): cada app com seu canal principal próprio; vínculo PC↔celular nomeado pelas pontas; canais externos (WhatsApp/Instagram/Telegram) preparados para MCP/conectores/APIs. Plano em `docs/communication-plan.md`, protocolo v4 em `desktop_bridge/PROTOCOL.md`.
+- **Base no código**: `channels/JarvisChannel.kt` (tipos principal/vínculo/externo + registro) e `voice/WssDesktopBridgeClient.kt` (WSS com pinning atrás de `DesktopBridgeClient`, aguardando servidor PC, sem fingir conexão); pareamento com nome das pontas, MAC real registrado e pin do certificado.
+
+---
+
+## [Não lançado] - Branch Upd-Friday: bump de versão sob comando (ponto 7)
+### Alterado
+- **Bump de versão não é a cada commit** (decisão do Lucas, 2027-01-01, ponto 7 das regras): vale quando ele fala para subir a versão nova, depois da soma das modificações pedidas, para baixar e testar sabendo que é a versão certa. Número pelo grau das alterações (correção=patch, função=minor, mudança grande=major; beta com `b`, estável sem `b`).
+- **`scripts/bump-version.py`**: sincroniza os 7 lugares de uma vez (Gradle, CHANGELOG, histórico no app, fastlane pt-BR/en-US, GitHub Pages, workflow), com validação e `--dry-run`. `versionCode` sempre crescente e mesma chave, sem quebrar atualização/entrega (F-Droid).
+- **Action de bump manual** pronta em `docs/ci/version-bump.yml` (`workflow_dispatch`: versão, tipo beta/estável, título, notas; commita, cria tag e release) — a integração não tem permissão de workflows (403), então ativar copiando para `.github/workflows/`; até lá, pedir "bump de versão" à Sexta-feira. Processo em `docs/version-bump.md`.
+
+---
+
+## [Não lançado] - Branch Upd-Friday: CI oficial (ponto 5)
+### Alterado
+- **CI do GitHub como portão oficial de build/testes** (decisão do Lucas, 2027-01-01, ponto 5 das regras): workflow completo pronto em `docs/ci/android-ci.yml` (build debug/release, testes JVM, lint, cache Gradle, JDK 21, SDK 36, assinatura via Secrets quando existirem) para copiar para `.github/workflows/`. Nada fingido: quem não compilar declara honestamente; proibido fingir `BUILD SUCCESSFUL`.
+- **Base de referência do Android SDK** em `docs/android-sdk-reference.md`: permissões (runtime/especial/privilegiadas), foreground services no target 36, NotificationListener/DeviceAdmin, SAF/Photo Picker, WorkManager, MediaPipe LLM Inference, Compose e build/assinatura, com fontes oficiais.
+
+---
+
+## [1.14.0] - Build 35
+### Adicionado (Branch Upd-Friday: catálogo dinâmico de modelos)
+- **Catálogo dinâmico de modelos** (decisão do Lucas, 2026-12-31, ponto 4 das regras), como Copilot/VS Code: o app puxa os nomes reais dos modelos das APIs com as chaves do usuário — Gemini (`/v1beta/models`), Anthropic (`/v1/models`) e provedores OpenAI-compatíveis (`/models`: OpenAI, DeepSeek, OpenRouter, Groq, custom) — ao abrir o app e ao abrir o seletor de modelo, com cache local de 6h.
+- **Nomes inventados legados removidos** (ex.: "Gemini 4 Hydrogen/Argon", "Gemini 3.8"): modelo só é chamado pelo nome retornado pela API do provedor; sem chave/offline, fallback mínimo de modelos reais (`gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-pro`).
+- **Chave de assinatura própria gerada** (ponto 3): keystore PKCS12 alias `dazzlly` entregue ao Lucas para download e cadastro nos GitHub Secrets; cópia criptografada guardada com a Sexta-feira, fora do repositório. Nenhuma senha no repo.
+
+---
+
+## [1.13.0] - Build 34
+### Alterado (Branch Upd-Friday: identidade do Lucas + migração de dados)
+- **Novo applicationId `com.dazzlly.aojarvis`** (decisão do Lucas, 2026-12-31, ponto 2 das regras): substitui o legado do Google AI Studio (`com.aistudio.openjarvis.vkmqrx`). Para o Android é um app novo — instale ao lado do antigo, migre os dados e só depois desinstale o antigo. Namespace Kotlin segue `com.example` por menor risco.
+- **Ferramenta "Importar dados da versão antiga" em Configurações**: importa histórico (conversas, mensagens, memórias, comandos de voz, traces), configurações (DataStore) e SharedPreferences. Caminhos reais: arquivo de backup JSON via SAF (exportar na versão antiga, importar na nova — sem root) ou leitura direta da pasta do pacote antigo com root (sem root o Android bloqueia e a tela explica). Segredos cifrados com a chave do Keystore do app antigo não migram e precisam ser recadastrados.
+- **Exportar backup** deste app em JSON pela mesma tela.
+- ⚠️ **Aviso de migração**: quem atualizar do pacote antigo não recebe atualização por cima (applicationId diferente). Firebase/F-Droid precisam cadastrar `com.dazzlly.aojarvis` com SHA-1/SHA-256 ao publicar.
+- **Assinatura com chave própria** (ponto 3 das regras): Gradle e CI leem `ANDROID_KEYSTORE_BASE64`/`ANDROID_KEYSTORE_PASSWORD`/`ANDROID_KEY_ALIAS`/`ANDROID_KEY_PASSWORD` dos GitHub Secrets, com fallback debug honesto sem chave. Guia em `docs/signing-keystore.md` (gerar chave, backup offline em 2 lugares, cadastrar secrets; Secrets não é backup recuperável).
+
+---
+
+## [1.12.0] - Build 33
+### Adicionado (Branch Upd-Friday: Permissões completas, Firebase opcional, LLM offline no aparelho, ponte PC v3)
+- **Central de Permissões (as 3 listas do Android)**: Acesso especial (todos os arquivos, sobrepor, Não Perturbar, escrever configurações, ler notificações, instalar apps, alarme exato, dados de uso, bateria, administrador do aparelho, NFC, PiP), Gestão de permissões runtime em lote (agenda, atividade física, câmera, contatos, dispositivos por perto, fotos/vídeos/áudio opcionais, localização, microfone, notificações, chamadas, saúde, SMS, telefone) e Outras permissões declaradas/documentadas (WireGuard, Tasker, shell/root, carro, privilegiadas). Ferramentas reais para a IA: enviar/ler SMS, ligar, registro de chamadas, contatos, localização, Wi-Fi, notificações recentes, Tasker, shell/root e bloquear tela.
+- **Firebase opcional de verdade**: toggle manual em Configurações; desligado, nada do Firebase inicializa e o app abre 100% local. Sem google-services.json o plugin já não era aplicado no build. Padrão desligado; ativação manual pelo usuário.
+- **Modelo offline no aparelho (MediaPipe LLM Inference)**: baixar modelo .task com progresso/retomada/SHA-256 opcional, carregar e conversar 100% offline no celular, sem depender de Ollama/PC. No modo Somente Offline o Jarvis usa esse modelo. Ollama/GGUF continua como opção separada.
+- **Ponte PC v3 preparada**: interface/cliente Android (`DesktopBridgeClient`) para falar com a futura versão desktop, negociação de capacidades, schemas JSON, sincronização com tombstones e checklist do servidor PC em `desktop_bridge/PROTOCOL.md`.
+- **Regras de IA renomeadas** para `.ai-crules` (A.I. Creation Rules), atualizadas com o estado novo.
 
 ---
 

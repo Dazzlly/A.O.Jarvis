@@ -27,7 +27,7 @@ data class ResolvedOAuthClientId(
  *
  * Prioridade:
  * 1) Web Client ID (`client_type == 3`) importado em runtime (se o usuário atualizou o JSON no aparelho)
- * 2) `BuildConfig.GOOGLE_OAUTH_WEB_CLIENT_ID` (extraído no Gradle para `com.aistudio.openjarvis.vkmqrx`)
+ * 2) `BuildConfig.GOOGLE_OAUTH_WEB_CLIENT_ID` (extraído no Gradle para `com.dazzlly.aojarvis`)
  * 3) Fallback para Android Client ID (`client_type == 1`) via runtime ou `BuildConfig.GOOGLE_OAUTH_ANDROID_CLIENT_ID`
  *    com aviso diagnóstico (o Credential Manager + Firebase Auth requerem preferencialmente um Web Client ID).
  */

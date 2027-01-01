@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -11,6 +13,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.security.SecureRandom
 
@@ -38,6 +41,21 @@ enum class RoutingMode(val label: String, val description: String) {
     OFFLINE(
         label = "Somente Offline",
         description = "Executa apenas ferramentas e comandos locais sem rede"
+    )
+}
+
+/**
+ * Onde o modo offline roda (decisão do Lucas, 2026-12-31):
+ * padrão é SÓ o aparelho; direcionar para um PC na LAN é opção posterior.
+ */
+enum class OfflineMode(val label: String, val description: String) {
+    ON_DEVICE(
+        label = "Offline no dispositivo móvel",
+        description = "LLM rodando 100% no celular (MediaPipe), sem PC e sem rede"
+    ),
+    LAN_PC(
+        label = "Offline em LAN pelo PC",
+        description = "Direciona para o Ollama de um PC na rede local (integração posterior)"
     )
 }
 
@@ -69,7 +87,7 @@ enum class AppThemeMode(
 }
 
 const val DEFAULT_CUSTOM_ACCENT_COLOR: Long = 0xFF00C8FFL
-const val DEFAULT_GEMINI_MODEL: String = "gemini-4-hydrogen"
+const val DEFAULT_GEMINI_MODEL: String = "gemini-2.5-flash"
 
 fun normalizeSupportedGeminiModel(rawModel: String?): String {
     val cleaned = rawModel?.trim().orEmpty()
@@ -83,6 +101,7 @@ fun normalizeSupportedGeminiModel(rawModel: String?): String {
 
 data class JarvisSettings(
     val routingMode: RoutingMode = RoutingMode.AUTO,
+    val offlineMode: OfflineMode = OfflineMode.ON_DEVICE,
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
     val liveVoiceName: String = "CHARON",
     val ollamaBaseUrl: String = "http://192.168.1.100:11434",
@@ -164,6 +183,7 @@ class SettingsDataStore(private val context: Context) {
 
     private object Keys {
         val ROUTING_MODE = stringPreferencesKey("routing_mode")
+        val OFFLINE_MODE = stringPreferencesKey("offline_mode")
         val GEMINI_MODEL = stringPreferencesKey("gemini_model")
         val LIVE_VOICE_NAME = stringPreferencesKey("live_voice_name")
         val OLLAMA_BASE_URL = stringPreferencesKey("ollama_base_url")
@@ -232,6 +252,9 @@ class SettingsDataStore(private val context: Context) {
 
         JarvisSettings(
             routingMode = routingMode,
+            offlineMode = runCatching {
+                OfflineMode.valueOf(prefs[Keys.OFFLINE_MODE] ?: OfflineMode.ON_DEVICE.name)
+            }.getOrDefault(OfflineMode.ON_DEVICE),
             geminiModel = normalizeSupportedGeminiModel(prefs[Keys.GEMINI_MODEL]),
             liveVoiceName = prefs[Keys.LIVE_VOICE_NAME] ?: "CHARON",
             ollamaBaseUrl = prefs[Keys.OLLAMA_BASE_URL] ?: "http://192.168.1.100:11434",
@@ -305,6 +328,10 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun updateRoutingMode(mode: RoutingMode) {
         context.jarvisDataStore.edit { it[Keys.ROUTING_MODE] = mode.name }
+    }
+
+    suspend fun updateOfflineMode(mode: OfflineMode) {
+        context.jarvisDataStore.edit { it[Keys.OFFLINE_MODE] = mode.name }
     }
 
     suspend fun updateGeminiModel(model: String) {
@@ -553,6 +580,58 @@ class SettingsDataStore(private val context: Context) {
                 prefs[Keys.AUDIO_VISUALIZER_MODE] = com.example.voice.AudioVisualizerMode.GLOBALFORM.name
             }
         }
+    }
+
+
+    /**
+     * Exporta todas as preferências cruas (nome -> {t, v}) para o backup de
+     * migração entre pacotes (ver LegacyDataMigration).
+     */
+    suspend fun exportRawPreferences(): Map<String, Map<String, Any>> {
+        val prefs = context.jarvisDataStore.data.first()
+        val result = mutableMapOf<String, Map<String, Any>>()
+        for ((key, value) in prefs.asMap()) {
+            result[key.name] = when (value) {
+                is Boolean -> mapOf("t" to "boolean", "v" to value)
+                is Int -> mapOf("t" to "int", "v" to value)
+                is Long -> mapOf("t" to "long", "v" to value)
+                is Float -> mapOf("t" to "float", "v" to value.toDouble())
+                is Double -> mapOf("t" to "double", "v" to value)
+                is Set<*> -> mapOf("t" to "stringSet", "v" to value.map { it.toString() })
+                else -> mapOf("t" to "string", "v" to value.toString())
+            }
+        }
+        return result
+    }
+
+    /** Importa preferências cruas do backup; retorna quantas chaves entraram. */
+    suspend fun importRawPreferences(json: org.json.JSONObject): Int {
+        var count = 0
+        context.jarvisDataStore.edit { prefs ->
+            val names = json.keys()
+            while (names.hasNext()) {
+                val name = names.next()
+                val wrapped = json.optJSONObject(name) ?: continue
+                when (wrapped.optString("t")) {
+                    "boolean" -> prefs[booleanPreferencesKey(name)] = wrapped.optBoolean("v")
+                    "int" -> prefs[intPreferencesKey(name)] = wrapped.optInt("v")
+                    "long" -> prefs[longPreferencesKey(name)] = wrapped.optLong("v")
+                    "float" -> prefs[floatPreferencesKey(name)] =
+                        wrapped.optDouble("v").toFloat()
+                    "double" -> prefs[doublePreferencesKey(name)] = wrapped.optDouble("v")
+                    "stringSet" -> {
+                        val arr = wrapped.optJSONArray("v") ?: org.json.JSONArray()
+                        val set = mutableSetOf<String>()
+                        for (i in 0 until arr.length()) set.add(arr.optString(i))
+                        prefs[stringSetPreferencesKey(name)] = set
+                    }
+                    "string" -> prefs[stringPreferencesKey(name)] = wrapped.optString("v")
+                    else -> continue
+                }
+                count++
+            }
+        }
+        return count
     }
 
     suspend fun clearAllSettings() {

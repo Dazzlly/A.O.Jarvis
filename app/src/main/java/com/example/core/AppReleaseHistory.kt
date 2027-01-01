@@ -16,6 +16,54 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.15.1b",
+            versionCode = 37,
+            headline = "Beta: regras fechadas e privacidade configurável",
+            changes = listOf(
+                "Beta de teste com os pontos 7 a 12 das regras: bump de versão só sob comando, plano de comunicação e canais PC/celular, código dinâmico ajustado para não travar função, chave Gemini própria com seletor de via (minha chave ou Firebase), padrões de interface em teste e Privacidade e Segurança com confirmação configurável por ação, histórico auditável e lista de apps individual ou tudo de uma vez."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.15.0b",
+            versionCode = 36,
+            headline = "BETA: testes instrumentados, report de bug no GitHub e fluxo beta F-Droid",
+            changes = listOf(
+                "Versão beta de teste (letra b): baixar, testar pelo checklist manual e reportar; confirmada, a estável sai sem o b.",
+                "Botão Reportar bug em Configurações: print da tela, seu texto e caminho da tela caem direto como issue no GitHub, sempre com revisão e confirmação antes de enviar.",
+                "Testes instrumentados liberados e criados (permissões, Central de Permissões, modelo offline), com job de emulador no CI."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.14.0",
+            versionCode = 35,
+            headline = "Catálogo dinâmico de modelos: nomes reais puxados das APIs",
+            changes = listOf(
+                "Como Copilot/VS Code: o app puxa os nomes reais dos modelos das APIs com as suas chaves (Gemini, Anthropic, OpenAI, DeepSeek, OpenRouter, Groq e compatíveis) ao abrir o app e ao abrir o seletor de modelo, com cache local.",
+                "Nomes inventados legados (ex.: Gemini 4 Hydrogen) removidos: modelo só é chamado pelo nome retornado pela API do provedor; sem chave ou offline, fallback mínimo de modelos reais."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.13.0",
+            versionCode = 34,
+            headline = "Identidade do Lucas: novo applicationId com.dazzlly.aojarvis e migração da versão antiga",
+            changes = listOf(
+                "O app agora usa o applicationId com.dazzlly.aojarvis (nickname do Lucas), substituindo o legado do Google AI Studio (com.aistudio.openjarvis.vkmqrx). É um app novo para o Android: instale ao lado do antigo e migre os dados.",
+                "Configurações ganhou \"Importar dados da versão antiga\": importa histórico, memórias e configurações por arquivo de backup (exportar na versão antiga e importar aqui, sem root) ou leitura direta do pacote antigo com root. Segredos do Keystore antigo precisam ser recadastrados.",
+                "Exportar backup deste app em JSON (histórico, memórias, configurações e preferências) para guardar ou migrar de aparelho."
+            )
+        ),
+        AppReleaseEntry(
+            versionName = "1.12.0",
+            versionCode = 33,
+            headline = "Upd-Friday: Permissões completas, Firebase opcional, LLM offline no aparelho e ponte PC",
+            changes = listOf(
+                "Central de Permissões com as 3 listas do Android (acesso especial, runtime em lote e outras) e ferramentas reais para a IA: SMS, ligação, notificações, localização, contatos, Tasker, shell/root e bloqueio de tela.",
+                "Firebase opcional com toggle manual em Configurações: desligado, nada do Firebase inicializa e o app funciona 100% local. Padrão desligado; ativação manual pelo usuário.",
+                "Modelo LLM offline rodando no próprio aparelho via MediaPipe: baixar com progresso, carregar e conversar sem rede e sem depender de Ollama/PC; no modo Somente Offline o Jarvis usa esse modelo.",
+                "Ponte com a futura versão PC preparada (protocolo v3, negociação de capacidades e sincronização) e arquivo de regras de IA renomeado para .ai-crules."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.11.10",
             versionCode = 32,
             headline = "Globo 3D Neural-Atômico ⚛, Pontos Saltando como Linhas, Mixer de Camadas & Novos Motores",

@@ -195,6 +195,11 @@ fun LocalModelsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // 0A. Modelo no aparelho (offline de verdade, MediaPipe)
+        item {
+            OnDeviceModelCard()
+        }
+
         // 0. Header with # Drawer Button
         item {
             Row(

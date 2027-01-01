@@ -1,0 +1,1 @@
+Dynamic model catalog: real model names fetched from provider APIs (Gemini, Anthropic, OpenAI-compatible) on app start and in the model selector, with local cache. Legacy invented names removed.

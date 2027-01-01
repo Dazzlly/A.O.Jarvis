@@ -1,0 +1,1 @@
+Central de Permissões completa (acesso especial, runtime e outras) com ferramentas reais para a IA. Firebase opcional com toggle manual — app 100% local sem ele. Modelo LLM offline rodando no próprio aparelho (MediaPipe), sem depender de Ollama/PC. Ponte com a futura versão PC preparada.

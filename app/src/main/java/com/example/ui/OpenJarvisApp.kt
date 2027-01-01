@@ -1266,6 +1266,7 @@ fun OpenJarvisApp(
                                     geminiProbeResult = geminiProbeResult,
                                     isProbingGemini = isProbingGemini,
                                     onProbeGeminiApi = { viewModel.probeGeminiApi() },
+                                    onRefreshModelCatalog = { viewModel.refreshModelCatalogs() },
                                     onSyncCloudNow = { viewModel.syncAllToCloud() },
                                     onSignInGoogle = {
                                         googleAuthErrorMessage = null
@@ -1593,7 +1594,10 @@ fun OpenJarvisApp(
                                     onDeleteAutomations = { viewModel.deletePrivacyAutomations() },
                                     onDeleteCloudBackup = { viewModel.deletePrivacyCloudBackup() },
                                     onDeleteAllData = { includeCloud -> viewModel.deleteAllPrivacyUserData(includeCloud) },
-                                    onOpenDrawer = openDrawer
+                                    onOpenDrawer = openDrawer,
+                                    wakeWordEnabled = settings.audioRecordWakeWordEnabled,
+                                    wakeWordMonitoring = wakeWordState.isMonitoring,
+                                    onToggleWakeWord = { viewModel.toggleAudioRecordWakeWord() }
                                 )
 
                                 JarvisTab.ABOUT -> AboutAppScreen(

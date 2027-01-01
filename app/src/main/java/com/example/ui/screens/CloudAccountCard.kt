@@ -436,7 +436,7 @@ private fun FirebaseDiagnosticsPanel(
                 ) {
                     val foundList = diagnostics.foundPackagesInBuildJson.joinToString(", ")
                     Text(
-                        text = "O arquivo app/google-services.json não contém o pacote \"com.aistudio.openjarvis.vkmqrx\" (encontrado apenas: $foundList). Cadastre/restaure o app \"com.aistudio.openjarvis.vkmqrx\" no Firebase Console com seu SHA-1 e importe o google-services.json atualizado.",
+                        text = "O arquivo app/google-services.json não contém o pacote \"com.dazzlly.aojarvis\" (encontrado apenas: $foundList). Cadastre/restaure o app \"com.dazzlly.aojarvis\" no Firebase Console com seu SHA-1 e importe o google-services.json atualizado.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(8.dp)
@@ -452,7 +452,7 @@ private fun FirebaseDiagnosticsPanel(
                         .testTag("wrong_package_sha1_warning")
                 ) {
                     Text(
-                        text = "Pacote divergente no Firebase Console: o SHA-1 deste APK foi cadastrado em \"${diagnostics.sha1RegisteredUnderWrongPackage}\", mas este app usa \"com.aistudio.openjarvis.vkmqrx\". Cadastre SHA-1 e SHA-256 no app correto no Firebase Console e atualize o google-services.json.",
+                        text = "Pacote divergente no Firebase Console: o SHA-1 deste APK foi cadastrado em \"${diagnostics.sha1RegisteredUnderWrongPackage}\", mas este app usa \"com.dazzlly.aojarvis\". Cadastre SHA-1 e SHA-256 no app correto no Firebase Console e atualize o google-services.json.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(8.dp)
@@ -473,7 +473,7 @@ private fun FirebaseDiagnosticsPanel(
                             !diagnostics.sha1RegisteredUnderWrongPackage.isNullOrBlank() ->
                                 "SHA-1 do APK cadastrado no pacote errado (${diagnostics.sha1RegisteredUnderWrongPackage}):"
                             diagnostics.sha1MatchesGoogleServices == false ->
-                                "SHA-1 do APK difere do google-services.json (cadastre em com.aistudio.openjarvis.vkmqrx):"
+                                "SHA-1 do APK difere do google-services.json (cadastre em com.dazzlly.aojarvis):"
                             else ->
                                 "SHA-1 da assinatura deste APK (cadastre no Firebase Console):"
                         }
