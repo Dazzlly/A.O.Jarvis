@@ -16,6 +16,16 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.13.0",
+            versionCode = 34,
+            headline = "Identidade do Lucas: novo applicationId com.dazzlly.aojarvis e migração da versão antiga",
+            changes = listOf(
+                "O app agora usa o applicationId com.dazzlly.aojarvis (nickname do Lucas), substituindo o legado do Google AI Studio (com.aistudio.openjarvis.vkmqrx). É um app novo para o Android: instale ao lado do antigo e migre os dados.",
+                "Configurações ganhou \"Importar dados da versão antiga\": importa histórico, memórias e configurações por arquivo de backup (exportar na versão antiga e importar aqui, sem root) ou leitura direta do pacote antigo com root. Segredos do Keystore antigo precisam ser recadastrados.",
+                "Exportar backup deste app em JSON (histórico, memórias, configurações e preferências) para guardar ou migrar de aparelho."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.12.0",
             versionCode = 33,
             headline = "Upd-Friday: Permissões completas, Firebase opcional, LLM offline no aparelho e ponte PC",

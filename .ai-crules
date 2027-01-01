@@ -25,9 +25,9 @@ decisão dele, registrada aqui.
 1. IDENTIDADE E METADADOS DO PROJETO
 --------------------------------------------------------------------------------
 - Nome do App          : A.O.Jarvis
-- applicationId        : com.aistudio.openjarvis.vkmqrx
+- applicationId        : com.dazzlly.aojarvis
 - Namespace Kotlin     : com.example
-- Versão Atual         : 1.12.0 (versionCode = 33)
+- Versão Atual         : 1.13.0 (versionCode = 34)
 - Repositório Oficial  : https://github.com/Dazzlly/A.O.Jarvis
 - GitHub Pages (docs/) : https://dazzlly.github.io/A.O.Jarvis/
 - Licença              : MIT (arquivo LICENSE na raiz)
@@ -466,11 +466,18 @@ atualizadas em docs/play-store-permission-justifications.md para quando ele
 for publicar. Não remover permissão por causa da Google Play Store sem nova
 decisão dele. Escrever sempre o nome completo: Google Play Store.
 
-[PENDENTE 2] applicationId "com.aistudio.openjarvis.vkmqrx" e metadata.json
-com MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API são legado do AI Studio. Trocar o
-applicationId quebra atualização sobre o app instalado, Firebase e F-Droid.
-Opções: manter para sempre; trocar só numa versão maior com migração.
-Recomendação: manter.
+[DECIDIDO 2 — Lucas, 2026-12-31] applicationId com o nome/nickname dele:
+ele CORRIGIU a recomendação de manter o legado. O app usa
+com.dazzlly.aojarvis (antes com.aistudio.openjarvis.vkmqrx, legado do
+Google AI Studio). Para não perder dados, Configurações tem a ferramenta
+"Importar dados da versão antiga" (LegacyDataMigration): backup JSON via
+SAF (exportar na versão antiga, importar na nova) ou leitura direta da
+pasta do pacote antigo com root; sem root o Android bloqueia a pasta
+privada de outro app e a tela explica isso. Segredos do Keystore do app
+antigo não migram (recadastrar). Namespace Kotlin segue com.example por
+menor risco (identidade do app é o applicationId; renomear pacote-fonte é
+refatoração separada). metadata.json segue legado do AI Studio por ora.
+Firebase/F-Droid: cadastrar o novo pacote com SHA-1/SHA-256 ao publicar.
 
 [PENDENTE 3] signingConfigs/debug.keystore "nunca modificar" é regra do AI
 Studio. Opções: manter; migrar para keystore próprio fora do repo com CI por

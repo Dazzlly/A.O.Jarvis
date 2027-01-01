@@ -27,7 +27,7 @@
 
 ## O que é o A.O.Jarvis?
 
-O **A.O.Jarvis** (`com.aistudio.openjarvis.vkmqrx`) é um **sistema operacional pessoal de inteligência artificial para Android**, construído em **Kotlin + Jetpack Compose + Material Design 3**.
+O **A.O.Jarvis** (`com.dazzlly.aojarvis`) é um **sistema operacional pessoal de inteligência artificial para Android**, construído em **Kotlin + Jetpack Compose + Material Design 3**.
 
 Em vez de ficar preso a um único fornecedor ou a um aplicativo de chat isolado, o A.O.Jarvis reúne **modelos de IA em nuvem, APIs externas e modelos locais/offline** em um **único cérebro unificado** — capaz de conversar por voz em tempo real, enxergar a tela quando autorizado, pesquisar na internet ao vivo, programar código com diffs e Pull Requests, controlar Casa Inteligente, executar fluxos estilo **n8n**, integrar **Meta WhatsApp Cloud API** e operar sobre qualquer aplicativo por meio de um **Botão Flutuante HUD AssistiveTouch**.
 
@@ -45,6 +45,12 @@ Em vez de ficar preso a um único fornecedor ou a um aplicativo de chat isolado,
 ---
 
 ---
+
+## Novidades da v1.13.0 (Build 34)
+
+- **Novo applicationId `com.dazzlly.aojarvis`** (identidade do Lucas), substituindo o legado do Google AI Studio (`com.aistudio.openjarvis.vkmqrx`). Para o Android é um app novo: instale ao lado do antigo e migre os dados antes de desinstalar o antigo.
+- **Importar dados da versão antiga** em Configurações: histórico, memórias e configurações por arquivo de backup JSON (exportar na versão antiga, importar na nova — sem root) ou leitura direta do pacote antigo com root.
+- Notas completas: [`docs/release-notes-v1.13.0.md`](./docs/release-notes-v1.13.0.md) · [`CHANGELOG.md`](./CHANGELOG.md)
 
 ## Novidades da v1.12.0 (Build 33)
 

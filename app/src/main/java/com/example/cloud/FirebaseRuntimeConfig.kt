@@ -74,7 +74,7 @@ data class FirebaseDiagnosticsSnapshot(
 /**
  * Gerencia a inicialização segura do Firebase, verificação de múltiplos certificados SHA-1/SHA-256,
  * detecção de cadastro de SHA-1 no pacote errado no Firebase Console e leitura dinâmica do `client_id`
- * OAuth 2.0 específico para `com.aistudio.openjarvis.vkmqrx` a partir de `google-services.json`
+ * OAuth 2.0 específico para `com.dazzlly.aojarvis` a partir de `google-services.json`
  * (extraído no build via BuildConfig ou importado em runtime pelo usuário).
  */
 object FirebaseRuntimeConfig {
@@ -145,7 +145,7 @@ object FirebaseRuntimeConfig {
 
     /**
      * Resolve o `client_id` OAuth 2.0 Web (client_type == 3) vinculado ao pacote
-     * `com.aistudio.openjarvis.vkmqrx` no `google-services.json`.
+     * `com.dazzlly.aojarvis` no `google-services.json`.
      */
     fun resolveOAuthWebClientId(context: Context): String? {
         val resolved = OAuthClientIdLoader.resolveClientId(context)
@@ -401,7 +401,7 @@ object FirebaseRuntimeConfig {
                 throw IllegalArgumentException("Nenhum cliente Android encontrado no google-services.json.")
             }
 
-            // Strictly prefer client matching our exact package name (com.aistudio.openjarvis.vkmqrx)
+            // Strictly prefer client matching our exact package name (com.dazzlly.aojarvis)
             // and collect SHA-1s of other package entries to detect accidental cross-package registrations
             var selectedClient: JSONObject? = null
             var matchedPkg: String? = null

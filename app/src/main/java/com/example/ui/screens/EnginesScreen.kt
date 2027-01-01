@@ -390,6 +390,11 @@ fun EnginesScreen(
             PermissionsCenterCard()
         }
 
+        // 0B-4. Importar dados da versão antiga (pacote legado -> com.dazzlly.aojarvis)
+        item {
+            LegacyMigrationCard()
+        }
+
         // 0C. Android Default Digital Assistant Configuration
         item {
             DefaultAssistantCard(

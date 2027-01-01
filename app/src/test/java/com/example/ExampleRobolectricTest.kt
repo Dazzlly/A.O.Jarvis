@@ -141,7 +141,7 @@ class ExampleRobolectricTest {
                   "client_info": {
                     "mobilesdk_app_id": "1:1234567890:android:abcdef123456",
                     "android_client_info": {
-                      "package_name": "com.aistudio.openjarvis.vkmqrx"
+                      "package_name": "com.dazzlly.aojarvis"
                     }
                   },
                   "oauth_client": [
@@ -149,7 +149,7 @@ class ExampleRobolectricTest {
                       "client_id": "1234567890-androidclient.apps.googleusercontent.com",
                       "client_type": 1,
                       "android_info": {
-                        "package_name": "com.aistudio.openjarvis.vkmqrx",
+                        "package_name": "com.dazzlly.aojarvis",
                         "certificate_hash": "4130769ff53434072d62a032c1250b087a803b2a"
                       }
                     },
@@ -170,7 +170,7 @@ class ExampleRobolectricTest {
 
         val result = FirebaseRuntimeConfig.parseGoogleServicesJson(
             rawJson = sampleJson,
-            packageName = "com.aistudio.openjarvis.vkmqrx"
+            packageName = "com.dazzlly.aojarvis"
         )
         assertTrue(result.isSuccess)
         val parsed = result.getOrThrow()
@@ -332,14 +332,14 @@ class ExampleRobolectricTest {
                 {
                   "client_info": {
                     "mobilesdk_app_id": "1:393614584988:android:5bd5c74eacf06168011159",
-                    "android_client_info": { "package_name": "com.aistudio.openjarvis.vkmqrx" }
+                    "android_client_info": { "package_name": "com.dazzlly.aojarvis" }
                   },
                   "oauth_client": [
                     {
                       "client_id": "393614584988-android1.apps.googleusercontent.com",
                       "client_type": 1,
                       "android_info": {
-                        "package_name": "com.aistudio.openjarvis.vkmqrx",
+                        "package_name": "com.dazzlly.aojarvis",
                         "certificate_hash": "4130769ff53434072d62a032c1250b087a803b2a"
                       }
                     },
@@ -347,7 +347,7 @@ class ExampleRobolectricTest {
                       "client_id": "393614584988-android2.apps.googleusercontent.com",
                       "client_type": 1,
                       "android_info": {
-                        "package_name": "com.aistudio.openjarvis.vkmqrx",
+                        "package_name": "com.dazzlly.aojarvis",
                         "certificate_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
                       }
                     },
@@ -364,7 +364,7 @@ class ExampleRobolectricTest {
 
         val parsed = FirebaseRuntimeConfig.parseGoogleServicesJson(
             rawJson = multiClientJson,
-            packageName = "com.aistudio.openjarvis.vkmqrx"
+            packageName = "com.dazzlly.aojarvis"
         ).getOrThrow()
 
         assertEquals(2, parsed.registeredSha1s.size)

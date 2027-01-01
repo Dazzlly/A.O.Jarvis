@@ -1,7 +1,7 @@
 # Política de Privacidade e Conformidade LGPD — A.O.Jarvis
 
 **Última atualização:** Dezembro de 2026  
-**Aplicativo:** A.O.Jarvis Android (`com.aistudio.openjarvis.vkmqrx`)  
+**Aplicativo:** A.O.Jarvis Android (`com.dazzlly.aojarvis`)  
 **Projeto / Controlador Open Source:** Dazzlly (`https://github.com/Dazzlly/A.O.Jarvis`)  
 **Portal Oficial:** `https://dazzlly.github.io/A.O.Jarvis/#privacidade`
 

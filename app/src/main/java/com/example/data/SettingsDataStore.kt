@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -11,6 +13,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.security.SecureRandom
 
@@ -577,6 +580,58 @@ class SettingsDataStore(private val context: Context) {
                 prefs[Keys.AUDIO_VISUALIZER_MODE] = com.example.voice.AudioVisualizerMode.GLOBALFORM.name
             }
         }
+    }
+
+
+    /**
+     * Exporta todas as preferências cruas (nome -> {t, v}) para o backup de
+     * migração entre pacotes (ver LegacyDataMigration).
+     */
+    suspend fun exportRawPreferences(): Map<String, Map<String, Any>> {
+        val prefs = context.jarvisDataStore.data.first()
+        val result = mutableMapOf<String, Map<String, Any>>()
+        for ((key, value) in prefs.asMap()) {
+            result[key.name] = when (value) {
+                is Boolean -> mapOf("t" to "boolean", "v" to value)
+                is Int -> mapOf("t" to "int", "v" to value)
+                is Long -> mapOf("t" to "long", "v" to value)
+                is Float -> mapOf("t" to "float", "v" to value.toDouble())
+                is Double -> mapOf("t" to "double", "v" to value)
+                is Set<*> -> mapOf("t" to "stringSet", "v" to value.map { it.toString() })
+                else -> mapOf("t" to "string", "v" to value.toString())
+            }
+        }
+        return result
+    }
+
+    /** Importa preferências cruas do backup; retorna quantas chaves entraram. */
+    suspend fun importRawPreferences(json: org.json.JSONObject): Int {
+        var count = 0
+        context.jarvisDataStore.edit { prefs ->
+            val names = json.keys()
+            while (names.hasNext()) {
+                val name = names.next()
+                val wrapped = json.optJSONObject(name) ?: continue
+                when (wrapped.optString("t")) {
+                    "boolean" -> prefs[booleanPreferencesKey(name)] = wrapped.optBoolean("v")
+                    "int" -> prefs[intPreferencesKey(name)] = wrapped.optInt("v")
+                    "long" -> prefs[longPreferencesKey(name)] = wrapped.optLong("v")
+                    "float" -> prefs[floatPreferencesKey(name)] =
+                        wrapped.optDouble("v").toFloat()
+                    "double" -> prefs[doublePreferencesKey(name)] = wrapped.optDouble("v")
+                    "stringSet" -> {
+                        val arr = wrapped.optJSONArray("v") ?: org.json.JSONArray()
+                        val set = mutableSetOf<String>()
+                        for (i in 0 until arr.length()) set.add(arr.optString(i))
+                        prefs[stringSetPreferencesKey(name)] = set
+                    }
+                    "string" -> prefs[stringPreferencesKey(name)] = wrapped.optString("v")
+                    else -> continue
+                }
+                count++
+            }
+        }
+        return count
     }
 
     suspend fun clearAllSettings() {

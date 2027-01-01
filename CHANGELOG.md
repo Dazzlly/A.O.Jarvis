@@ -1,8 +1,17 @@
 # Changelog — Histórico de Versões e Releases do A.O.Jarvis
 
-Todas as alterações relevantes, novos recursos, correções e melhorias de cada versão e build do **A.O.Jarvis** (`com.aistudio.openjarvis.vkmqrx`) são documentadas abaixo em ordem cronológica reversa.
+Todas as alterações relevantes, novos recursos, correções e melhorias de cada versão e build do **A.O.Jarvis** (`com.dazzlly.aojarvis`) são documentadas abaixo em ordem cronológica reversa.
 
 Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Releases**, o resumo de cada **Build no GitHub Actions**, o **repositório F-Droid** e o **portal oficial no GitHub Pages**.
+
+---
+
+## [1.13.0] - Build 34
+### Alterado (Branch Upd-Friday: identidade do Lucas + migração de dados)
+- **Novo applicationId `com.dazzlly.aojarvis`** (decisão do Lucas, 2026-12-31, ponto 2 das regras): substitui o legado do Google AI Studio (`com.aistudio.openjarvis.vkmqrx`). Para o Android é um app novo — instale ao lado do antigo, migre os dados e só depois desinstale o antigo. Namespace Kotlin segue `com.example` por menor risco.
+- **Ferramenta "Importar dados da versão antiga" em Configurações**: importa histórico (conversas, mensagens, memórias, comandos de voz, traces), configurações (DataStore) e SharedPreferences. Caminhos reais: arquivo de backup JSON via SAF (exportar na versão antiga, importar na nova — sem root) ou leitura direta da pasta do pacote antigo com root (sem root o Android bloqueia e a tela explica). Segredos cifrados com a chave do Keystore do app antigo não migram e precisam ser recadastrados.
+- **Exportar backup** deste app em JSON pela mesma tela.
+- ⚠️ **Aviso de migração**: quem atualizar do pacote antigo não recebe atualização por cima (applicationId diferente). Firebase/F-Droid precisam cadastrar `com.dazzlly.aojarvis` com SHA-1/SHA-256 ao publicar.
 
 ---
 

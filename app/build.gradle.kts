@@ -128,7 +128,7 @@ fun extractGoogleServicesOAuthInfo(googleServicesFile: File, targetPackage: Stri
 
 val packageOAuthInfo = extractGoogleServicesOAuthInfo(
   googleServicesFile = file("google-services.json"),
-  targetPackage = "com.aistudio.openjarvis.vkmqrx"
+  targetPackage = "com.dazzlly.aojarvis"
 )
 
 if (packageOAuthInfo.hasMatchingPackageClient) {
@@ -136,7 +136,7 @@ if (packageOAuthInfo.hasMatchingPackageClient) {
   apply(plugin = "com.google.firebase.crashlytics")
 } else if (file("google-services.json").exists()) {
   logger.warn(
-    "WARNING: app/google-services.json does not contain package 'com.aistudio.openjarvis.vkmqrx' " +
+    "WARNING: app/google-services.json does not contain package 'com.dazzlly.aojarvis' " +
       "(found: ${packageOAuthInfo.foundPackages.ifEmpty { "none" }}). " +
       "Skipping google-services & crashlytics plugins so the build can succeed."
   )
@@ -147,11 +147,11 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.openjarvis.vkmqrx"
+    applicationId = "com.dazzlly.aojarvis"
     minSdk = 24
     targetSdk = 36
-    versionCode = 33
-    versionName = "1.12.0"
+    versionCode = 34
+    versionName = "1.13.0"
 
     buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${packageOAuthInfo.projectId}\"")
     buildConfigField("String", "GOOGLE_OAUTH_WEB_CLIENT_ID", "\"${packageOAuthInfo.webClientId}\"")
