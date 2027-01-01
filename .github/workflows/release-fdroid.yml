@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Tag opcional da Release (vazio = usa v<versionName> do app/build.gradle.kts, ex: v1.11.10)'
+        description: 'Tag opcional da Release (vazio = usa v<versionName> do app/build.gradle.kts, ex: v1.15.4b)'
         required: false
         default: ''
       purge_old_apks:
@@ -98,6 +98,11 @@ jobs:
       - name: Preparar Android SDK, credenciais e variante de build
         id: prep_env
         env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # Legado (transição): nomes antigos continuam aceitos se os novos faltarem
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -105,6 +110,13 @@ jobs:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           set -euo pipefail
+
+          # Chave própria do Lucas (ponto 3, 2026-12-31): secrets novos
+          # ANDROID_* têm prioridade; nomes antigos são fallback de transição.
+          KEYSTORE_BASE64="${ANDROID_KEYSTORE_BASE64:-$KEYSTORE_BASE64}"
+          STORE_PASSWORD="${ANDROID_KEYSTORE_PASSWORD:-$STORE_PASSWORD}"
+          KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$KEY_PASSWORD}"
+          KEY_ALIAS="${ANDROID_KEY_ALIAS:-dazzlly}"
 
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
@@ -141,30 +153,40 @@ jobs:
             RELEASE_KS="$RUNNER_TEMP/my-upload-key.jks"
             if printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$RELEASE_KS" && [ -s "$RELEASE_KS" ]; then
               if keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" >/dev/null 2>&1; then
-                if ! keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
+                if ! keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1 && ! keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
                   DETECTED_ALIAS=$(keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" 2>/dev/null | awk -F',' '/PrivateKeyEntry/ {print $1; exit}' || true)
                   if [ -n "$DETECTED_ALIAS" ]; then
-                    echo "Alias 'upload' não encontrado; renomeando temporariamente alias '${DETECTED_ALIAS}' -> 'upload' na cópia de build..."
+                    echo "Alias '${KEY_ALIAS}' não encontrado; renomeando temporariamente alias '${DETECTED_ALIAS}' -> '${KEY_ALIAS}' na cópia de build..."
                     keytool -changealias \
                       -keystore "$RELEASE_KS" \
                       -storepass "$STORE_PASSWORD" \
                       -alias "$DETECTED_ALIAS" \
-                      -destalias upload \
+                      -destalias "$KEY_ALIAS" \
                       -keypass "$KEY_PASSWORD" >/dev/null 2>&1 || true
                   fi
                 fi
-                if keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
+                if keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
                   cp "$RELEASE_KS" my-upload-key.jks
+                  echo "ANDROID_KEYSTORE_PATH=${RELEASE_KS}" >> "$GITHUB_ENV"
                   echo "KEYSTORE_PATH=${RELEASE_KS}" >> "$GITHUB_ENV"
+                  echo "ANDROID_KEY_ALIAS=${KEY_ALIAS}" >> "$GITHUB_ENV"
+                  BUILD_VARIANT="release"
+                elif keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
+                  # Keystore legado (alias upload): assina com o alias antigo até a troca
+                  cp "$RELEASE_KS" my-upload-key.jks
+                  echo "ANDROID_KEYSTORE_PATH=${RELEASE_KS}" >> "$GITHUB_ENV"
+                  echo "KEYSTORE_PATH=${RELEASE_KS}" >> "$GITHUB_ENV"
+                  echo "ANDROID_KEY_ALIAS=upload" >> "$GITHUB_ENV"
+                  echo "::warning::Keystore legado com alias 'upload' em uso. Gere a chave própria (docs/signing-keystore.md) e cadastre os secrets ANDROID_*."
                   BUILD_VARIANT="release"
                 else
-                  echo "::warning::Keystore de Release não possui alias 'upload' acessível com KEY_PASSWORD/STORE_PASSWORD. Usando fallback para build debug estável."
+                  echo "::warning::Keystore de Release não possui alias '${KEY_ALIAS}' acessível com as senhas dos secrets. Usando fallback para build debug estável."
                 fi
               else
-                echo "::warning::Falha ao abrir keystore de Release com STORE_PASSWORD. Usando fallback para build debug estável."
+                echo "::warning::Falha ao abrir keystore de Release com a senha do secret. Usando fallback para build debug estável."
               fi
             else
-              echo "::warning::KEYSTORE_BASE64 inválido ou vazio após decodificação Base64. Usando fallback para build debug estável."
+              echo "::warning::ANDROID_KEYSTORE_BASE64 inválido ou vazio após decodificação Base64. Usando fallback para build debug estável."
             fi
           fi
 
@@ -206,6 +228,8 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || inputs.run_codeql != false
         env:
           GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
@@ -376,6 +400,8 @@ jobs:
         id: build_apk
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           BUILD_VARIANT: ${{ steps.prep_env.outputs.build_variant }}
@@ -732,9 +758,22 @@ jobs:
           RAW_REPO_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/gh-pages/fdroid/repo"
           PAGES_REPO_URL="https://${REPO_OWNER_LOWER}.github.io/${REPO_NAME}/fdroid/repo"
 
-          APP_ID=$(grep -E 'applicationId\s*=' "$GITHUB_WORKSPACE/app/build.gradle.kts" | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          # Extração robusta: só a PRIMEIRA atribuição literal
+          # (applicationId = "pacote"), ignorando a sobrescrita condicional
+          # do modo legado (-PlegacyExport=true) que vem depois. Sem isso o
+          # pipeline esperava o pacote antigo e rejeitava o APK novo
+          # (quebra da 1.15.3b, 2027-01-01).
+          APP_ID=$(grep -E '^[[:space:]]*applicationId[[:space:]]*=[[:space:]]*"' "$GITHUB_WORKSPACE/app/build.gradle.kts" | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          # Pacote antigo: histórico preservado no repo e APK legado
+          # (exportar backup) publicado quando for gerado — os dois
+          # pacotes convivem no mesmo canal F-Droid.
+          LEGACY_APP_ID="com.aistudio.openjarvis.vkmqrx"
           if [ -z "$APP_ID" ]; then
             echo "Erro fatal: applicationId não encontrado em app/build.gradle.kts"
+            exit 1
+          fi
+          if [ "$APP_ID" != "com.dazzlly.aojarvis" ]; then
+            echo "Erro fatal: applicationId atual inesperado: $APP_ID"
             exit 1
           fi
 
@@ -752,16 +791,21 @@ jobs:
             rm -rf existing-pages
           fi
 
-          # Sanitização estrita em Python:
-          # - Remove APKs com nome antigo ("OpenJarvis") ou rótulo diferente de "A.O.Jarvis"
-          # - Remove APKs assinados com certificado diferente do APK atual (evita erro de instalação/upgrade)
-          # - Deduplica qualquer versionCode repetido (elimina versões 1.0 duplicadas)
+          # Sanitização em Python, aceitando os DOIS pacotes no mesmo canal:
+          # - Pacote atual (com.dazzlly.aojarvis) e pacote antigo
+          #   (com.aistudio.openjarvis.vkmqrx) convivem: o histórico do
+          #   antigo é preservado e o APK legado de exportação é publicado
+          #   quando gerado, sem um apagar o outro.
+          # - Dentro de cada pacote: remove APK assinado com certificado
+          #   diferente do de referência daquele pacote (evita erro de
+          #   instalação/upgrade) e deduplica versionCode repetido.
           # - Usa nome content-addressed com SHA-256 curto (elimina "IOException: Hash not matching" por cache de CDN)
-          python3 - "$GITHUB_WORKSPACE/$APK_FILE" "$APP_ID" "$APP_VERSION_NAME" "$APP_VERSION_CODE" <<'PYEOF'
+          python3 - "$GITHUB_WORKSPACE/$APK_FILE" "$APP_ID" "$LEGACY_APP_ID" "$APP_VERSION_NAME" "$APP_VERSION_CODE" <<'PYEOF'
           import glob, hashlib, os, re, shutil, subprocess, sys
 
-          current_apk, expected_app_id, current_vname, current_vcode_str = sys.argv[1:5]
+          current_apk, expected_app_id, legacy_app_id, current_vname, current_vcode_str = sys.argv[1:6]
           current_vcode = int(current_vcode_str)
+          allowed_app_ids = {expected_app_id, legacy_app_id}
           expected_label = "A.O.Jarvis"
 
           def sha256_file(path):
@@ -791,16 +835,19 @@ jobs:
               }
 
           cur = inspect_apk(current_apk)
-          if not cur or cur["pkg"] != expected_app_id:
+          if not cur or cur["pkg"] not in allowed_app_ids:
               raise SystemExit(f"Erro fatal: APK atual inválido ou applicationId divergente: {cur}")
           print(f"[APK ATUAL] pkg={cur['pkg']} label={cur['label']} v={cur['vn']} (vc={cur['vc']}) cert={cur['cert'][:12]}... sha={cur['sha256'][:12]}")
 
-          kept_by_vc = {}
+          # Certificado de referência POR PACOTE: o antigo e o novo têm
+          # chaves diferentes e isso é esperado — só descarta quem diverge
+          # dentro do próprio pacote. Para o pacote sem APK atual (o
+          # antigo, numa publicação normal), o primeiro APK válido do
+          # histórico define a referência.
+          cert_by_pkg = {cur["pkg"]: cur["cert"]}
+          kept_by_pkg_vc = {}
           for old_path in sorted(glob.glob("existing-apks/*.apk")):
               fname = os.path.basename(old_path)
-              if "openjarvis" in fname.lower():
-                  print(f"[DESCARTADO - nome antigo no arquivo] {fname}")
-                  continue
               try:
                   info = inspect_apk(old_path)
               except Exception as e:
@@ -809,32 +856,43 @@ jobs:
               if not info:
                   print(f"[DESCARTADO - badging inválido] {fname}")
                   continue
-              if info["pkg"] != expected_app_id:
+              if info["pkg"] not in allowed_app_ids:
                   print(f"[DESCARTADO - package diferente] {fname} ({info['pkg']})")
                   continue
-              if info["label"] != expected_label:
+              if info["pkg"] == expected_app_id and "openjarvis" in fname.lower():
+                  print(f"[DESCARTADO - nome antigo no arquivo do pacote novo] {fname}")
+                  continue
+              if info["pkg"] == expected_app_id and info["label"] != expected_label:
                   print(f"[DESCARTADO - rótulo/ícone legado '{info['label']}'] {fname}")
                   continue
-              if not info["cert"] or info["cert"] != cur["cert"]:
-                  print(f"[DESCARTADO - assinatura incompatível] {fname} ({info['cert'][:12]} != {cur['cert'][:12]})")
+              ref_cert = cert_by_pkg.setdefault(info["pkg"], info["cert"])
+              if not info["cert"] or info["cert"] != ref_cert:
+                  print(f"[DESCARTADO - assinatura incompatível no pacote {info['pkg']}] {fname} ({info['cert'][:12]} != {ref_cert[:12]})")
                   continue
-              if info["vc"] <= 0 or info["vc"] >= current_vcode:
-                  print(f"[DESCARTADO - substituído pela versão atual vc={current_vcode}] {fname} (vc={info['vc']})")
+              if info["vc"] <= 0:
+                  print(f"[DESCARTADO - versionCode inválido] {fname} (vc={info['vc']})")
                   continue
-              if info["vc"] in kept_by_vc:
-                  print(f"[DESCARTADO - versionCode duplicado vc={info['vc']}] {fname}")
+              if info["pkg"] == cur["pkg"] and info["vc"] >= cur["vc"]:
+                  print(f"[DESCARTADO - substituído pela versão atual vc={cur['vc']}] {fname} (vc={info['vc']})")
                   continue
-              kept_by_vc[info["vc"]] = (old_path, info)
+              key = (info["pkg"], info["vc"])
+              if key in kept_by_pkg_vc:
+                  print(f"[DESCARTADO - versionCode duplicado {info['pkg']} vc={info['vc']}] {fname}")
+                  continue
+              kept_by_pkg_vc[key] = (old_path, info)
 
-          for vc in sorted(kept_by_vc.keys()):
-              src_path, info = kept_by_vc[vc]
-              safe_vn = re.sub(r"[^0-9A-Za-z._-]", "", info["vn"]) or str(vc)
-              out_name = f"A.O.Jarvis-{safe_vn}-vc{vc}-{info['sha256'][:8]}.apk"
+          def out_name_for(info):
+              safe_vn = re.sub(r"[^0-9A-Za-z._-]", "", info["vn"]) or str(info["vc"])
+              prefix = "A.O.Jarvis-legacy" if info["pkg"] == legacy_app_id else "A.O.Jarvis"
+              return f"{prefix}-{safe_vn}-vc{info['vc']}-{info['sha256'][:8]}.apk"
+
+          for key in sorted(kept_by_pkg_vc.keys()):
+              src_path, info = kept_by_pkg_vc[key]
+              out_name = out_name_for(info)
               shutil.copy2(src_path, os.path.join("repo", out_name))
-              print(f"[MANTIDO NO HISTÓRICO] {out_name} (vc={vc})")
+              print(f"[MANTIDO NO HISTÓRICO] {out_name} (pkg={info['pkg']} vc={info['vc']})")
 
-          safe_cur_vn = re.sub(r"[^0-9A-Za-z._-]", "", cur["vn"]) or str(cur["vc"])
-          cur_out_name = f"A.O.Jarvis-{safe_cur_vn}-vc{cur['vc']}-{cur['sha256'][:8]}.apk"
+          cur_out_name = out_name_for(cur)
           shutil.copy2(current_apk, os.path.join("repo", cur_out_name))
           print(f"[PUBLICADO ATUAL] {cur_out_name} (vc={cur['vc']})")
           PYEOF
@@ -871,6 +929,30 @@ jobs:
           CurrentVersion: "${APP_VERSION_NAME}"
           CurrentVersionCode: ${APP_VERSION_CODE}
           EOF
+
+          # Pacote antigo no mesmo canal: se houver APK legado no repo
+          # (histórico preservado ou última versão de exportação), gera os
+          # metadados dele também, sem CurrentVersion fixo — o F-Droid
+          # sugere o maior versionCode publicado daquele pacote.
+          if ls repo/A.O.Jarvis-legacy-*.apk >/dev/null 2>&1; then
+            mkdir -p "metadata/${LEGACY_APP_ID}/pt-BR/images" "metadata/${LEGACY_APP_ID}/en-US/images"
+            cp "$OFFICIAL_ICON" "metadata/${LEGACY_APP_ID}/pt-BR/images/icon.png"
+            cp "$OFFICIAL_ICON" "metadata/${LEGACY_APP_ID}/en-US/images/icon.png"
+            cat > "metadata/${LEGACY_APP_ID}.yml" <<EOF
+          Categories:
+            - System
+            - Internet
+          License: MIT
+          AuthorName: A.O.Jarvis
+          Name: A.O.Jarvis (antigo)
+          SourceCode: https://github.com/${GITHUB_REPOSITORY}
+          IssueTracker: https://github.com/${GITHUB_REPOSITORY}/issues
+          Changelog: https://github.com/${GITHUB_REPOSITORY}/blob/main/CHANGELOG.md
+          AutoUpdateMode: None
+          UpdateCheckMode: None
+          EOF
+            echo "[LEGADO] metadados de ${LEGACY_APP_ID} gerados (APK legado presente no repo)"
+          fi
 
           # Prepara o keystore PKCS12 estável do índice F-Droid:
           # 1) Secrets FDROID_KEYSTORE_BASE64 + FDROID_KEYSTORE_PASS (permanente)
