@@ -6,6 +6,12 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.15.1b] - Build 37 (BETA de teste)
+### Alterado
+- Beta de teste com os pontos 7 a 12 das regras: bump de versão só sob comando, plano de comunicação e canais PC/celular, código dinâmico ajustado para não travar função, chave Gemini própria com seletor de via (minha chave ou Firebase), padrões de interface em teste e Privacidade e Segurança com confirmação configurável por ação, histórico auditável e lista de apps individual ou tudo de uma vez.
+
+---
+
 ## [1.15.0b] - Build 36 (BETA de teste)
 ### Adicionado (Branch Upd-Friday: ponto 6 — testes, beta e report de bug)
 - **Testes instrumentados liberados** (decisão do Lucas, 2027-01-01, ponto 6): `androidTest` real (catálogo de permissões, Central de Permissões, modelo offline), job de emulador no CI e checklist manual em `docs/manual-test-checklist.md`.

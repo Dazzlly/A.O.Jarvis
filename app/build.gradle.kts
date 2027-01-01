@@ -150,8 +150,8 @@ android {
     applicationId = "com.dazzlly.aojarvis"
     minSdk = 24
     targetSdk = 36
-    versionCode = 36
-    versionName = "1.15.0b"
+    versionCode = 37
+    versionName = "1.15.1b"
 
     buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${packageOAuthInfo.projectId}\"")
     buildConfigField("String", "GOOGLE_OAUTH_WEB_CLIENT_ID", "\"${packageOAuthInfo.webClientId}\"")

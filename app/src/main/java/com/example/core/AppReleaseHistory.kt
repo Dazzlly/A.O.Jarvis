@@ -16,6 +16,14 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.15.1b",
+            versionCode = 37,
+            headline = "Beta: regras fechadas e privacidade configurável",
+            changes = listOf(
+                "Beta de teste com os pontos 7 a 12 das regras: bump de versão só sob comando, plano de comunicação e canais PC/celular, código dinâmico ajustado para não travar função, chave Gemini própria com seletor de via (minha chave ou Firebase), padrões de interface em teste e Privacidade e Segurança com confirmação configurável por ação, histórico auditável e lista de apps individual ou tudo de uma vez."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.15.0b",
             versionCode = 36,
             headline = "BETA: testes instrumentados, report de bug no GitHub e fluxo beta F-Droid",
