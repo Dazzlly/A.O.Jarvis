@@ -16,6 +16,16 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.15.0b",
+            versionCode = 36,
+            headline = "BETA: testes instrumentados, report de bug no GitHub e fluxo beta F-Droid",
+            changes = listOf(
+                "Versão beta de teste (letra b): baixar, testar pelo checklist manual e reportar; confirmada, a estável sai sem o b.",
+                "Botão Reportar bug em Configurações: print da tela, seu texto e caminho da tela caem direto como issue no GitHub, sempre com revisão e confirmação antes de enviar.",
+                "Testes instrumentados liberados e criados (permissões, Central de Permissões, modelo offline), com job de emulador no CI."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.14.0",
             versionCode = 35,
             headline = "Catálogo dinâmico de modelos: nomes reais puxados das APIs",

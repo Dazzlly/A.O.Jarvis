@@ -240,10 +240,19 @@ Diretórios auxiliares na raiz:
    - Manter alinhamento entre Kotlin, KSP, Room e Compose BOM; não alterar versões
      do AGP/Kotlin sem necessidade comprovada.
    - Comentar dependências não utilizadas para manter APK enxuto.
-8. Testes:
-   - NUNCA criar ou executar testes instrumentados em `androidTest/` com Espresso
-     ou `adb`. Usar exclusivamente testes JVM locais (JUnit / Robolectric) em
-     `app/src/test/`.
+8. Testes (DECIDIDO 6 — Lucas, 2027-01-01; substitui a proibição legada):
+   - Testes instrumentados em `app/src/androidTest/` são LIBERADOS e devem
+     existir para o que só se prova no aparelho/emulador (permissões,
+     Central de Permissões, modelo offline, listener, report de bug).
+   - Checklist manual no aparelho do Lucas (docs/manual-test-checklist.md)
+     é a segunda linha: o que o emulador não prova, ele valida no S23.
+   - CI roda testes JVM e, quando o workflow estiver ativo, instrumentados
+     em emulador. Nada fingido: declarar o que não rodou.
+   - Fluxo de release: versão de teste sai como beta pelo F-Droid com a
+     letra "b" no final do versionName (ex.: 1.15.0b); Lucas baixa, testa
+     (report de bug no app cai direto no GitHub) e, confirmado o processo,
+     a versão seguinte sai sem o "b" como estável. Ver
+     docs/fdroid-beta-flow.md.
 
 --------------------------------------------------------------------------------
 5. FLUXO OBRIGATÓRIO PARA QUALQUER NOVA ATUALIZAÇÃO OU RELEASE
@@ -525,10 +534,14 @@ não tem permissão de workflows, 403: Lucas copia para .github/workflows/
 ou libera a permissão). Base de referência do Android SDK em
 docs/android-sdk-reference.md.
 
-[PENDENTE 6] Proibição de testes instrumentados (Espresso/adb): recursos de
-aparelho (permissões, MediaPipe, listener) só se provam no aparelho.
-Opções: manter proibição + checklist manual; permitir teste instrumentado
-local opcional. Recomendação: checklist manual agora.
+[DECIDIDO 6 — Lucas, 2027-01-01] Testes instrumentados liberados +
+checklist manual no aparelho, nas duas linhas. Versão de teste sai como
+beta pelo F-Droid com "b" no final da versão (ex.: 1.15.0b) para ele
+baixar e testar; report de bug fácil no app (print + texto + caminho da
+tela) caindo direto no GitHub; confirmado o processo, a versão seguinte
+sai sem o "b" como estável. Implementado em v1.15.0b: androidTest real,
+docs/manual-test-checklist.md, docs/fdroid-beta-flow.md e card
+"Reportar bug" em Configurações (nunca envia sem ele revisar/confirmar).
 
 [PENDENTE 7] Bump de versão nos 7 arquivos a cada atualização: pesado para
 iteração rápida com IA. Opções: manter sempre; bump só ao fechar missão/

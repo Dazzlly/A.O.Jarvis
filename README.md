@@ -46,6 +46,10 @@ Em vez de ficar preso a um único fornecedor ou a um aplicativo de chat isolado,
 
 ---
 
+## Novidades da v1.15.0b (Build 36) — BETA de teste
+- Report de bug direto no GitHub, testes instrumentados e fluxo beta F-Droid (versão com "b" para testar; estável sem b após confirmação).
+- Notas completas: [`docs/release-notes-v1.15.0b.md`](./docs/release-notes-v1.15.0b.md) · [`CHANGELOG.md`](./CHANGELOG.md)
+
 ## Novidades da v1.14.0 (Build 35)
 
 - **Catálogo dinâmico de modelos**: nomes reais puxados das APIs (Gemini, Anthropic, OpenAI, DeepSeek, OpenRouter, Groq e compatíveis) com as chaves do usuário, ao abrir o app e o seletor de modelo, com cache local. Nomes inventados legados removidos.

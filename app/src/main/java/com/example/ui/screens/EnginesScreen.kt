@@ -385,6 +385,11 @@ fun EnginesScreen(
             LegacyMigrationCard()
         }
 
+        // 0B-5. Reportar bug direto no GitHub (print + texto + caminho da tela)
+        item {
+            BugReportCard()
+        }
+
         // 0C. Android Default Digital Assistant Configuration
         item {
             DefaultAssistantCard(

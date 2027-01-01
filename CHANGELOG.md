@@ -6,6 +6,14 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.15.0b] - Build 36 (BETA de teste)
+### Adicionado (Branch Upd-Friday: ponto 6 — testes, beta e report de bug)
+- **Testes instrumentados liberados** (decisão do Lucas, 2027-01-01, ponto 6): `androidTest` real (catálogo de permissões, Central de Permissões, modelo offline), job de emulador no CI e checklist manual em `docs/manual-test-checklist.md`.
+- **Report de bug no app**: card em Configurações com print da tela, texto e caminho da tela, revisão exata e confirmação antes de enviar; issue direta no GitHub com token dele ou página pré-preenchida sem token; print salvo em Pictures/A.O.Jarvis para anexar.
+- **Fluxo beta F-Droid**: versão de teste com "b" no final (1.15.0b), estável sem b após confirmação; convenção e passos em `docs/fdroid-beta-flow.md`.
+
+---
+
 ## [Não lançado] - Branch Upd-Friday: CI oficial (ponto 5)
 ### Alterado
 - **CI do GitHub como portão oficial de build/testes** (decisão do Lucas, 2027-01-01, ponto 5 das regras): workflow completo pronto em `docs/ci/android-ci.yml` (build debug/release, testes JVM, lint, cache Gradle, JDK 21, SDK 36, assinatura via Secrets quando existirem) para copiar para `.github/workflows/`. Nada fingido: quem não compilar declara honestamente; proibido fingir `BUILD SUCCESSFUL`.
