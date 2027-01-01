@@ -145,6 +145,12 @@ Diretórios auxiliares na raiz:
 --------------------------------------------------------------------------------
 3. PADRÕES DE NAVEGAÇÃO, UI E COMPORTAMENTO DO PRODUTO
 --------------------------------------------------------------------------------
+- [DECIDIDO 11 — Lucas, 2027-01-01, EM TESTE] As regras de UI desta seção
+  (testTag, alvo de toque 48dp, arquivos <500 linhas, ordem fixa de abas)
+  são padrão de qualidade, não trava: quando a função pedir, exceção é
+  permitida desde que registrada neste arquivo (o quê, onde e por quê).
+  Regra a serviço do app, não o app a serviço da regra. Decisão em teste,
+  a revisar com o uso.
 - Navegação Lateral (Drawer): acionada pelo botão `#` no topo esquerdo, exibindo
   a logo oficial do disco Tron ao lado do nome `A.O.Jarvis`.
 - Ordem fixa das abas em `AppDestination` (validada em testes unitários):
@@ -618,10 +624,11 @@ indisponível, com mensagem honesta. Isso é só sobre a chave do Google; APIs
 de terceiros funcionam normalmente. Firebase Auth obrigatório p/ Firestore
 e proibição de login anônimo seguem valendo com Firebase ligado.
 
-[PENDENTE 11] Regras de UI rígidas (testTag em tudo, 48dp, arquivos <500
-linhas, ordem fixa de abas validada em teste): ajudam consistência, mas
-podem travar evolução. Opções: manter como padrão com exceções registradas;
-relaxar. Recomendação: manter padrão, exceção registrada neste arquivo.
+[DECIDIDO 11 — Lucas, 2027-01-01, EM TESTE] Regras de UI (testTag, alvo de
+toque 48dp, arquivos <500 linhas, ordem fixa de abas) como padrão de
+qualidade, com exceção registrada neste arquivo quando a função pedir;
+regra a serviço do app, não o app a serviço da regra. Lucas: "vamos testar
+essa dessa maneira" — revisar com o uso e ajustar se travar evolução.
 
 [PENDENTE 12] Wake word/microfone em segundo plano e leitura de notificações:
 privacidade x autonomia. Opções: manter com indicadores e toggle; exigir

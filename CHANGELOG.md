@@ -14,6 +14,12 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [Não lançado] - Branch Upd-Friday: regras de UI como padrão (ponto 11)
+### Alterado
+- **Regras de UI como padrão de qualidade, em teste** (decisão do Lucas, 2027-01-01, ponto 11 das regras): testTag, alvo de toque de 48dp, arquivos com menos de 500 linhas e ordem fixa de abas valem como padrão; quando a função pedir, exceção permitida desde que registrada no `.ai-crules`. Regra a serviço do app, não o app a serviço da regra — a revisar com o uso.
+
+---
+
 ## [Não lançado] - Branch Upd-Friday: chave Gemini própria (ponto 10)
 ### Adicionado
 - **Chave Gemini própria + seletor de via** (decisão do Lucas, 2027-01-01, ponto 10): campo em Configurações para cadastrar a chave da API do Google (cofre Android Keystore, nunca texto puro); motor direto `GeminiDirectApiEngine` fala com a API do Google sem Firebase, modelo pelo catálogo dinâmico. Com Firebase ligado, ele opta entre "Minha chave de API" e "Firebase com Google" (escolha persistida). Sem chave e sem Firebase, Gemini fica indisponível com mensagem honesta. APIs de terceiros não mudam.
