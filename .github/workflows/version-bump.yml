@@ -1,0 +1,51 @@
+# Version bump manual — regra 7 do projeto: bump só sob comando do dono.
+# Copie para .github/workflows/version-bump.yml
+# Uso: Actions > Version bump > Run workflow > escolha patch/minor/major/beta.
+name: Version bump
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: 'Tipo de bump'
+        required: true
+        type: choice
+        options: [patch, minor, major, beta]
+
+permissions:
+  contents: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bump versionName/versionCode em app/build.gradle.kts
+        env:
+          KIND: ${{ inputs.kind }}
+        run: |
+          python3 - <<'PY'
+          import os, re, pathlib
+          p = pathlib.Path('app/build.gradle.kts')
+          s = p.read_text()
+          m = re.search(r'versionName\s*=\s*"([0-9]+)\.([0-9]+)\.([0-9]+)(b)?"', s)
+          major, minor, patch, beta = int(m.group(1)), int(m.group(2)), int(m.group(3)), bool(m.group(4))
+          kind = os.environ['KIND']
+          if kind == 'major': major, minor, patch, beta = major+1, 0, 0, False
+          elif kind == 'minor': minor, patch, beta = minor+1, 0, False
+          elif kind == 'patch': patch, beta = patch+1, False
+          elif kind == 'beta': beta = True
+          new = f"{major}.{minor}.{patch}{'b' if beta else ''}"
+          s = s[:m.start()] + f'versionName = "{new}"' + s[m.end():]
+          c = re.search(r'versionCode\s*=\s*([0-9]+)', s)
+          s = s[:c.start()] + f"versionCode = {int(c.group(1))+1}" + s[c.end():]
+          p.write_text(s)
+          print('nova versão:', new)
+          PY
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add app/build.gradle.kts
+          git commit -m "chore: bump de versão (${{ inputs.kind }})"
+          git push
