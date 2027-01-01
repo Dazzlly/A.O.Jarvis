@@ -520,6 +520,30 @@ jobs:
           FINAL_APK="A.O.Jarvis-${CLEAN_TAG}.apk"
           cp "$APK_PATH" "$FINAL_APK"
 
+          # APK legado (ultima versao do pacote antigo
+          # com.aistudio.openjarvis.vkmqrx, com exportar backup):
+          # mesmo codigo, mesma variante e mesma chave dos secrets,
+          # so muda o applicationId/versionCode via -PlegacyExport=true.
+          # Publicado no mesmo canal F-Droid, ao lado do pacote novo.
+          echo "Compilando APK legado (-PlegacyExport=true, variante $BUILD_TYPE)..."
+          if [ "$BUILD_TYPE" = "release" ]; then
+            gradle :app:clean :app:assembleRelease -PlegacyExport=true "${GRADLE_CI_FLAGS[@]}"
+            LEGACY_APK_PATH=$(find_built_apk release || true)
+          else
+            gradle :app:clean :app:assembleDebug -PlegacyExport=true "${GRADLE_CI_FLAGS[@]}"
+            LEGACY_APK_PATH=$(find_built_apk debug || true)
+          fi
+          if [ -z "$LEGACY_APK_PATH" ] || [ ! -f "$LEGACY_APK_PATH" ]; then
+            echo "Erro: APK legado nao encontrado apos o build -PlegacyExport=true."
+            find app/build/outputs -maxdepth 5 -ls 2>/dev/null || true
+            exit 1
+          fi
+          LEGACY_APK="A.O.Jarvis-legacy-${CLEAN_TAG}.apk"
+          cp "$LEGACY_APK_PATH" "$LEGACY_APK"
+          echo "APK legado: $LEGACY_APK"
+          ls -lh "$LEGACY_APK"
+          echo "legacy_apk_file=$LEGACY_APK" >> "$GITHUB_OUTPUT"
+
           # Extrai SHA-1 e SHA-256 reais da assinatura APK v2/v3 via apksigner (keytool -jarfile falha em minSdk >= 24 sem assinatura v1)
           APKSIGNER_BIN=$(command -v apksigner 2>/dev/null || true)
           if [ -z "$APKSIGNER_BIN" ] && [ -d "$ANDROID_HOME/build-tools" ]; then
@@ -713,6 +737,7 @@ jobs:
           name: A.O.Jarvis-${{ steps.build_apk.outputs.tag_name }}-build-${{ steps.build_apk.outputs.version_code }}
           path: |
             ${{ steps.build_apk.outputs.apk_file }}
+            ${{ steps.build_apk.outputs.legacy_apk_file }}
             RELEASE_NOTES.txt
             RELEASE_NOTES.md
             codeql-results/*.sarif
@@ -729,6 +754,7 @@ jobs:
           generate_release_notes: false
           files: |
             ${{ steps.build_apk.outputs.apk_file }}
+            ${{ steps.build_apk.outputs.legacy_apk_file }}
             RELEASE_NOTES.txt
 
       - name: Gerar repositório estático F-Droid válido e íntegro
@@ -739,6 +765,7 @@ jobs:
           FDROID_KEYSTORE_PASS: ${{ secrets.FDROID_KEYSTORE_PASS }}
           FDROID_KEY_PASS: ${{ secrets.FDROID_KEY_PASS }}
           APK_FILE: ${{ steps.build_apk.outputs.apk_file }}
+          LEGACY_APK_FILE: ${{ steps.build_apk.outputs.legacy_apk_file }}
           APP_VERSION_NAME: ${{ steps.build_apk.outputs.version_name }}
           APP_VERSION_CODE: ${{ steps.build_apk.outputs.version_code }}
           PURGE_OLD_APKS: ${{ github.event.inputs.purge_old_apks || 'false' }}

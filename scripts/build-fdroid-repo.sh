@@ -9,7 +9,8 @@
 # ("expression exceeds 21000 characters", linha 745). O comportamento
 # é o mesmo; as entradas vêm por variáveis de ambiente do passo:
 # FDROID_KEYSTORE_BASE64, FDROID_KEYSTORE_PASS, FDROID_KEY_PASS,
-# APK_FILE, APP_VERSION_NAME, APP_VERSION_CODE, PURGE_OLD_APKS,
+# APK_FILE, LEGACY_APK_FILE (opcional), APP_VERSION_NAME,
+# APP_VERSION_CODE, PURGE_OLD_APKS,
 # GH_TOKEN, APK_SHA1, APK_SHA256.
 set -euo pipefail
 unset LD_PRELOAD SEMMLE_PRELOAD_libtrace CODEQL_EXTRACTOR_JAVA_WIP_DATABASE CODEQL_TRACER_LOG || true
@@ -68,10 +69,14 @@ fi
 #   diferente do de referência daquele pacote (evita erro de
 #   instalação/upgrade) e deduplica versionCode repetido.
 # - Usa nome content-addressed com SHA-256 curto (elimina "IOException: Hash not matching" por cache de CDN)
-python3 - "$GITHUB_WORKSPACE/$APK_FILE" "$APP_ID" "$LEGACY_APP_ID" "$APP_VERSION_NAME" "$APP_VERSION_CODE" <<'PYEOF'
+LEGACY_APK_PATH=""
+if [ -n "${LEGACY_APK_FILE:-}" ] && [ -f "$GITHUB_WORKSPACE/$LEGACY_APK_FILE" ]; then
+  LEGACY_APK_PATH="$GITHUB_WORKSPACE/$LEGACY_APK_FILE"
+fi
+python3 - "$GITHUB_WORKSPACE/$APK_FILE" "$APP_ID" "$LEGACY_APP_ID" "$APP_VERSION_NAME" "$APP_VERSION_CODE" "$LEGACY_APK_PATH" <<'PYEOF'
 import glob, hashlib, os, re, shutil, subprocess, sys
 
-current_apk, expected_app_id, legacy_app_id, current_vname, current_vcode_str = sys.argv[1:6]
+current_apk, expected_app_id, legacy_app_id, current_vname, current_vcode_str, legacy_apk = sys.argv[1:7]
 current_vcode = int(current_vcode_str)
 allowed_app_ids = {expected_app_id, legacy_app_id}
 expected_label = "A.O.Jarvis"
@@ -103,16 +108,31 @@ def inspect_apk(path):
     }
 
 cur = inspect_apk(current_apk)
-if not cur or cur["pkg"] not in allowed_app_ids:
+if not cur or cur["pkg"] != expected_app_id:
     raise SystemExit(f"Erro fatal: APK atual inválido ou applicationId divergente: {cur}")
 print(f"[APK ATUAL] pkg={cur['pkg']} label={cur['label']} v={cur['vn']} (vc={cur['vc']}) cert={cur['cert'][:12]}... sha={cur['sha256'][:12]}")
+
+# APK legado desta execucao (ultima versao do pacote antigo, com
+# exportar backup): publicado no mesmo canal, sem apagar o novo.
+# versionCode precisa ser maior que qualquer um ja publicado do
+# pacote antigo (10039+ via -PlegacyExport=true).
+currents = [cur]
+if legacy_apk:
+    leg = inspect_apk(legacy_apk)
+    if not leg or leg["pkg"] != legacy_app_id:
+        raise SystemExit(f"Erro fatal: APK legado invalido ou applicationId divergente: {leg}")
+    if leg["vc"] < 10039:
+        raise SystemExit(f"Erro fatal: APK legado com versionCode {leg['vc']} < 10039; nao atualizaria o app antigo instalado")
+    print(f"[APK LEGADO] pkg={leg['pkg']} label={leg['label']} v={leg['vn']} (vc={leg['vc']}) cert={leg['cert'][:12]}... sha={leg['sha256'][:12]}")
+    currents.append(leg)
+current_vc_by_pkg = {c["pkg"]: c["vc"] for c in currents}
 
 # Certificado de referência POR PACOTE: o antigo e o novo têm
 # chaves diferentes e isso é esperado — só descarta quem diverge
 # dentro do próprio pacote. Para o pacote sem APK atual (o
 # antigo, numa publicação normal), o primeiro APK válido do
 # histórico define a referência.
-cert_by_pkg = {cur["pkg"]: cur["cert"]}
+cert_by_pkg = {c["pkg"]: c["cert"] for c in currents}
 kept_by_pkg_vc = {}
 for old_path in sorted(glob.glob("existing-apks/*.apk")):
     fname = os.path.basename(old_path)
@@ -140,8 +160,8 @@ for old_path in sorted(glob.glob("existing-apks/*.apk")):
     if info["vc"] <= 0:
         print(f"[DESCARTADO - versionCode inválido] {fname} (vc={info['vc']})")
         continue
-    if info["pkg"] == cur["pkg"] and info["vc"] >= cur["vc"]:
-        print(f"[DESCARTADO - substituído pela versão atual vc={cur['vc']}] {fname} (vc={info['vc']})")
+    if info["pkg"] in current_vc_by_pkg and info["vc"] >= current_vc_by_pkg[info["pkg"]]:
+        print(f"[DESCARTADO - substituído pela versão atual vc={current_vc_by_pkg[info['pkg']]}] {fname} (vc={info['vc']})")
         continue
     key = (info["pkg"], info["vc"])
     if key in kept_by_pkg_vc:
@@ -160,9 +180,10 @@ for key in sorted(kept_by_pkg_vc.keys()):
     shutil.copy2(src_path, os.path.join("repo", out_name))
     print(f"[MANTIDO NO HISTÓRICO] {out_name} (pkg={info['pkg']} vc={info['vc']})")
 
-cur_out_name = out_name_for(cur)
-shutil.copy2(current_apk, os.path.join("repo", cur_out_name))
-print(f"[PUBLICADO ATUAL] {cur_out_name} (vc={cur['vc']})")
+for info, src in [(cur, current_apk)] + ([(currents[1], legacy_apk)] if len(currents) > 1 else []):
+    out_name = out_name_for(info)
+    shutil.copy2(src, os.path.join("repo", out_name))
+    print(f"[PUBLICADO ATUAL] {out_name} (pkg={info['pkg']} vc={info['vc']})")
 PYEOF
 
 rm -rf existing-apks
