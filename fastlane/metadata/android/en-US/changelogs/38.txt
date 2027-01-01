@@ -1,0 +1,1 @@
+BETA (teste): Correção da Central de Permissões: permissão não concedível neste aparelho mostra explicação sem botão que dá erro; Saúde abre o Health Connect; WireGuard e Tasker abrem o app dono para liberar lá dentro; shell declarado e ativo sem concessão.

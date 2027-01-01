@@ -6,6 +6,12 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.15.2b] - Build 38 (BETA de teste)
+### Alterado
+- Correção da Central de Permissões: permissão não concedível neste aparelho mostra explicação sem botão que dá erro; Saúde abre o Health Connect; WireGuard e Tasker abrem o app dono para liberar lá dentro; shell declarado e ativo sem concessão.
+
+---
+
 ## [Não lançado] - Correções do CI
 ### Corrigido
 - Central de Permissões sem botão que dá erro: permissão não concedível em app comum (histórico de navegação, superuser sem root, informações do carro, privilegiada/sistema, gerenciar mídia) mostra "Não concedível neste aparelho" com o porquê e o que destravaria; Saúde abre a tela do Health Connect; WireGuard/Tasker abrem o app dono para liberar lá dentro; shell aparece declarado e ativo sem concessão. Todas as permissões continuam declaradas.

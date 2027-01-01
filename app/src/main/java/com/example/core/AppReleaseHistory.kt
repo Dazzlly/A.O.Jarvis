@@ -16,6 +16,14 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.15.2b",
+            versionCode = 38,
+            headline = "Central de Permissões sem erro",
+            changes = listOf(
+                "Correção da Central de Permissões: permissão não concedível neste aparelho mostra explicação sem botão que dá erro; Saúde abre o Health Connect; WireGuard e Tasker abrem o app dono para liberar lá dentro; shell declarado e ativo sem concessão."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.15.1b",
             versionCode = 37,
             headline = "Beta: regras fechadas e privacidade configurável",
