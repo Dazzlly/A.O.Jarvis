@@ -6,6 +6,13 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [Não lançado] - Branch Upd-Friday: CI oficial (ponto 5)
+### Alterado
+- **CI do GitHub como portão oficial de build/testes** (decisão do Lucas, 2027-01-01, ponto 5 das regras): workflow completo pronto em `docs/ci/android-ci.yml` (build debug/release, testes JVM, lint, cache Gradle, JDK 21, SDK 36, assinatura via Secrets quando existirem) para copiar para `.github/workflows/`. Nada fingido: quem não compilar declara honestamente; proibido fingir `BUILD SUCCESSFUL`.
+- **Base de referência do Android SDK** em `docs/android-sdk-reference.md`: permissões (runtime/especial/privilegiadas), foreground services no target 36, NotificationListener/DeviceAdmin, SAF/Photo Picker, WorkManager, MediaPipe LLM Inference, Compose e build/assinatura, com fontes oficiais.
+
+---
+
 ## [1.14.0] - Build 35
 ### Adicionado (Branch Upd-Friday: catálogo dinâmico de modelos)
 - **Catálogo dinâmico de modelos** (decisão do Lucas, 2026-12-31, ponto 4 das regras), como Copilot/VS Code: o app puxa os nomes reais dos modelos das APIs com as chaves do usuário — Gemini (`/v1beta/models`), Anthropic (`/v1/models`) e provedores OpenAI-compatíveis (`/models`: OpenAI, DeepSeek, OpenRouter, Groq, custom) — ao abrir o app e ao abrir o seletor de modelo, com cache local de 6h.

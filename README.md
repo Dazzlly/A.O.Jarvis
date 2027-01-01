@@ -184,3 +184,5 @@ O **A.O.Jarvis** só é possível graças às plataformas e ecossistemas abertos
 - **Android, Kotlin & Jetpack Compose** — interface moderna Material Design 3 e integrações nativas;
 - **Ollama & Comunidade de Modelos Abertos** — inferência local e offline (Gemma, Qwen, Llama, Phi, SmolLM, Moondream);
 - **F-Droid** — distribuição aberta e atualizações verificáveis.
+
+- Referência Android SDK do projeto: [`docs/android-sdk-reference.md`](./docs/android-sdk-reference.md) · CI oficial (portão de build): [`docs/ci/android-ci.yml`](./docs/ci/android-ci.yml)

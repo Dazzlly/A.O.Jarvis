@@ -297,10 +297,15 @@ Passo 4 — Testes Unitários
     continue validando a correspondência exata entre `BuildConfig.VERSION_CODE`,
     `BuildConfig.VERSION_NAME` e `AppReleaseHistory`.
 
-Passo 5 — Compilação e Verificação Obrigatória
-  - Compilar o APK debug e rodar os testes unitários locais (ver Seção 6).
-  - NUNCA encerrar uma atualização sem `BUILD SUCCESSFUL` na compilação e nos
-    testes unitários.
+Passo 5 — Compilação e Verificação Obrigatória (ponto 5 decidido, 2027-01-01)
+  - O portão oficial de build/testes é o CI do GitHub Actions
+    (docs/ci/android-ci.yml, copiado para .github/workflows/): build debug e
+    release, testes JVM e lint a cada push/PR.
+  - Quem não compilar localmente (ex.: ambiente de IA sem JDK/Android SDK)
+    declara honestamente que não compilou e por quê. PROIBIDO fingir
+    `BUILD SUCCESSFUL`, teste verde ou lint limpo sem execução real.
+  - Atualização só é considerada verificada com o CI verde (ou build local
+    real equivalente); pendência de CI é reportada, nunca escondida.
 
 --------------------------------------------------------------------------------
 6. COMANDOS DE COMPILAÇÃO, TESTES E CI/CD
@@ -512,10 +517,13 @@ Complemento do ponto 3: a Sexta-feira guarda cópia CRIPTOGRAFADA do
 keystore de release dele (fora do repo; nenhuma senha no repo/GitHub) e
 devolve descriptografada quando ele pedir.
 
-[PENDENTE 5] "Nunca encerrar sem BUILD SUCCESSFUL": ambientes de IA podem não
-ter JDK/Android SDK. Opções: CI (GitHub Actions) como portão oficial de
-build/testes; exigir build local sempre. Recomendação: CI como portão, com
-relatório honesto quando o build local não rodar.
+[DECIDIDO 5 — Lucas, 2027-01-01] CI do GitHub como portão oficial de
+build/testes, nada fingido: ele prefere o CI do GitHub; ajustar as regras
+para usá-lo. Quem não compilar declara honestamente; proibido fingir
+BUILD SUCCESSFUL. Workflow pronto em docs/ci/android-ci.yml (a integração
+não tem permissão de workflows, 403: Lucas copia para .github/workflows/
+ou libera a permissão). Base de referência do Android SDK em
+docs/android-sdk-reference.md.
 
 [PENDENTE 6] Proibição de testes instrumentados (Espresso/adb): recursos de
 aparelho (permissões, MediaPipe, listener) só se provam no aparelho.
