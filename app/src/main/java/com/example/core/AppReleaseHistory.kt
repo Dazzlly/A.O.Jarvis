@@ -16,6 +16,14 @@ object AppReleaseHistory {
 
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            versionName = "1.15.3b",
+            versionCode = 39,
+            headline = "Ultima versao do pacote antigo com exportar backup",
+            changes = listOf(
+                "Migracao opcao 2: build legacyExport gera o pacote antigo com.aistudio.openjarvis.vkmqrx com exportador de backup em destaque para importar no app novo; plano em docs/legacy-export-migration.md."
+            )
+        ),
+        AppReleaseEntry(
             versionName = "1.15.2b",
             versionCode = 38,
             headline = "Central de Permissões sem erro",

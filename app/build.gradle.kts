@@ -146,12 +146,32 @@ android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
+  // Última versão do pacote antigo (migração, 2027-01-01): com
+  // -PlegacyExport=true o MESMO código compila como
+  // com.aistudio.openjarvis.vkmqrx, para instalar por cima do app antigo
+  // (exige a chave antiga — ver docs/legacy-export-migration.md) e exportar
+  // o backup que o app novo importa. Sem a propriedade, nada muda: o CI e
+  // o F-Droid seguem gerando com.dazzlly.aojarvis. Propriedade em vez de
+  // flavor para não renomear as tasks (assembleDebug etc.) do CI.
+  val legacyExport = providers.gradleProperty("legacyExport")
+    .map { it.toBoolean() }.getOrElse(false)
+
   defaultConfig {
-    applicationId = "com.dazzlly.aojarvis"
+    applicationId = if (legacyExport) {
+      "com.aistudio.openjarvis.vkmqrx"
+    } else {
+      "com.dazzlly.aojarvis"
+    }
     minSdk = 24
     targetSdk = 36
-    versionCode = 38
-    versionName = "1.15.2b"
+    versionCode = 39
+    versionName = "1.15.3b"
+    if (legacyExport) {
+      // Maior que qualquer versionCode já publicado do pacote antigo
+      // (último conhecido: 32), para o Android aceitar como atualização.
+      versionCode = 10039
+    }
+    buildConfigField("boolean", "LEGACY_EXPORT_MODE", "$legacyExport")
 
     buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${packageOAuthInfo.projectId}\"")
     buildConfigField("String", "GOOGLE_OAUTH_WEB_CLIENT_ID", "\"${packageOAuthInfo.webClientId}\"")
