@@ -8,6 +8,7 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ## [Não lançado] - Correções do CI
 ### Corrigido
+- Central de Permissões sem botão que dá erro: permissão não concedível em app comum (histórico de navegação, superuser sem root, informações do carro, privilegiada/sistema, gerenciar mídia) mostra "Não concedível neste aparelho" com o porquê e o que destravaria; Saúde abre a tela do Health Connect; WireGuard/Tasker abrem o app dono para liberar lá dentro; shell aparece declarado e ativo sem concessão. Todas as permissões continuam declaradas.
 - Testes unitários: modelos Gemini legados/inventados migram para gemini-2.5-flash (ponto 4), org.json no classpath de teste para o parser da API direta (ponto 10) e Robolectric fixado no SDK 35 suportado.
 - Import do `ProgressListener` do MediaPipe no motor offline: pacote correto é `com.google.mediapipe.tasks.genai.llminference` (não `tasks.core`), que quebrava a compilação Kotlin no CI.
 
