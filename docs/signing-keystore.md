@@ -91,3 +91,13 @@ seu backup offline (passo 2).
   (o `.gitignore` já bloqueia `*.jks`/`*.keystore`).
 - Nunca gerar chave com senha inventada por IA ou terceiro.
 - Perdeu a senha? Não há recuperação — por isso o backup do passo 2.
+
+## Pendência conhecida (2026-12-31)
+
+A integração do GitHub usada pela IA não tem permissão de workflows
+(403 ao publicar `.github/workflows/release-fdroid.yml`). A versão
+atualizada do workflow, já lendo os secrets `ANDROID_*`, está pronta em
+`docs/ci/release-fdroid.yml`: copie o conteúdo dela para
+`.github/workflows/release-fdroid.yml` (ou libere a permissão de
+workflows da integração) para o CI passar a usar os nomes novos. Até lá,
+o workflow atual continua funcionando com os secrets antigos.
