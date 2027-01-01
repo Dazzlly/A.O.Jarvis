@@ -764,7 +764,7 @@ cd A.O.Jarvis
             <li><strong>Android Keystore (AES-256-GCM):</strong> todas as API Keys e tokens (Claude, OpenAI, GitHub, Home Assistant, WhatsApp Meta, LAN) ficam no <code>SecureTokenStore</code> criptografado por hardware.</li>
             <li><strong>Firestore Zero-Trust:</strong> regras em <code>firestore.rules</code> isolam estritamente cada usuário ao próprio <code>request.auth.uid</code>, sem login anônimo.</li>
             <li><strong>Firebase App Check &amp; HMAC-SHA256:</strong> proteção anti-abuso nas APIs Gemini e assinatura HMAC-SHA256 na ponte desktop LAN.</li>
-            <li><strong>Google Play Data Safety:</strong> zero permissões amplas de armazenamento (uso de SAF e Android Photo Picker) e zero Dynamic Code Loading.</li>
+            <li><strong>Google Play Data Safety:</strong> zero permissões amplas de armazenamento (uso de SAF e Android Photo Picker); biblioteca nativa só empacotada no APK e revisada, sem baixar código executável solto após a instalação.</li>
           </ul>
         </article>
 

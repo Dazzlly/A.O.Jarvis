@@ -231,7 +231,16 @@ Diretórios auxiliares na raiz:
    - Permissões privilegiadas (root/sistema/Tasker/WireGuard/carro) são apenas
      declaradas e documentadas na Central de Permissões; nunca travar a
      instalação nem fingir concessão que o sistema não deu.
-   - Proibido Dynamic Code Loading (`.dex`, `.jar`, `.so` externos).
+   - Código dinâmico (DECIDIDO 9 — Lucas, 2027-01-01; substitui a
+     proibição legada do Google AI Studio, que não foi pedido dele):
+     função/interação em primeiro lugar — biblioteca nativa necessária
+     entra empacotada no APK e revisada (ex.: MediaPipe); a regra só
+     barra baixar código executável solto (`.dex`, `.jar`, `.so`) da
+     internet após a instalação, sem revisão/assinatura dele. Arquivo de
+     modelo é dado, não código: baixa normalmente com verificação de
+     integridade. Se alguma função só for possível com código dinâmico,
+     trazer o caso para o Lucas decidir, em vez de a regra decidir
+     sozinha.
    - Preservar exportação de dados em JSON (sem exportar API keys/tokens),
      exclusão seletiva e exclusão total (Local + Firestore) na aba Privacidade.
 7. Dependências:
@@ -458,7 +467,11 @@ SEGURANÇA DE CRIAÇÃO COM IA (vale para qualquer agente/ferramenta de IA):
    segredos nunca sincronizam. HTTP puro na LAN é risco conhecido (Seção 9).
 7. Dependências novas: só de fonte oficial, versão fixada em
    gradle/libs.versions.toml, licença compatível registrada. Biblioteca
-   nativa só empacotada no APK — nada de .so/.dex/.jar baixado em runtime.
+   nativa necessária entra empacotada no APK e revisada (DECIDIDO 9);
+   nada de .so/.dex/.jar executável solto baixado da internet após a
+   instalação sem revisão/assinatura do Lucas. Modelo é dado: baixa com
+   verificação de integridade. Função que só exista com código dinâmico
+   vira caso para ele decidir, não proibição automática.
 8. Mudança de regra: agente de IA não altera regra inviolável por conta
    própria; propõe, registra a dúvida na Seção 9 e o Lucas decide.
 9. Versionamento (DECIDIDO 7): bump sincronizado nos 7 arquivos NÃO é a cada
@@ -582,11 +595,16 @@ Base no código: channels/JarvisChannel.kt + voice/WssDesktopBridgeClient.kt
 (aguardando servidor PC, sem fingir conexão). Plano em
 docs/communication-plan.md; protocolo v4 em desktop_bridge/PROTOCOL.md.
 
-[PENDENTE 9] Dynamic Code Loading proibido x llama.cpp: MediaPipe empacotado
-resolve o offline hoje. Se um dia for llama.cpp, só .so empacotado no APK
-(JNI), nunca baixado. Opções: ficar no MediaPipe; adicionar llama.cpp
-empacotado como segundo motor GGUF. Recomendação: MediaPipe agora; llama.cpp
-só se faltar modelo/qualidade.
+[DECIDIDO 9 — Lucas, 2027-01-01] Código dinâmico: a proibição legada
+não foi pedido dele (veio do Google AI Studio) e foi ajustada para não
+interferir na função/interação do Jarvis. Função em primeiro lugar:
+biblioteca nativa necessária entra empacotada no APK e revisada (como o
+MediaPipe, que resolve o offline hoje); a regra só barra baixar código
+executável solto (`.dex`/`.jar`/`.so`) da internet após a instalação,
+sem revisão/assinatura dele. Arquivo de modelo é dado, não código:
+baixa normalmente com verificação de integridade. Se alguma função só
+for possível com código dinâmico (ex.: um futuro motor llama.cpp/GGUF),
+trazer o caso para o Lucas decidir, em vez de a regra decidir sozinha.
 
 [PENDENTE 10] Firebase Auth obrigatório p/ Firestore e proibição de login
 anônimo continuam valendo quando o Firebase está ligado; com ele desligado

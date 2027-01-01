@@ -14,6 +14,12 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [Não lançado] - Branch Upd-Friday: código dinâmico sem travar função (ponto 9)
+### Alterado
+- **Proibição legada de código dinâmico substituída** (decisão do Lucas, 2027-01-01, ponto 9 das regras): a proibição veio do Google AI Studio, não foi pedido dele. Função/interação em primeiro lugar — biblioteca nativa necessária entra empacotada no APK e revisada (ex.: MediaPipe); a regra só barra baixar código executável solto (`.dex`/`.jar`/`.so`) da internet após a instalação, sem revisão/assinatura dele. Arquivo de modelo é dado, não código: baixa com verificação de integridade. Função que só exista com código dinâmico vira caso para ele decidir, não proibição automática.
+
+---
+
 ## [Não lançado] - Branch Upd-Friday: plano de comunicação (ponto 8)
 ### Adicionado
 - **Arquitetura de canais** (decisão do Lucas, 2027-01-01, ponto 8): cada app com seu canal principal próprio; vínculo PC↔celular nomeado pelas pontas; canais externos (WhatsApp/Instagram/Telegram) preparados para MCP/conectores/APIs. Plano em `docs/communication-plan.md`, protocolo v4 em `desktop_bridge/PROTOCOL.md`.
