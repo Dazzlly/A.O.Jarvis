@@ -33,8 +33,19 @@ data class DesktopPeerInfo(
     val host: String,
     val port: Int,
     val protocolVersion: Int = DESKTOP_BRIDGE_PROTOCOL_VERSION,
-    val capabilities: List<String> = emptyList()
-)
+    val capabilities: List<String> = emptyList(),
+    // DECIDIDO 8: canal de vínculo nomeado pelas pontas + travas do pareamento.
+    val myDeviceName: String = "",
+    /** MAC real do aparelho par, registrado no pareamento; se mudar, reparear. */
+    val registeredMacAddress: String = "",
+    /** Pin SHA-256 (base64) do certificado autoassinado do PC. */
+    val certificatePinSha256: String = ""
+) {
+    /** Nome do canal de vínculo, ex.: "S23+Dazzlly ↔ MC-Oficina". */
+    val linkChannelName: String
+        get() = listOf(myDeviceName, deviceName).filter { it.isNotBlank() }
+            .joinToString(" ↔ ")
+}
 
 data class DesktopCommand(
     val action: String, // prompt | speak | ping | open_url | clipboard | notify | sync_hint | custom

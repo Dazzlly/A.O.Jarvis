@@ -90,3 +90,26 @@ Heartbeat a cada 15s (`: ping`). Cliente reconecta com backoff e usa o
 - [ ] SSE com heartbeat 15s e `command_id` idempotente.
 - [ ] Sync pull/push com `updated_at_ms` e tombstones de exclusão.
 - [ ] Nunca aceitar comando sem `Authorization: Bearer <session_token>` válido.
+
+---
+
+# Protocolo v4 — canais e vínculo seguro (DECIDIDO 8, 2027-01-01)
+
+Plano completo: `docs/communication-plan.md`.
+
+- Cada app tem seu canal principal próprio; o **vínculo** PC↔celular é um
+  canal de ligação nomeado pelas pontas ("S23+Dazzlly ↔ MC-Oficina").
+- Transporte do vínculo: **WSS** (WebSocket sobre TLS) contínuo para
+  comandos/eventos (eventos nomeados + ack + `command_id` idempotente),
+  **HTTPS** para sincronização pesada, **mDNS** para descoberta,
+  reconexão com backoff e fila de comandos.
+- Segurança: certificado autoassinado com **pinning** no pareamento,
+  HMAC-SHA256 + token de sessão revogável, código visual de pareamento e
+  **MAC real** de cada aparelho registrado como segunda trava (mudou →
+  recusar e reparear; orientar MAC real na rede, avisar se aleatório).
+- Canais externos (WhatsApp/Instagram/Telegram) via MCP/conectores/APIs,
+  estrutura pronta no Android (`channels/JarvisChannel.kt`).
+- Rota do vínculo: `GET /v1/link` (upgrade WebSocket, header
+  `Authorization: Bearer <session_token>` e `X-Jarvis-Link: A ↔ B`).
+- Estado: cliente Android preparado; servidor PC aguardando a versão
+  desktop. HTTP puro (v2) fica como legado local até o servidor v4 existir.

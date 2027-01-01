@@ -14,6 +14,13 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [Não lançado] - Branch Upd-Friday: plano de comunicação (ponto 8)
+### Adicionado
+- **Arquitetura de canais** (decisão do Lucas, 2027-01-01, ponto 8): cada app com seu canal principal próprio; vínculo PC↔celular nomeado pelas pontas; canais externos (WhatsApp/Instagram/Telegram) preparados para MCP/conectores/APIs. Plano em `docs/communication-plan.md`, protocolo v4 em `desktop_bridge/PROTOCOL.md`.
+- **Base no código**: `channels/JarvisChannel.kt` (tipos principal/vínculo/externo + registro) e `voice/WssDesktopBridgeClient.kt` (WSS com pinning atrás de `DesktopBridgeClient`, aguardando servidor PC, sem fingir conexão); pareamento com nome das pontas, MAC real registrado e pin do certificado.
+
+---
+
 ## [Não lançado] - Branch Upd-Friday: bump de versão sob comando (ponto 7)
 ### Alterado
 - **Bump de versão não é a cada commit** (decisão do Lucas, 2027-01-01, ponto 7 das regras): vale quando ele fala para subir a versão nova, depois da soma das modificações pedidas, para baixar e testar sabendo que é a versão certa. Número pelo grau das alterações (correção=patch, função=minor, mudança grande=major; beta com `b`, estável sem `b`).

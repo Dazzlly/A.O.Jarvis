@@ -149,6 +149,8 @@ Cada atualização do A.O.Jarvis mantém sincronizadas as notas do que foi alter
 
 **Bump de versão (decisão do Lucas, 2027-01-01):** não é a cada commit — vale quando ele fala para subir a versão nova, depois da soma das modificações pedidas. Número pelo grau das alterações (correção=patch, função=minor, mudança grande=major; beta com `b`, estável sem `b`). Dispare pela Action **Bump de versão** ou peça "bump de versão" à Sexta-feira; por baixo, `scripts/bump-version.py` sincroniza os 7 lugares de uma vez. Processo completo em [`docs/version-bump.md`](./docs/version-bump.md).
 
+**Comunicação PC↔celular (decisão do Lucas, 2027-01-01):** cada app tem seu canal principal próprio; o vínculo entre eles é canal nomeado pelas pontas (WSS com pinning, HMAC, código visual e MAC real registrado), com canais externos preparados para MCP/conectores/APIs. Plano em [`docs/communication-plan.md`](./docs/communication-plan.md).
+
 Ao subir a versão, o script registra as alterações em:
    - [`CHANGELOG.md`](./CHANGELOG.md) (seção `## [<versionName>] - Build <versionCode>`);
    - `fastlane/metadata/android/pt-BR/changelogs/<versionCode>.txt` e `en-US/changelogs/<versionCode>.txt`;

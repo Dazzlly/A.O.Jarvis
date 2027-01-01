@@ -564,9 +564,23 @@ os 7 lugares (Gradle, CHANGELOG, AppReleaseHistory, fastlane pt-BR/en-US,
 docs/index.html, workflow) com validação e dry-run. Processo documentado
 em docs/version-bump.md.
 
-[PENDENTE 8] Ponte PC em HTTP puro na LAN (HMAC protege autenticação, não
-confidencialidade). Opções: manter LAN confiável; TLS com certificado
-autossinado + pinning no pareamento. Recomendação: TLS/pinning na versão PC.
+[DECIDIDO 8 — Lucas, 2027-01-01] Plano de comunicação PC↔celular: cada app
+(Android e desktop) tem seu canal principal próprio com o usuário, nenhum é
+o principal do outro. O vínculo entre eles é canal próprio de ligação,
+nomeado pelo dispositivo de cada ponta (ex.: "S23+Dazzlly ↔ MC-Oficina"),
+por onde sincronizam histórico, memórias, comandos e eventos. Transporte:
+WSS (WebSocket sobre TLS) contínuo no vínculo, HTTPS p/ sincronização
+pesada, mDNS p/ descoberta, reconexão com backoff e fila idempotente
+(disciplina de webhook: eventos nomeados + ack). Segurança: certificado
+autoassinado com pinning no pareamento, HMAC-SHA256 + token de sessão
+revogável, código visual, MAC real de cada aparelho registrado como
+segunda trava (mudou → recusar e reparear; avisar se MAC aleatório na rede;
+orientar MAC real naquela rede). Botão "tudo aberto p/ debug" é só ideia
+futura, NÃO implementar. Canais externos (WhatsApp/Instagram/Telegram)
+preparados p/ MCP/conectores/APIs; o que não der agora fica estruturado.
+Base no código: channels/JarvisChannel.kt + voice/WssDesktopBridgeClient.kt
+(aguardando servidor PC, sem fingir conexão). Plano em
+docs/communication-plan.md; protocolo v4 em desktop_bridge/PROTOCOL.md.
 
 [PENDENTE 9] Dynamic Code Loading proibido x llama.cpp: MediaPipe empacotado
 resolve o offline hoje. Se um dia for llama.cpp, só .so empacotado no APK
