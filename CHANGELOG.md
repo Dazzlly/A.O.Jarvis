@@ -6,6 +6,12 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [Não lançado] - Correção de compilação do CI
+### Corrigido
+- Import do `ProgressListener` do MediaPipe no motor offline: pacote correto é `com.google.mediapipe.tasks.genai.llminference` (não `tasks.core`), que quebrava a compilação Kotlin no CI.
+
+---
+
 ## [1.15.1b] - Build 37 (BETA de teste)
 ### Alterado
 - Beta de teste com os pontos 7 a 12 das regras: bump de versão só sob comando, plano de comunicação e canais PC/celular, código dinâmico ajustado para não travar função, chave Gemini própria com seletor de via (minha chave ou Firebase), padrões de interface em teste e Privacidade e Segurança com confirmação configurável por ação, histórico auditável e lista de apps individual ou tudo de uma vez.
