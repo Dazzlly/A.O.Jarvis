@@ -44,6 +44,21 @@ Em vez de ficar preso a um único fornecedor ou a um aplicativo de chat isolado,
 
 ---
 
+---
+
+## Novidades da v1.12.0 (Build 33)
+
+- **Central de Permissões completa** (as 3 listas do Android) com ferramentas reais para a IA: SMS, ligação, chamadas, contatos, localização, Wi-Fi, notificações, Tasker, shell/root e bloquear tela.
+- **Firebase opcional**: desligado por padrão, app 100% local; ativação manual em Configurações.
+- **Modelo offline no próprio aparelho** (MediaPipe LLM Inference), sem depender de PC; modo LAN pelo PC (Ollama) como opção separada.
+- **Ponte PC v3** preparada para a futura versão desktop (protocolo em `desktop_bridge/PROTOCOL.md`).
+- Justificativas de permissões para a Google Play Store preparadas em [`docs/play-store-permission-justifications.md`](./docs/play-store-permission-justifications.md) — ainda não distribuído pela Google Play Store; distribuição por GitHub Releases e F-Droid.
+- Notas completas: [`docs/release-notes-v1.12.0.md`](./docs/release-notes-v1.12.0.md) · [`CHANGELOG.md`](./CHANGELOG.md)
+
+## Comunidade e documentos do projeto
+
+[Contribuindo](./CONTRIBUTING.md) · [Código de Conduta](./CODE_OF_CONDUCT.md) · [Segurança](./SECURITY.md) · [Privacidade](./PRIVACY.md) · [Licença MIT](./LICENSE) · [Licenças de terceiros](./THIRD_PARTY_LICENSES.md)
+
 ## Principais Recursos
 
 | Módulo | O que oferece |

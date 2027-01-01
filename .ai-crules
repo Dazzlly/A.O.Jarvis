@@ -443,6 +443,14 @@ SEGURANÇA DE CRIAÇÃO COM IA (vale para qualquer agente/ferramenta de IA):
 10. Testes: JVM sempre que a lógica permitir; recurso de aparelho sem teste
     automatizado entra no checklist manual do relatório, sem fingir cobertura.
 
+11. Documentação e releases sempre atualizados (decisão do Lucas,
+    2026-12-31): a cada atualização, manter em dia Releases/notas de
+    atualização, CHANGELOG, licenças (LICENSE e THIRD_PARTY_LICENSES.md),
+    README, arquivos de comunidade do GitHub (CONTRIBUTING, SECURITY,
+    CODE_OF_CONDUCT) e a página do GitHub Pages (docs/), com boas práticas
+    (acessibilidade, meta tags, links corretos). Permissão nova ou removida
+    atualiza docs/play-store-permission-justifications.md no mesmo commit.
+
 --------------------------------------------------------------------------------
 9. PENDÊNCIAS DE DECISÃO DO LUCAS [NÃO DECIDIDAS — NÃO TRATAR COMO REGRA]
 --------------------------------------------------------------------------------
@@ -450,12 +458,13 @@ Cada item abaixo foi levantado na revisão do legado do Google AI Studio.
 Enquanto ele não decidir, vale o comportamento atual descrito, sem travar o
 objetivo supremo.
 
-[PENDENTE 1] Google Play x todos os acessos: permissões como
-MANAGE_EXTERNAL_STORAGE, QUERY_ALL_PACKAGES, SMS e registro de chamadas
-provavelmente barram publicação na Play. Opções: (a) distribuir só
-GitHub/F-Droid com acesso total; (b) flavor Play enxuto depois;
-(c) remover as mais sensíveis. Recomendação registrada: (a) agora, (b) se um
-dia quiser Play.
+[DECIDIDO 1 — Lucas, 2026-12-31] Google Play Store x todos os acessos: ele
+quer TODAS as permissões e ainda não distribui pela Google Play Store
+(distribuição atual: GitHub Releases e F-Droid). As justificativas de cada
+permissão, no formato de declaração da Google Play Store, ficam prontas e
+atualizadas em docs/play-store-permission-justifications.md para quando ele
+for publicar. Não remover permissão por causa da Google Play Store sem nova
+decisão dele. Escrever sempre o nome completo: Google Play Store.
 
 [PENDENTE 2] applicationId "com.aistudio.openjarvis.vkmqrx" e metadata.json
 com MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API são legado do AI Studio. Trocar o
