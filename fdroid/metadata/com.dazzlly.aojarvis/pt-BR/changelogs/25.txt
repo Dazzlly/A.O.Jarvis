@@ -1,0 +1,4 @@
+v1.11.3 (Build 25):
+- Unificação dos workflows do GitHub Actions: CodeQL, Build APK, GitHub Release, F-Droid e GitHub Pages consolidados em um único pipeline para acompanhamento simplificado.
+- Correção da análise CodeQL (java-kotlin): compilação dedicada Kotlin/Java (:app:compileDebugKotlin :app:compileDebugJavaWithJavac), cache desabilitado na extração, heap ajustado (4 GB) e matriz formal.
+- Atualização de todas as Actions para Node.js 24 (checkout@v6, setup-java@v5, setup-gradle@v6 e codeql-action@v4), removendo alertas de depreciação.

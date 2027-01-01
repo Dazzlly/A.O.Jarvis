@@ -1,0 +1,3 @@
+- Utilitário dinâmico OAuthClientIdLoader para carregar GOOGLE_OAUTH_WEB_CLIENT_ID / GOOGLE_OAUTH_ANDROID_CLIENT_ID do BuildConfig diretamente no Credential Manager sem valores fixos.
+- Provedor global de tema com contraste dinâmico WCAG que alterna automaticamente as cores de texto entre branco e preto conforme a superfície de fundo (claro, escuro e cores personalizadas).
+- Nova Ponte Desktop/Notebook LAN Bridge v2 (porta TCP configurável, pareamento HMAC-SHA256, stream SSE em tempo real, descoberta mDNS _aojarvis._tcp., sync de memórias/conversas e comandos unilaterais PC <-> Celular) acompanhada de SDK/CLI Python 3 multiplataforma.

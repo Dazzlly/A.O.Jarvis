@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <radialGradient id="discGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="55%" stop-color="#00F0FF" stop-opacity="0.0"/>
+      <stop offset="78%" stop-color="#00F0FF" stop-opacity="0.35"/>
+      <stop offset="92%" stop-color="#00F0FF" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#00F0FF" stop-opacity="0.0"/>
+    </radialGradient>
+    <linearGradient id="ringStroke" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8BF9FF"/>
+      <stop offset="50%" stop-color="#00F0FF"/>
+      <stop offset="100%" stop-color="#00FFA3"/>
+    </linearGradient>
+    <filter id="neon" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <circle cx="64" cy="64" r="60" fill="url(#discGlow)"/>
+  <circle cx="64" cy="64" r="49" stroke="url(#ringStroke)" stroke-width="6.5" filter="url(#neon)"/>
+  <circle cx="64" cy="64" r="39" stroke="#00F0FF" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="14 8"/>
+  <circle cx="64" cy="64" r="28" stroke="#8BF9FF" stroke-opacity="0.9" stroke-width="3.2"/>
+  <path d="M64 10 L64 21 M64 107 L64 118 M10 64 L21 64 M107 64 L118 64" stroke="#00F0FF" stroke-width="2.6" stroke-linecap="round" opacity="0.8"/>
+</svg>

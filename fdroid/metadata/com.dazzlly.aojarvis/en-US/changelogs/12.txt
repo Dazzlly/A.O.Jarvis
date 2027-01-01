@@ -1,0 +1,3 @@
+- Fixed GitHub Actions "APK not found after build" failure by validating release/debug keystores upfront (stripping Base64 whitespace and auto-aliasing to 'upload'), explicitly invoking :app:packageRelease/:app:packageDebug with --no-build-cache, resolving APK paths via output-metadata.json without SIGPIPE under pipefail, and falling back safely to the stable debug keystore if release secrets are invalid.
+- Added workflow concurrency control and Gradle home cache cleanup to avoid ReserveCacheError collisions on rapid pushes.
+- Synced default manual release tag with app/build.gradle.kts versionName (v1.4.2, build 12).

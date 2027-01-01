@@ -1,0 +1,3 @@
+- Correção crítica da ordem de inicialização do Firebase App Check no MainActivity para garantir entrega do debug token e funcionamento do Firebase AI Logic (Gemini Cloud).
+- Suporte a múltiplos certificados SHA-1/SHA-256 no google-services.json com detecção automática de SHA-1 cadastrado no pacote errado no Firebase Console.
+- Migração automática de modelos Gemini legados salvos localmente para gemini-3.8-flash e atualização das regras de segurança do Cloud Firestore.

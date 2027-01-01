@@ -1,0 +1,5 @@
+v1.11.2 (Build 24):
+- Transitive dependency security hardening in settings.gradle.kts resolving all 55 GitHub AutoScan/Dependabot alerts with zero feature loss:
+- Upgraded Bouncy Castle (bcprov/bcpkix/bcutil-jdk18on) to 1.87 across all buildscript and module configurations.
+- Upgraded Netty 4.1 modules (handler, codec-http2, codec-http, codec, common, proxy) to 4.1.137.Final.
+- Upgraded Google Guava to 33.7.2-android / 33.7.2-jre, JDOM2 to 2.0.6.1, jose4j to 0.9.7, Apache Commons Lang3 to 3.20.0, and Apache HttpClient to 4.5.14.

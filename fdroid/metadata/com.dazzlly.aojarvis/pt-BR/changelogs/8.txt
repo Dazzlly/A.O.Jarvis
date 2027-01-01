@@ -1,0 +1,4 @@
+v1.3.4 (build 8):
+- Revisão completa do ciclo de Text-to-Speech (TTS): AudioFocus agora permanece ativo durante todos os blocos da resposta completa e só é liberado (junto com o reset limpo do SpeechRecognizer) após o último bloco terminar de tocar.
+- Correção do login com conta Google (timeout de sessão silenciosa, fallback seguro no Credential Manager, resolução direta do default_web_client_id e diagnóstico detalhado de erros OAuth/SHA-1).
+- Diagnóstico Firebase & botão "Testar API Gemini" na aba Motores com cópia em 1 toque do SHA-1 do APK e Debug Token App Check.

@@ -1,0 +1,3 @@
+- Autenticação Firebase corrigida para ler o client_id OAuth diretamente do bloco do pacote com.aistudio.openjarvis.vkmqrx no google-services.json, eliminando falhas de build por referência a default_web_client_id.
+- Integração com Firebase Crashlytics para monitoramento automático de falhas, exceções não-fatais e diagnósticos de produção.
+- Verificação em tempo real do SHA-1 do APK contra o certificado registrado no google-services.json.

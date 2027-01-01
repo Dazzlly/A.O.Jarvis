@@ -1,0 +1,3 @@
+- Fixed Firebase authentication setup to extract the package-scoped OAuth client_id for com.aistudio.openjarvis.vkmqrx from google-services.json without relying on R.string.default_web_client_id.
+- Integrated Firebase Crashlytics to monitor crashes, non-fatal runtime errors, and diagnostics in production.
+- Added live APK SHA-1 verification against the certificate registered in google-services.json.

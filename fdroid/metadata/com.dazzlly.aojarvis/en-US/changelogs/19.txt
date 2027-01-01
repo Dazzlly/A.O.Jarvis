@@ -1,0 +1,5 @@
+v1.8.0:
+- Fixed local model downloads, instant cancellation, disk space checks, and local Ollama inference routing.
+- Download button automatically turns into "Apagar" once a model finishes downloading so users can delete models and free storage space.
+- Live Internet search and web page reading integrated across all AI engines (Gemini Cloud with Google Search grounding, external APIs, and local Ollama).
+- Unified AI assistant brain wired to all app capabilities: Smart Home, n8n flows, Webhooks, Meta WhatsApp, calendar, GPS, device controls, memory, Floating HUD, and Gemini Live.

@@ -1,0 +1,4 @@
+v1.11.6 (Build 28):
+• 3 new native Android home screen widgets: Quick Hub (Voice + Live + HUD), Compact Voice Chat, and Floating HUD Shortcut.
+• Tap a widget to launch instant voice listening, Gemini Live, or open/toggle the Jarvis Floating HUD right over your home screen with live status updates.
+• New Settings card to pin any widget to your home screen in 1 tap.

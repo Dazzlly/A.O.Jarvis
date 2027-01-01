@@ -1,0 +1,3 @@
+- Correção do workflow GitHub Actions para impedir falha "APK não encontrado após o build": validação prévia do keystore (Base64, senha e normalização automática de alias para 'upload'), execução explícita de :app:packageRelease/:app:packageDebug com --no-build-cache, localização do APK via output-metadata.json sem risco de SIGPIPE e fallback seguro para debug.keystore estável.
+- Adicionado controle de concorrência no workflow e limpeza de cache Gradle para evitar colisões ReserveCacheError (gradle-transforms-v1) em pushes sequenciais.
+- Tag automática da Release sincronizada com versionName do app/build.gradle.kts (v1.4.2, build 12).

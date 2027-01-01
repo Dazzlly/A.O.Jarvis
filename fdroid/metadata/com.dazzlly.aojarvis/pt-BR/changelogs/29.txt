@@ -1,0 +1,5 @@
+v1.11.7 — Widgets Adaptativos & Personalização Completa:
+• Widgets redimensionáveis (1x1 até 4x3) que adaptam de 1 a 6 botões, cabeçalho e status ao vivo conforme a proporção.
+• Sempre sincronizados ao tema ativo do app (TRON, Obsidian, Daylight e Personalizado).
+• Novo estúdio em Configurações e na tela inicial: modo Com Fundo ou Sem Fundo, transparência de fundo e botões, cantos arredondados e toggles visuais.
+• Personalize 2–6 botões favoritos (16 funções), sincronize com o HUD Flutuante ou restaure o padrão.

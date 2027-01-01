@@ -1,0 +1,5 @@
+v1.8.0:
+- Correções completas no download, cancelamento imediato e execução de modelos locais (Ollama local/LAN e arquivos .gguf offline).
+- Botão dinâmico "Apagar" exibido automaticamente ao concluir o download de cada modelo para liberar espaço em disco com confirmação.
+- Pesquisa na internet e leitura de páginas em tempo real integradas a todos os motores de IA (Gemini Cloud com Google Search, APIs externas e Ollama local).
+- Cérebro de IA unificado com acesso integrado a todas as funções do app: Casa Inteligente, fluxos n8n, Webhooks, WhatsApp Meta, agenda, GPS, hardware, memórias, HUD flutuante e Gemini Live.

@@ -1,0 +1,4 @@
+v1.3.4 (build 8):
+- Full Text-to-Speech (TTS) audio focus and SpeechRecognizer lifecycle review: audio focus is held across all chunks of the assistant response and released (along with a clean SpeechRecognizer reset) strictly after the final chunk finishes playback.
+- Fixed Google Sign-In flow with silent-auth timeout, two-stage Credential Manager fallback, direct default_web_client_id resolution, and actionable OAuth/SHA-1 diagnostics.
+- Added Firebase/OAuth diagnostics panel and 1-tap "Test Gemini API" probe inside the Engines tab.

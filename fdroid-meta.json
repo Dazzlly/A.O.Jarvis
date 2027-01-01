@@ -1,0 +1,11 @@
+{
+  "versionName": "1.15.4b",
+  "versionCode": 40,
+  "rawRepoUrl": "https://raw.githubusercontent.com/Dazzlly/A.O.Jarvis/gh-pages/fdroid/repo",
+  "pagesRepoUrl": "https://dazzlly.github.io/A.O.Jarvis/fdroid/repo",
+  "fdroidRawLink": "fdroidrepos://raw.githubusercontent.com/Dazzlly/A.O.Jarvis/gh-pages/fdroid/repo?fingerprint=84D4788D43281827EB723E9486E2AFFCCB49A01C9B5973C134A67F1F267AE5D1",
+  "fdroidPagesLink": "fdroidrepos://dazzlly.github.io/A.O.Jarvis/fdroid/repo?fingerprint=84D4788D43281827EB723E9486E2AFFCCB49A01C9B5973C134A67F1F267AE5D1",
+  "fingerprint": "84D4788D43281827EB723E9486E2AFFCCB49A01C9B5973C134A67F1F267AE5D1",
+  "whatsNewPtBr": "BETA (teste): Pipeline Unificado volta a gerar o repositório F-Droid: applicationId atual declarado primeiro no build.gradle.kts (a condicional do modo legado fazia o pipeline esperar o pacote antigo e rejeitar o APK novo). Workflow em docs/ci/ com extração robusta e sanitização aceitando os dois pacotes: histórico do antigo preservado e APK legado de exportação publicado quando gerado.",
+  "whatsNewEnUs": "BETA (teste): Pipeline Unificado volta a gerar o repositório F-Droid: applicationId atual declarado primeiro no build.gradle.kts (a condicional do modo legado fazia o pipeline esperar o pacote antigo e rejeitar o APK novo). Workflow em docs/ci/ com extração robusta e sanitização aceitando os dois pacotes: histórico do antigo preservado e APK legado de exportação publicado quando gerado."
+}

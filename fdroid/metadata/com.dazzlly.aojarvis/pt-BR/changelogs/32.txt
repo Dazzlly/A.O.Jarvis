@@ -1,0 +1,5 @@
+v1.11.10 (Build 32):
+• Novo Globo 3D Neural-Atômico ⚛: rede neural com impulsos elétricos, 3 órbitas com elétrons e pontos saltando como linhas nos picos de fala.
+• Silêncio inteligente: sem voz o globo mantém giro orbital 3D contínuo sem picos sonoros.
+• Novos motores no Laboratório 3D: GPU OpenGL Vetorial (linhas e pontos HD na GPU), Cache 3D HD e Cache de Movimento Pré-Gravado (180 keyframes).
+• Novo Mixer de Camadas 3D para combinar rede neural, raios, órbitas, malha geodésica e partículas ao vivo.

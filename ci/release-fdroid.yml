@@ -1,0 +1,793 @@
+name: A.O.Jarvis — Pipeline Unificado (CodeQL, APK, Release & F-Droid)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+      - master
+  schedule:
+    - cron: '18 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Tag opcional da Release (vazio = usa v<versionName> do app/build.gradle.kts, ex: v1.15.4b)'
+        required: false
+        default: ''
+      purge_old_apks:
+        description: 'Limpar APKs antigos do histórico F-Droid e manter apenas esta versão'
+        type: boolean
+        required: false
+        default: false
+      run_codeql:
+        description: 'Executar análise de segurança CodeQL nesta execução'
+        type: boolean
+        required: false
+        default: true
+      codeql_sarif_upload:
+        description: 'Envio do SARIF para Code Scanning (auto detecta e evita conflito com Default Setup)'
+        type: choice
+        required: false
+        default: 'auto'
+        options:
+          - auto
+          - always
+          - never
+
+permissions:
+  actions: read
+  contents: write
+  security-events: write
+
+concurrency:
+  group: aojarvis-unified-pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pipeline:
+    name: Pipeline Unificado (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build-mode: manual
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Configurar JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Configurar Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Restaurar cache de keystore de debug estável (fallback sem secrets)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/cache@v4
+        with:
+          path: .ci-debug-keystore
+          key: aojarvis-debug-keystore-v1
+          restore-keys: |
+            aojarvis-debug-keystore-
+
+      - name: Restaurar cache da chave de assinatura do repositório F-Droid
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/cache@v4
+        with:
+          path: .fdroid-repo-keystore
+          key: fdroid-repo-keystore-aojarvis-v2
+          restore-keys: |
+            fdroid-repo-keystore-aojarvis-
+
+      - name: Preparar Android SDK, credenciais e variante de build
+        id: prep_env
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # Legado (transição): nomes antigos continuam aceitos se os novos faltarem
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+
+          # Chave própria do Lucas (ponto 3, 2026-12-31): secrets novos
+          # ANDROID_* têm prioridade; nomes antigos são fallback de transição.
+          KEYSTORE_BASE64="${ANDROID_KEYSTORE_BASE64:-$KEYSTORE_BASE64}"
+          STORE_PASSWORD="${ANDROID_KEYSTORE_PASSWORD:-$STORE_PASSWORD}"
+          KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$KEY_PASSWORD}"
+          KEY_ALIAS="${ANDROID_KEY_ALIAS:-dazzlly}"
+
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+          # Aceita licenças do Android SDK uma única vez para todo o pipeline
+          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          fi
+
+          # Restaura app/google-services.json via secret (JSON puro ou Base64) quando disponível
+          RESTORED_GOOGLE_SERVICES=0
+          if [ ! -f app/google-services.json ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              RESTORED_GOOGLE_SERVICES=1
+              echo "app/google-services.json restaurado a partir do secret GOOGLE_SERVICES_JSON."
+            elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\n\r ' | base64 -d > app/google-services.json
+              RESTORED_GOOGLE_SERVICES=1
+              echo "app/google-services.json restaurado a partir do secret GOOGLE_SERVICES_JSON_BASE64."
+            elif [ "${GITHUB_EVENT_NAME}" = "push" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+              echo "::warning::app/google-services.json ausente no repositório e secrets GOOGLE_SERVICES_JSON / GOOGLE_SERVICES_JSON_BASE64 não definidos. O APK será compilado com suporte a importação em runtime do google-services.json."
+            fi
+          else
+            echo "app/google-services.json encontrado no repositório."
+          fi
+          echo "restored_google_services=${RESTORED_GOOGLE_SERVICES}" >> "$GITHUB_OUTPUT"
+
+          # Determina variante alvo (release se secrets válidos em push/dispatch; caso contrário debug estável)
+          BUILD_VARIANT="debug"
+          if { [ "${GITHUB_EVENT_NAME}" = "push" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; } \
+            && [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Secrets de Release detectados; validando keystore..."
+            RELEASE_KS="$RUNNER_TEMP/my-upload-key.jks"
+            if printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$RELEASE_KS" && [ -s "$RELEASE_KS" ]; then
+              if keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" >/dev/null 2>&1; then
+                if ! keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1 && ! keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
+                  DETECTED_ALIAS=$(keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" 2>/dev/null | awk -F',' '/PrivateKeyEntry/ {print $1; exit}' || true)
+                  if [ -n "$DETECTED_ALIAS" ]; then
+                    echo "Alias '${KEY_ALIAS}' não encontrado; renomeando temporariamente alias '${DETECTED_ALIAS}' -> '${KEY_ALIAS}' na cópia de build..."
+                    keytool -changealias \
+                      -keystore "$RELEASE_KS" \
+                      -storepass "$STORE_PASSWORD" \
+                      -alias "$DETECTED_ALIAS" \
+                      -destalias "$KEY_ALIAS" \
+                      -keypass "$KEY_PASSWORD" >/dev/null 2>&1 || true
+                  fi
+                fi
+                if keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+                  cp "$RELEASE_KS" my-upload-key.jks
+                  echo "ANDROID_KEYSTORE_PATH=${RELEASE_KS}" >> "$GITHUB_ENV"
+                  echo "KEYSTORE_PATH=${RELEASE_KS}" >> "$GITHUB_ENV"
+                  echo "ANDROID_KEY_ALIAS=${KEY_ALIAS}" >> "$GITHUB_ENV"
+                  BUILD_VARIANT="release"
+                elif keytool -list -keystore "$RELEASE_KS" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
+                  # Keystore legado (alias upload): assina com o alias antigo até a troca
+                  cp "$RELEASE_KS" my-upload-key.jks
+                  echo "ANDROID_KEYSTORE_PATH=${RELEASE_KS}" >> "$GITHUB_ENV"
+                  echo "KEYSTORE_PATH=${RELEASE_KS}" >> "$GITHUB_ENV"
+                  echo "ANDROID_KEY_ALIAS=upload" >> "$GITHUB_ENV"
+                  echo "::warning::Keystore legado com alias 'upload' em uso. Gere a chave própria (docs/signing-keystore.md) e cadastre os secrets ANDROID_*."
+                  BUILD_VARIANT="release"
+                else
+                  echo "::warning::Keystore de Release não possui alias '${KEY_ALIAS}' acessível com as senhas dos secrets. Usando fallback para build debug estável."
+                fi
+              else
+                echo "::warning::Falha ao abrir keystore de Release com a senha do secret. Usando fallback para build debug estável."
+              fi
+            else
+              echo "::warning::ANDROID_KEYSTORE_BASE64 inválido ou vazio após decodificação Base64. Usando fallback para build debug estável."
+            fi
+          fi
+
+          # Prepara e valida debug.keystore (necessário para variante debug e fallback seguro)
+          if [ ! -s debug.keystore ]; then
+            rm -f debug.keystore
+            if [ -s debug.keystore.base64 ]; then
+              tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore || true
+            elif [ -s .ci-debug-keystore/debug.keystore ]; then
+              cp .ci-debug-keystore/debug.keystore debug.keystore
+            fi
+          fi
+          if ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+            rm -f debug.keystore
+            mkdir -p .ci-debug-keystore
+            keytool -genkeypair -v -noprompt \
+              -keystore .ci-debug-keystore/debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=A.O.Jarvis Debug,O=A.O.Jarvis,C=BR"
+            cp .ci-debug-keystore/debug.keystore debug.keystore
+          fi
+
+          echo "Variante de build selecionada: ${BUILD_VARIANT}"
+          echo "build_variant=${BUILD_VARIANT}" >> "$GITHUB_OUTPUT"
+
+      - name: Inicializar CodeQL
+        if: github.event_name != 'workflow_dispatch' || inputs.run_codeql != false
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - name: Compilar fontes Kotlin/Java (extração CodeQL + base reaproveitada pelo APK)
+        if: github.event_name != 'workflow_dispatch' || inputs.run_codeql != false
+        env:
+          GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+          if [ "${{ steps.prep_env.outputs.build_variant }}" = "release" ]; then
+            COMPILE_TASKS=(:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac)
+          else
+            COMPILE_TASKS=(:app:compileDebugKotlin :app:compileDebugJavaWithJavac)
+          fi
+
+          echo "Compilando ${COMPILE_TASKS[*]} sob rastreamento CodeQL..."
+          gradle "${COMPILE_TASKS[@]}" \
+            --no-daemon \
+            --no-configuration-cache \
+            --no-build-cache \
+            --no-parallel \
+            --max-workers=2 \
+            --stacktrace \
+            "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+
+      - name: Detectar configuração do Code Scanning (evita conflito com Default Setup)
+        id: codeql_mode
+        if: github.event_name != 'workflow_dispatch' || inputs.run_codeql != false
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUESTED_MODE: ${{ github.event.inputs.codeql_sarif_upload || 'auto' }}
+        run: |
+          set -euo pipefail
+          unset LD_PRELOAD SEMMLE_PRELOAD_libtrace CODEQL_EXTRACTOR_JAVA_WIP_DATABASE CODEQL_TRACER_LOG || true
+
+          UPLOAD_MODE="always"
+          REASON="default-setup desativado (envio direto para GitHub Code Scanning)"
+
+          if [ "$REQUESTED_MODE" = "always" ]; then
+            UPLOAD_MODE="always"
+            REASON="forçado manualmente via input codeql_sarif_upload=always"
+          elif [ "$REQUESTED_MODE" = "never" ]; then
+            UPLOAD_MODE="never"
+            REASON="desativado manualmente via input codeql_sarif_upload=never (SARIF local)"
+          else
+            DETECTION=$(python3 - "$GITHUB_REPOSITORY" <<'PYDETECT'
+          import json, os, sys, urllib.error, urllib.request
+
+          repo = sys.argv[1]
+          token = os.environ.get("GH_TOKEN", "")
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "A.O.Jarvis-CI",
+          }
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
+
+          def api_get(path):
+              req = urllib.request.Request(f"https://api.github.com/repos/{repo}/{path}", headers=headers)
+              try:
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      return resp.status, json.loads(resp.read().decode("utf-8"))
+              except urllib.error.HTTPError as e:
+                  return e.code, None
+              except Exception:
+                  return 0, None
+
+          status, data = api_get("code-scanning/default-setup")
+          if status == 200 and isinstance(data, dict):
+              state = data.get("state", "")
+              if state == "configured":
+                  print("never|GitHub CodeQL Default Setup está ativo nas configurações do repositório; SARIF salvo localmente sem conflito.")
+                  sys.exit(0)
+              if state == "not-configured":
+                  print("always|GitHub CodeQL Default Setup está desativado; SARIF será enviado ao GitHub Code Scanning.")
+                  sys.exit(0)
+
+          # Fallback quando o token não tem permissão para consultar default-setup diretamente
+          a_status, analyses = api_get("code-scanning/analyses?per_page=20")
+          if a_status == 200 and isinstance(analyses, list):
+              has_default = any(
+                  isinstance(item, dict)
+                  and str(item.get("analysis_key", "")).startswith("dynamic/github-code-scanning/codeql")
+                  for item in analyses
+              )
+              if has_default:
+                  print("never|Análise do GitHub CodeQL Default Setup detectada no histórico; SARIF salvo localmente sem conflito.")
+                  sys.exit(0)
+              print("always|Nenhuma análise conflitante do Default Setup detectada; SARIF será enviado ao GitHub Code Scanning.")
+              sys.exit(0)
+
+          print(f"never|API Code Scanning indisponível (status default-setup={status}, analyses={a_status}); SARIF salvo localmente por segurança.")
+          PYDETECT
+            )
+            UPLOAD_MODE="${DETECTION%%|*}"
+            REASON="${DETECTION#*|}"
+          fi
+
+          echo "Modo de envio SARIF CodeQL: ${UPLOAD_MODE} (${REASON})"
+          echo "upload_mode=${UPLOAD_MODE}" >> "$GITHUB_OUTPUT"
+          echo "reason=${REASON}" >> "$GITHUB_OUTPUT"
+
+      - name: Executar análise CodeQL
+        if: github.event_name != 'workflow_dispatch' || inputs.run_codeql != false
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
+          output: codeql-results
+          upload: ${{ steps.codeql_mode.outputs.upload_mode }}
+
+      - name: Publicar resumo da análise CodeQL no Job Summary
+        if: github.event_name != 'workflow_dispatch' || inputs.run_codeql != false
+        env:
+          UPLOAD_MODE: ${{ steps.codeql_mode.outputs.upload_mode }}
+          MODE_REASON: ${{ steps.codeql_mode.outputs.reason }}
+        run: |
+          set -euo pipefail
+          unset LD_PRELOAD SEMMLE_PRELOAD_libtrace CODEQL_EXTRACTOR_JAVA_WIP_DATABASE CODEQL_TRACER_LOG || true
+          mkdir -p codeql-results
+
+          python3 - "$UPLOAD_MODE" "$MODE_REASON" <<'PYSARIF' >> "$GITHUB_STEP_SUMMARY"
+          import glob, json, os, sys
+
+          upload_mode, reason = sys.argv[1:3]
+          sarif_files = sorted(glob.glob("codeql-results/*.sarif"))
+          total = 0
+          by_level = {"error": 0, "warning": 0, "note": 0}
+          samples = []
+
+          for path in sarif_files:
+              try:
+                  with open(path, "r", encoding="utf-8") as f:
+                      doc = json.load(f)
+                  for run in doc.get("runs", []):
+                      for res in run.get("results", []):
+                          total += 1
+                          lvl = str(res.get("level", "warning")).lower()
+                          by_level[lvl] = by_level.get(lvl, 0) + 1
+                          if len(samples) < 10:
+                              rule_id = res.get("ruleId", "unknown")
+                              msg = (res.get("message", {}) or {}).get("text", "").splitlines()[0][:140]
+                              samples.append(f"- `[{lvl.upper()}]` **{rule_id}**: {msg}")
+              except Exception as exc:
+                  samples.append(f"- Erro ao ler `{os.path.basename(path)}`: {exc}")
+
+          print("## Análise de Segurança CodeQL (java-kotlin)")
+          print(f"- **Arquivos SARIF gerados:** `{len(sarif_files)}`")
+          print(f"- **Total de achados:** `{total}` (`error`: `{by_level.get('error', 0)}`, `warning`: `{by_level.get('warning', 0)}`, `note`: `{by_level.get('note', 0)}`)")
+          print(f"- **Envio SARIF para aba Security:** `{upload_mode}` — {reason}")
+          if upload_mode == "never":
+              print("> **Dica:** Para publicar estes achados diretamente na aba *Security → Code scanning* do GitHub, desative o *Default setup* em **Settings → Code security → Code scanning** (mudando para *Advanced*). O workflow detectará a mudança automaticamente na próxima execução.")
+          if samples:
+              print("\n### Amostra de Achados")
+              for line in samples:
+                  print(line)
+          print()
+          PYSARIF
+
+      - name: Anexar relatório SARIF (PR / Execução Agendada)
+        if: (github.event_name == 'pull_request' || github.event_name == 'schedule') && (github.event_name != 'workflow_dispatch' || inputs.run_codeql != false)
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeql-sarif-java-kotlin
+          path: codeql-results/*.sarif
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Empacotar, assinar APK e gerar notas da versão
+        id: build_apk
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          BUILD_VARIANT: ${{ steps.prep_env.outputs.build_variant }}
+          GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+        run: |
+          set -euo pipefail
+          # Desativa o rastreador nativo do CodeQL antes do empacotamento/assinatura do APK
+          unset LD_PRELOAD SEMMLE_PRELOAD_libtrace CODEQL_EXTRACTOR_JAVA_WIP_DATABASE CODEQL_TRACER_LOG || true
+
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+          GRADLE_CI_FLAGS=(
+            --no-daemon
+            --no-configuration-cache
+            --no-build-cache
+            --stacktrace
+            "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          )
+
+          # Localiza o APK gerado sem risco de SIGPIPE em set -o pipefail e consultando output-metadata.json
+          find_built_apk() {
+            local variant="$1"
+            local variant_dir="app/build/outputs/apk/${variant}"
+            local candidate=""
+
+            if [ -f "${variant_dir}/output-metadata.json" ]; then
+              local meta_file
+              meta_file=$(python3 - "${variant_dir}/output-metadata.json" <<'PYMETA' 2>/dev/null || true
+          import json, sys
+          with open(sys.argv[1], "r", encoding="utf-8") as f:
+              data = json.load(f)
+          for el in data.get("elements", []):
+              out = el.get("outputFile", "")
+              if out:
+                  print(out)
+                  break
+          PYMETA
+              )
+              if [ -n "$meta_file" ] && [ -f "${variant_dir}/${meta_file}" ]; then
+                printf '%s\n' "${variant_dir}/${meta_file}"
+                return 0
+              fi
+            fi
+
+            local search_dirs=()
+            [ -d "$variant_dir" ] && search_dirs+=("$variant_dir")
+            [ -d "app/build/outputs/apk" ] && search_dirs+=("app/build/outputs/apk")
+
+            local f
+            for dir in "${search_dirs[@]}"; do
+              while IFS= read -r f; do
+                if [[ "$f" != *-unsigned.apk ]]; then
+                  printf '%s\n' "$f"
+                  return 0
+                fi
+                [ -z "$candidate" ] && candidate="$f"
+              done < <(find "$dir" -type f -name "*.apk" 2>/dev/null | sort)
+            done
+
+            if [ -n "$candidate" ] && [ -f "$candidate" ]; then
+              printf '%s\n' "$candidate"
+              return 0
+            fi
+            return 1
+          }
+
+          APK_PATH=""
+          BUILD_TYPE=""
+
+          if [ "$BUILD_VARIANT" = "release" ]; then
+            echo "Empacotando e assinando APK de Release (reaproveitando classes já compiladas)..."
+            gradle :app:assembleRelease :app:packageRelease "${GRADLE_CI_FLAGS[@]}"
+            APK_PATH=$(find_built_apk release || true)
+            if [ -n "$APK_PATH" ] && [ -f "$APK_PATH" ]; then
+              BUILD_TYPE="release"
+            else
+              echo "::warning::assembleRelease concluiu sem gerar APK em app/build/outputs/apk/release. Diagnóstico:"
+              find app/build/outputs -maxdepth 5 -ls 2>/dev/null || true
+              echo "::warning::Tentando fallback com assembleDebug + debug.keystore estável..."
+            fi
+          fi
+
+          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
+            echo "Empacotando e assinando APK debug com chave estável (reaproveitando classes já compiladas)..."
+            gradle :app:assembleDebug :app:packageDebug "${GRADLE_CI_FLAGS[@]}"
+            APK_PATH=$(find_built_apk debug || true)
+            BUILD_TYPE="debug"
+          fi
+
+          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
+            echo "Erro: APK não encontrado após o build."
+            echo "--- Diagnóstico de app/build/outputs ---"
+            find app/build/outputs -maxdepth 5 -ls 2>/dev/null || ls -la app/build 2>/dev/null || true
+            exit 1
+          fi
+
+          echo "APK encontrado ($BUILD_TYPE): $APK_PATH"
+          ls -lh "$APK_PATH"
+          echo "build_type=$BUILD_TYPE" >> "$GITHUB_OUTPUT"
+
+          VERSION_NAME=$(awk -F'"' '/versionName[[:space:]]*=/ {print $2; exit}' app/build.gradle.kts || true)
+          VERSION_CODE=$(awk '/versionCode[[:space:]]*=/ {gsub(/[^0-9]/, "", $0); print $0; exit}' app/build.gradle.kts || true)
+          VERSION_NAME="${VERSION_NAME:-1.5.1}"
+          VERSION_CODE="${VERSION_CODE:-16}"
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+          elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.release_tag }}" ]; then
+            TAG_NAME="${{ github.event.inputs.release_tag }}"
+          else
+            TAG_NAME="v${VERSION_NAME}"
+          fi
+
+          CLEAN_TAG="${TAG_NAME#v}"
+          FINAL_APK="A.O.Jarvis-${CLEAN_TAG}.apk"
+          cp "$APK_PATH" "$FINAL_APK"
+
+          # APK legado (ultima versao do pacote antigo
+          # com.aistudio.openjarvis.vkmqrx, com exportar backup):
+          # mesmo codigo, mesma variante e mesma chave dos secrets,
+          # so muda o applicationId/versionCode via -PlegacyExport=true.
+          # Publicado no mesmo canal F-Droid, ao lado do pacote novo.
+          echo "Compilando APK legado (-PlegacyExport=true, variante $BUILD_TYPE)..."
+          if [ "$BUILD_TYPE" = "release" ]; then
+            gradle :app:clean :app:assembleRelease -PlegacyExport=true "${GRADLE_CI_FLAGS[@]}"
+            LEGACY_APK_PATH=$(find_built_apk release || true)
+          else
+            gradle :app:clean :app:assembleDebug -PlegacyExport=true "${GRADLE_CI_FLAGS[@]}"
+            LEGACY_APK_PATH=$(find_built_apk debug || true)
+          fi
+          if [ -z "$LEGACY_APK_PATH" ] || [ ! -f "$LEGACY_APK_PATH" ]; then
+            echo "Erro: APK legado nao encontrado apos o build -PlegacyExport=true."
+            find app/build/outputs -maxdepth 5 -ls 2>/dev/null || true
+            exit 1
+          fi
+          LEGACY_APK="A.O.Jarvis-legacy-${CLEAN_TAG}.apk"
+          cp "$LEGACY_APK_PATH" "$LEGACY_APK"
+          echo "APK legado: $LEGACY_APK"
+          ls -lh "$LEGACY_APK"
+          echo "legacy_apk_file=$LEGACY_APK" >> "$GITHUB_OUTPUT"
+
+          # Extrai SHA-1 e SHA-256 reais da assinatura APK v2/v3 via apksigner (keytool -jarfile falha em minSdk >= 24 sem assinatura v1)
+          APKSIGNER_BIN=$(command -v apksigner 2>/dev/null || true)
+          if [ -z "$APKSIGNER_BIN" ] && [ -d "$ANDROID_HOME/build-tools" ]; then
+            APKSIGNER_BIN=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name "apksigner" -type f 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+
+          CERT_PAIR=$(python3 - "$FINAL_APK" "${APKSIGNER_BIN:-}" "$BUILD_TYPE" "${KEYSTORE_PATH:-}" "${STORE_PASSWORD:-}" <<'PYCERT' 2>/dev/null || true
+          import os, re, subprocess, sys
+
+          apk_path, apksigner_bin, build_type, ks_path, ks_pass = sys.argv[1:6]
+
+          def fmt_hex(raw):
+              cleaned = re.sub(r"[^0-9a-fA-F]", "", raw).upper()
+              if len(cleaned) in (40, 64):
+                  return ":".join(cleaned[i:i+2] for i in range(0, len(cleaned), 2))
+              return cleaned
+
+          sha1, sha256 = "", ""
+          if apksigner_bin and os.path.isfile(apksigner_bin):
+              try:
+                  out = subprocess.check_output([apksigner_bin, "verify", "--print-certs", apk_path], text=True, stderr=subprocess.STDOUT)
+                  m1 = re.search(r"certificate SHA-1 digest:\s*([0-9a-fA-F:]+)", out, re.I)
+                  m256 = re.search(r"certificate SHA-256 digest:\s*([0-9a-fA-F:]+)", out, re.I)
+                  if m1:
+                      sha1 = fmt_hex(m1.group(1))
+                  if m256:
+                      sha256 = fmt_hex(m256.group(1))
+              except Exception:
+                  pass
+
+          if not sha1 or not sha256:
+              ks_cmd = None
+              if build_type == "release" and ks_path and os.path.isfile(ks_path) and ks_pass:
+                  ks_cmd = ["keytool", "-list", "-v", "-keystore", ks_path, "-storepass", ks_pass, "-alias", "upload"]
+              elif os.path.isfile("debug.keystore"):
+                  ks_cmd = ["keytool", "-list", "-v", "-keystore", "debug.keystore", "-storepass", "android", "-alias", "androiddebugkey"]
+              if ks_cmd:
+                  try:
+                      out = subprocess.check_output(ks_cmd, text=True, stderr=subprocess.STDOUT)
+                      m1 = re.search(r"SHA1:\s*([0-9a-fA-F:]+)", out, re.I)
+                      m256 = re.search(r"SHA256:\s*([0-9a-fA-F:]+)", out, re.I)
+                      if m1 and not sha1:
+                          sha1 = fmt_hex(m1.group(1))
+                      if m256 and not sha256:
+                          sha256 = fmt_hex(m256.group(1))
+                  except Exception:
+                      pass
+
+          print(f"{sha1}|{sha256}")
+          PYCERT
+          )
+          APK_SHA1="${CERT_PAIR%%|*}"
+          APK_SHA256="${CERT_PAIR#*|}"
+          [ "$APK_SHA256" = "$CERT_PAIR" ] && APK_SHA256=""
+          echo "APK assinado: $FINAL_APK | SHA-1: ${APK_SHA1:-indisponível} | SHA-256: ${APK_SHA256:-indisponível}"
+
+          echo "apk_file=$FINAL_APK" >> "$GITHUB_OUTPUT"
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "apk_sha1=${APK_SHA1:-}" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=${APK_SHA256:-}" >> "$GITHUB_OUTPUT"
+
+          # Gera descrição obrigatória do que foi alterado/adicionado para esta Build, Versão e Release
+          APK_FILE_SHA256=$(sha256sum "$FINAL_APK" | awk '{print $1}')
+          APK_FILE_SIZE=$(du -h "$FINAL_APK" | awk '{print $1}')
+          echo "apk_file_sha256=$APK_FILE_SHA256" >> "$GITHUB_OUTPUT"
+
+          python3 - "$VERSION_NAME" "$VERSION_CODE" "$TAG_NAME" "$BUILD_TYPE" "$FINAL_APK" "$APK_FILE_SIZE" "$APK_FILE_SHA256" "${APK_SHA1:-}" "${APK_SHA256:-}" <<'PYNOTES'
+          import json, os, re, subprocess, sys
+
+          vname, vcode, tag, btype, apk_name, apk_size, apk_file_sha256, cert_sha1, cert_sha256 = sys.argv[1:10]
+
+          def read_file(path):
+              if os.path.isfile(path):
+                  with open(path, "r", encoding="utf-8") as f:
+                      return f.read().strip()
+              return ""
+
+          pt_fastlane = read_file(f"fastlane/metadata/android/pt-BR/changelogs/{vcode}.txt")
+          en_fastlane = read_file(f"fastlane/metadata/android/en-US/changelogs/{vcode}.txt")
+          changelog_raw = read_file("CHANGELOG.md")
+
+          changelog_section = ""
+          if changelog_raw:
+              pattern = re.compile(
+                  rf"^##\s+\[?v?{re.escape(vname)}\]?[^\n]*\n(.*?)(?=^##\s+|\Z)",
+                  re.MULTILINE | re.DOTALL,
+              )
+              m = pattern.search(changelog_raw)
+              if not m:
+                  pattern_vc = re.compile(
+                      rf"^##\s+[^\n]*Build\s+{re.escape(vcode)}\b[^\n]*\n(.*?)(?=^##\s+|\Z)",
+                      re.MULTILINE | re.DOTALL | re.IGNORECASE,
+                  )
+                  m = pattern_vc.search(changelog_raw)
+              if m:
+                  changelog_section = m.group(1).strip()
+
+          recent_commits = ""
+          try:
+              recent_commits = subprocess.check_output(
+                  ["git", "log", "-n", "8", "--pretty=format:- %s (%h)"],
+                  text=True,
+                  stderr=subprocess.DEVNULL,
+              ).strip()
+          except Exception:
+              pass
+
+          primary_pt = changelog_section or pt_fastlane or (
+              f"### Alterações desta build\n{recent_commits}" if recent_commits else f"- Compilação A.O.Jarvis {tag} (build {vcode})."
+          )
+
+          summary_lines = []
+          for line in (pt_fastlane or changelog_section or recent_commits).splitlines():
+              cleaned = line.strip()
+              if not cleaned or cleaned.startswith("#"):
+                  continue
+              summary_lines.append(cleaned)
+          short_summary_pt = "\n".join(summary_lines[:12]) if summary_lines else f"Atualização A.O.Jarvis {tag} (build {vcode})."
+
+          md_parts = [
+              f"## A.O.Jarvis {tag} (Build {vcode})",
+              "",
+              f"> **Versão:** `{vname}` · **Build (`versionCode`):** `{vcode}` · **Variante:** `{btype}` · **Arquivo:** `{apk_name}` ({apk_size})",
+              "",
+              "### O que foi adicionado / alterado nesta versão (PT-BR)",
+              "",
+              primary_pt,
+          ]
+
+          if en_fastlane:
+              md_parts += [
+                  "",
+                  "### What's New (EN-US)",
+                  "",
+                  en_fastlane,
+              ]
+
+          md_parts += [
+              "",
+              "---",
+              "### Integridade & Verificação da Build",
+              f"- **Arquivo APK:** `{apk_name}` ({apk_size})",
+              f"- **SHA-256 do arquivo APK:** `{apk_file_sha256}`",
+              f"- **SHA-1 do certificado de assinatura:** `{cert_sha1 or 'indisponível'}`",
+              f"- **SHA-256 do certificado de assinatura:** `{cert_sha256 or 'indisponível'}`",
+              "",
+              "### Links Oficiais",
+              "- 🌐 [Manual Completo, Documentação & Privacidade/LGPD (GitHub Pages)](https://dazzlly.github.io/A.O.Jarvis/)",
+              "- 📋 [Histórico Completo de Versões (CHANGELOG.md)](https://github.com/Dazzlly/A.O.Jarvis/blob/main/CHANGELOG.md)",
+              "- 🛡️ [Política de Privacidade & LGPD (PRIVACY.md)](https://github.com/Dazzlly/A.O.Jarvis/blob/main/PRIVACY.md)",
+          ]
+
+          release_notes_md = "\n".join(md_parts).strip() + "\n"
+          with open("RELEASE_NOTES.md", "w", encoding="utf-8") as f:
+              f.write(release_notes_md)
+
+          txt_content = (
+              f"A.O.Jarvis {tag} (Build {vcode} | {btype})\n"
+              f"APK: {apk_name} ({apk_size})\n"
+              f"SHA-256: {apk_file_sha256}\n"
+              f"{'=' * 60}\n\n"
+              f"O QUE MUDOU (PT-BR):\n{pt_fastlane or primary_pt}\n\n"
+              + (f"WHAT'S NEW (EN-US):\n{en_fastlane}\n\n" if en_fastlane else "")
+          )
+          with open("RELEASE_NOTES.txt", "w", encoding="utf-8") as f:
+              f.write(txt_content)
+
+          meta_notes = {
+              "versionName": vname,
+              "versionCode": int(vcode),
+              "tagName": tag,
+              "buildType": btype,
+              "apkFile": apk_name,
+              "apkSize": apk_size,
+              "apkFileSha256": apk_file_sha256,
+              "whatsNewPtBr": pt_fastlane or short_summary_pt,
+              "whatsNewEnUs": en_fastlane or "",
+          }
+          with open("release-notes-meta.json", "w", encoding="utf-8") as f:
+              json.dump(meta_notes, f, ensure_ascii=False, indent=2)
+          PYNOTES
+
+          cat RELEASE_NOTES.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Anexar artefato da Build (APK, Notas e SARIF)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: A.O.Jarvis-${{ steps.build_apk.outputs.tag_name }}-build-${{ steps.build_apk.outputs.version_code }}
+          path: |
+            ${{ steps.build_apk.outputs.apk_file }}
+            ${{ steps.build_apk.outputs.legacy_apk_file }}
+            RELEASE_NOTES.txt
+            RELEASE_NOTES.md
+            codeql-results/*.sarif
+          retention-days: 30
+
+      - name: Publicar GitHub Release com APK e Notas da Versão
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.build_apk.outputs.tag_name }}
+          name: "A.O.Jarvis ${{ steps.build_apk.outputs.tag_name }} (Build ${{ steps.build_apk.outputs.version_code }})"
+          body_path: RELEASE_NOTES.md
+          make_latest: true
+          generate_release_notes: false
+          files: |
+            ${{ steps.build_apk.outputs.apk_file }}
+            ${{ steps.build_apk.outputs.legacy_apk_file }}
+            RELEASE_NOTES.txt
+
+      - name: Gerar repositório estático F-Droid válido e íntegro
+        id: build_fdroid
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          FDROID_KEYSTORE_BASE64: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
+          FDROID_KEYSTORE_PASS: ${{ secrets.FDROID_KEYSTORE_PASS }}
+          FDROID_KEY_PASS: ${{ secrets.FDROID_KEY_PASS }}
+          APK_FILE: ${{ steps.build_apk.outputs.apk_file }}
+          LEGACY_APK_FILE: ${{ steps.build_apk.outputs.legacy_apk_file }}
+          APP_VERSION_NAME: ${{ steps.build_apk.outputs.version_name }}
+          APP_VERSION_CODE: ${{ steps.build_apk.outputs.version_code }}
+          PURGE_OLD_APKS: ${{ github.event.inputs.purge_old_apks || 'false' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK_SHA1: ${{ steps.build_apk.outputs.apk_sha1 }}
+          APK_SHA256: ${{ steps.build_apk.outputs.apk_sha256 }}
+        # Lógica em scripts/build-fdroid-repo.sh: bloco run: inline
+        # passava do limite de 21000 caracteres do GitHub Actions.
+        run: bash scripts/build-fdroid-repo.sh
+      - name: Publicar repositório F-Droid no branch gh-pages
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./fdroid-site
+          publish_branch: gh-pages
+          force_orphan: true
+
+      - name: Limpeza segura de credenciais e arquivos temporários
+        if: always()
+        run: |
+          rm -f my-upload-key.jks debug.keystore "${RUNNER_TEMP:-/tmp}/my-upload-key.jks"
+          if [ "${{ steps.prep_env.outputs.restored_google_services }}" = "1" ]; then
+            rm -f app/google-services.json
+          fi

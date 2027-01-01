@@ -1,0 +1,5 @@
+• Navegação lateral moderna acionada pelo botão # no canto superior esquerdo (substituindo a barra inferior).
+• Abas renomeadas para Configurações e AutoCode para organização mais intuitiva.
+• Novo Botão Flutuante estilo AssistiveTouch para acionar o A.O.Jarvis sobre qualquer aplicativo em segundo plano.
+• HUD flutuante agrupado e minimalista com barra de chat rápida, Microfone, Modo Live, Compartilhar/Ler Tela e fileira superior com 4 a 6 botões personalizáveis de controle do aparelho.
+• Controle de transparência do HUD e editor completo de botões (mover, trocar, adicionar e remover) em Configurações, sempre seguindo o tema do app.

@@ -1,0 +1,4 @@
+v1.11.1 (Build 23):
+- Security: removed legacy app/google-services.json containing an exposed Google API key, added .gitignore rules preventing future commits of google-services files, and added a zero-secret app/google-services.json.example template.
+- CI/CD & CodeQL: added manual-mode .github/workflows/codeql.yml restoring debug.keystore before Gradle compilation to resolve :app:validateSigningDebug failures.
+- Engineering governance: added hidden .AI-instructionConstructApp.txt playbook for architecture, builds, tests, and releases.

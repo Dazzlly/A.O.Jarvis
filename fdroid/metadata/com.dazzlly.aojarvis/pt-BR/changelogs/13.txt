@@ -1,0 +1,3 @@
+- Correção definitiva do erro pós-build (exit code 1) no GitHub Actions: substituído `keytool -printcert -jarfile` (incompatível com APKs assinados em v2/v3 com minSdk >= 24) por extração segura via `apksigner verify --print-certs` + fallback direto do keystore em Python, eliminando falhas de `grep` sob `set -o pipefail`.
+- Removido aviso de depreciação `gradle-home-cache-cleanup` e protegida a extração de fingerprint SHA-256 do repositório F-Droid contra SIGPIPE.
+- Versão incrementada para v1.4.3 (build 13).
