@@ -65,6 +65,7 @@ Em vez de ficar preso a um único fornecedor ou a um aplicativo de chat isolado,
 
 - **Central de Permissões completa** (as 3 listas do Android) com ferramentas reais para a IA: SMS, ligação, chamadas, contatos, localização, Wi-Fi, notificações, Tasker, shell/root e bloquear tela.
 - **Firebase opcional**: desligado por padrão, app 100% local; ativação manual em Configurações.
+- **Chave Gemini própria**: cadastre sua chave da API do Google em Configurações e use o Gemini direto, sem Firebase; com Firebase ligado, escolha entre "Minha chave de API" e "Firebase com Google".
 - **Modelo offline no próprio aparelho** (MediaPipe LLM Inference), sem depender de PC; modo LAN pelo PC (Ollama) como opção separada.
 - **Ponte PC v3** preparada para a futura versão desktop (protocolo em `desktop_bridge/PROTOCOL.md`).
 - Justificativas de permissões para a Google Play Store preparadas em [`docs/play-store-permission-justifications.md`](./docs/play-store-permission-justifications.md) — ainda não distribuído pela Google Play Store; distribuição por GitHub Releases e F-Droid.

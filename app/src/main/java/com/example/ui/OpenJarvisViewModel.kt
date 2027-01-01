@@ -423,7 +423,7 @@ class OpenJarvisViewModel(
                     _geminiModelCatalog.value = it
                 }
                 _geminiModelCatalog.value =
-                    DynamicModelCatalog.refreshGeminiModels(app, apiKey = null, force = force)
+                    DynamicModelCatalog.refreshGeminiModels(app, apiKey = com.example.cloud.GeminiAccess.ownApiKey(app), force = force)
                 val catalogs = _externalModelCatalogs.value.toMutableMap()
                 externalAiRepository.providers.value.forEach { provider ->
                     catalogs[provider.id] = DynamicModelCatalog.refreshExternalModels(

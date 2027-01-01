@@ -1093,4 +1093,28 @@ class ExampleUnitTest {
         assertEquals(com.example.BuildConfig.VERSION_CODE, top.versionCode)
         assertEquals(com.example.BuildConfig.VERSION_NAME, top.versionName)
     }
+
+    @Test
+    fun geminiAccessRouteContracts() {
+        // Ponto 10: Firebase desligado -> só a chave própria; sem chave, indisponível
+        assertEquals(com.example.cloud.GeminiRoute.OWN_API_KEY,
+            com.example.cloud.GeminiAccess.resolveRoute(false, true,
+                com.example.cloud.GeminiAccessMode.FIREBASE))
+        assertEquals(com.example.cloud.GeminiRoute.UNAVAILABLE,
+            com.example.cloud.GeminiAccess.resolveRoute(false, false,
+                com.example.cloud.GeminiAccessMode.OWN_API_KEY))
+        // Firebase ligado -> ele opta; sem chave, cai para Firebase
+        assertEquals(com.example.cloud.GeminiRoute.FIREBASE,
+            com.example.cloud.GeminiAccess.resolveRoute(true, true,
+                com.example.cloud.GeminiAccessMode.FIREBASE))
+        assertEquals(com.example.cloud.GeminiRoute.OWN_API_KEY,
+            com.example.cloud.GeminiAccess.resolveRoute(true, true,
+                com.example.cloud.GeminiAccessMode.OWN_API_KEY))
+        assertEquals(com.example.cloud.GeminiRoute.FIREBASE,
+            com.example.cloud.GeminiAccess.resolveRoute(true, false,
+                com.example.cloud.GeminiAccessMode.OWN_API_KEY))
+        // Parser da API direta
+        assertEquals("OK", com.example.engine.GeminiDirectApiEngine.parseGenerateContentText(
+            "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"O\"},{\"text\":\"K\"}]}}]}"))
+    }
 }

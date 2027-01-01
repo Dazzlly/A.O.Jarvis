@@ -215,7 +215,8 @@ Diretórios auxiliares na raiz:
    `metadata.json`, e NUNCA commitar `app/google-services.json` (ignorado no
    `.gitignore`; usar `app/google-services.json.example` como modelo e injetar
    via secret `GOOGLE_SERVICES_JSON(_BASE64)` no CI ou importação em runtime).
-   Usar Firebase AI Logic para Gemini, Android Keystore /
+   Gemini: chave própria do usuário (DECIDIDO 10) ou Firebase AI Logic,
+   conforme a via escolhida. Android Keystore /
    `EncryptedSharedPreferences` para chaves do usuário em runtime, e Secrets /
    `.env.example` + `BuildConfig` quando aplicável.
 5. NUNCA usar autenticação anônima no Firebase (`signInAnonymously()`); todo
@@ -606,12 +607,16 @@ baixa normalmente com verificação de integridade. Se alguma função só
 for possível com código dinâmico (ex.: um futuro motor llama.cpp/GGUF),
 trazer o caso para o Lucas decidir, em vez de a regra decidir sozinha.
 
-[PENDENTE 10] Firebase Auth obrigatório p/ Firestore e proibição de login
-anônimo continuam valendo quando o Firebase está ligado; com ele desligado
-(padrão), conta/sync/Gemini AI Logic ficam indisponíveis por desenho.
-Opções: manter; oferecer chave Gemini própria do usuário sem Firebase.
-Recomendação: chave própria como caminho sem Firebase, se ele quiser Gemini
-com Firebase desligado.
+[DECIDIDO 10 — Lucas, 2027-01-01] Chave Gemini própria: ele pode adicionar
+a própria chave da API do Google no app (Configurações > Chave Gemini,
+cofre Android Keystore via SecureTokenStore, nunca texto puro/repo) e o
+Gemini funciona direto pela API do Google (engine/GeminiDirectApiEngine),
+com Firebase desligado ou ligado, modelo pelo catálogo dinâmico (ponto 4).
+Com Firebase ligado, ele opta entre "Minha chave de API" e "Firebase com
+Google" (cloud/GeminiAccess, escolha persistida). Sem chave e sem Firebase:
+indisponível, com mensagem honesta. Isso é só sobre a chave do Google; APIs
+de terceiros funcionam normalmente. Firebase Auth obrigatório p/ Firestore
+e proibição de login anônimo seguem valendo com Firebase ligado.
 
 [PENDENTE 11] Regras de UI rígidas (testTag em tudo, 48dp, arquivos <500
 linhas, ordem fixa de abas validada em teste): ajudam consistência, mas

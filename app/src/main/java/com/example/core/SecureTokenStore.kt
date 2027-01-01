@@ -16,6 +16,7 @@ private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
 private const val KEY_ALIAS = "openjarvis_github_pat_aes_key"
 private const val PREFS_NAME = "openjarvis_secure_vault"
 private const val KEY_GITHUB_PAT_ENC = "github_pat_enc"
+private const val KEY_GEMINI_API_KEY_ENC = "gemini_api_key_enc"
 private const val GCM_TAG_BITS = 128
 
 /**
@@ -27,10 +28,23 @@ class SecureTokenStore(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun saveGitHubToken(rawToken: String): Boolean {
+    fun saveGitHubToken(rawToken: String): Boolean = saveSecret(KEY_GITHUB_PAT_ENC, rawToken)
+
+    /** Chave Gemini própria do usuário (ponto 10): mesmo cofre Keystore. */
+    fun saveGeminiApiKey(rawKey: String): Boolean = saveSecret(KEY_GEMINI_API_KEY_ENC, rawKey)
+
+    fun getGeminiApiKey(): String? = getSecret(KEY_GEMINI_API_KEY_ENC)
+
+    fun hasGeminiApiKey(): Boolean = !getGeminiApiKey().isNullOrBlank()
+
+    fun clearGeminiApiKey() {
+        prefs.edit().remove(KEY_GEMINI_API_KEY_ENC).apply()
+    }
+
+    private fun saveSecret(prefKey: String, rawToken: String): Boolean {
         val clean = rawToken.trim()
         if (clean.isEmpty()) {
-            clearGitHubToken()
+            prefs.edit().remove(prefKey).apply()
             return true
         }
         return runCatching {
@@ -44,15 +58,17 @@ class SecureTokenStore(context: Context) {
             System.arraycopy(iv, 0, combined, 1, iv.size)
             System.arraycopy(encrypted, 0, combined, 1 + iv.size, encrypted.size)
             val encoded = Base64.encodeToString(combined, Base64.NO_WRAP)
-            prefs.edit().putString(KEY_GITHUB_PAT_ENC, encoded).apply()
+            prefs.edit().putString(prefKey, encoded).apply()
             true
         }.onFailure { err ->
             Log.e(TAG, "Failed to encrypt token in Android Keystore: ${err.javaClass.simpleName}")
         }.getOrDefault(false)
     }
 
-    fun getGitHubToken(): String? {
-        val encoded = prefs.getString(KEY_GITHUB_PAT_ENC, null) ?: return null
+    fun getGitHubToken(): String? = getSecret(KEY_GITHUB_PAT_ENC)
+
+    private fun getSecret(prefKey: String): String? {
+        val encoded = prefs.getString(prefKey, null) ?: return null
         return runCatching {
             val combined = Base64.decode(encoded, Base64.NO_WRAP)
             if (combined.size < 14) return null

@@ -12,6 +12,8 @@ import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.cloud.CrashlyticsLogger
 import com.example.cloud.FirebaseRuntimeConfig
+import com.example.cloud.GeminiAccess
+import com.example.cloud.GeminiRoute
 import com.example.data.DEFAULT_GEMINI_MODEL
 import com.example.data.JarvisSettings
 import com.example.data.MemoryEntity
@@ -201,6 +203,16 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
      */
     suspend fun probeConnectivity(modelNameOverride: String = DEFAULT_GEMINI_MODEL): GeminiApiProbeResult {
         val modelName = com.example.data.normalizeSupportedGeminiModel(modelNameOverride)
+        // Ponto 10: via escolhida pelo usuário (chave própria ou Firebase).
+        appContext?.let { ctx ->
+            when (GeminiAccess.resolveRoute(ctx)) {
+                GeminiRoute.OWN_API_KEY ->
+                    return GeminiDirectApiEngine.probe(GeminiAccess.ownApiKey(ctx).orEmpty(), modelName)
+                GeminiRoute.UNAVAILABLE ->
+                    return GeminiApiProbeResult(false, modelName, 0L, GeminiAccess.unavailableMessage())
+                GeminiRoute.FIREBASE -> Unit
+            }
+        }
         val startMs = System.currentTimeMillis()
         val initError = ensureFirebaseReady()
         if (initError != null) {
@@ -311,6 +323,45 @@ class GeminiInferenceEngine(private val appContext: Context? = null) {
     }
 
     fun streamResponse(
+        prompt: String,
+        history: List<ConversationTurn>,
+        memories: List<MemoryEntity>,
+        settings: JarvisSettings,
+        selfAwarenessContext: String = "",
+        attachedBitmap: Bitmap? = null,
+        attachedDocument: AttachedDocumentPayload? = null,
+        modelOverride: String? = null
+    ): Flow<InferenceStreamEvent> {
+        // Ponto 10: chave própria fala direto com a API do Google, sem Firebase.
+        val ctx = appContext
+        if (ctx != null) {
+            val routeModel = com.example.data.normalizeSupportedGeminiModel(
+                modelOverride?.takeIf { it.isNotBlank() } ?: settings.geminiModel
+            )
+            when (GeminiAccess.resolveRoute(ctx)) {
+                GeminiRoute.OWN_API_KEY -> return GeminiDirectApiEngine.streamResponse(
+                    apiKey = GeminiAccess.ownApiKey(ctx).orEmpty(),
+                    modelName = routeModel,
+                    prompt = prompt,
+                    history = history,
+                    memories = memories,
+                    settings = settings,
+                    selfAwarenessContext = selfAwarenessContext,
+                    attachedBitmap = attachedBitmap,
+                    attachedDocument = attachedDocument
+                )
+                GeminiRoute.UNAVAILABLE -> return flow {
+                    emit(InferenceStreamEvent.Error(
+                        GeminiAccess.unavailableMessage(), EngineType.GEMINI, routeModel, 0L))
+                }
+                GeminiRoute.FIREBASE -> Unit
+            }
+        }
+        return streamViaFirebase(prompt, history, memories, settings,
+            selfAwarenessContext, attachedBitmap, attachedDocument, modelOverride)
+    }
+
+    private fun streamViaFirebase(
         prompt: String,
         history: List<ConversationTurn>,
         memories: List<MemoryEntity>,

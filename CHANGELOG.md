@@ -14,6 +14,12 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [Não lançado] - Branch Upd-Friday: chave Gemini própria (ponto 10)
+### Adicionado
+- **Chave Gemini própria + seletor de via** (decisão do Lucas, 2027-01-01, ponto 10): campo em Configurações para cadastrar a chave da API do Google (cofre Android Keystore, nunca texto puro); motor direto `GeminiDirectApiEngine` fala com a API do Google sem Firebase, modelo pelo catálogo dinâmico. Com Firebase ligado, ele opta entre "Minha chave de API" e "Firebase com Google" (escolha persistida). Sem chave e sem Firebase, Gemini fica indisponível com mensagem honesta. APIs de terceiros não mudam.
+
+---
+
 ## [Não lançado] - Branch Upd-Friday: código dinâmico sem travar função (ponto 9)
 ### Alterado
 - **Proibição legada de código dinâmico substituída** (decisão do Lucas, 2027-01-01, ponto 9 das regras): a proibição veio do Google AI Studio, não foi pedido dele. Função/interação em primeiro lugar — biblioteca nativa necessária entra empacotada no APK e revisada (ex.: MediaPipe); a regra só barra baixar código executável solto (`.dex`/`.jar`/`.so`) da internet após a instalação, sem revisão/assinatura dele. Arquivo de modelo é dado, não código: baixa com verificação de integridade. Função que só exista com código dinâmico vira caso para ele decidir, não proibição automática.

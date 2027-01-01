@@ -375,6 +375,11 @@ fun EnginesScreen(
             FirebaseToggleCard()
         }
 
+        // 0B-2b. Chave Gemini própria + via (minha chave ou Firebase) - ponto 10
+        item {
+            GeminiAccessCard(onKeyChanged = onRefreshModelCatalog)
+        }
+
         // 0B-3. Central de Permissões (as 3 listas do Android)
         item {
             PermissionsCenterCard()
