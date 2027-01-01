@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.data.LegacyDataMigration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -106,14 +107,24 @@ fun LegacyMigrationCard(modifier: Modifier = Modifier) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Importar dados da versão antiga",
+                        text = if (BuildConfig.LEGACY_EXPORT_MODE) {
+                            "Exportar backup para o app novo"
+                        } else {
+                            "Importar dados da versão antiga"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Histórico, memórias e configurações do pacote antigo " +
-                            "(${LegacyDataMigration.LEGACY_PACKAGE}) para este app " +
-                            "(${LegacyDataMigration.CURRENT_PACKAGE}).",
+                        text = if (BuildConfig.LEGACY_EXPORT_MODE) {
+                            "Esta é a última versão do pacote antigo " +
+                                "(${LegacyDataMigration.LEGACY_PACKAGE}). Exporte o backup " +
+                                "e importe no app novo (${LegacyDataMigration.CURRENT_PACKAGE})."
+                        } else {
+                            "Histórico, memórias e configurações do pacote antigo " +
+                                "(${LegacyDataMigration.LEGACY_PACKAGE}) para este app " +
+                                "(${LegacyDataMigration.CURRENT_PACKAGE})."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -143,6 +154,16 @@ fun LegacyMigrationCard(modifier: Modifier = Modifier) {
             )
 
             Spacer(modifier = Modifier.height(12.dp))
+            if (BuildConfig.LEGACY_EXPORT_MODE) {
+                Button(
+                    onClick = { exportLauncher.launch("aojarvis-backup-antigo.json") },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().testTag("legacy_export_file")
+                ) {
+                    Text("Exportar backup para o app novo")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             Button(
                 onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                 enabled = !busy,

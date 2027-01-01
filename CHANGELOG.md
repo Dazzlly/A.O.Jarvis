@@ -6,6 +6,12 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.15.3b] - Build 39 (BETA de teste)
+### Alterado
+- Migracao opcao 2: build legacyExport gera o pacote antigo com.aistudio.openjarvis.vkmqrx com exportador de backup em destaque para importar no app novo; plano em docs/legacy-export-migration.md.
+
+---
+
 ## [1.15.2b] - Build 38 (BETA de teste)
 ### Alterado
 - Correção da Central de Permissões: permissão não concedível neste aparelho mostra explicação sem botão que dá erro; Saúde abre o Health Connect; WireGuard e Tasker abrem o app dono para liberar lá dentro; shell declarado e ativo sem concessão.
