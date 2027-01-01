@@ -54,11 +54,12 @@ class ExampleUnitTest {
             "BF:28:7D:77:56:66:C0:C2:8E:B8:64:09:86:87:E2:B6:15:74:4D:80",
             FirebaseRuntimeConfig.normalizeSha1("bf287d775666c0c28eb864098687e2b615744d80")
         )
-        assertEquals("gemini-4-hydrogen", normalizeSupportedGeminiModel("gemini-2.0-flash"))
-        assertEquals("gemini-4-hydrogen", normalizeSupportedGeminiModel("gemini-2.5-flash"))
-        assertEquals("gemini-4-hydrogen", normalizeSupportedGeminiModel("gemini-1.5-pro"))
-        assertEquals("gemini-4-hydrogen", normalizeSupportedGeminiModel(""))
-        assertEquals("gemini-4-argon", normalizeSupportedGeminiModel("gemini-4-argon"))
+        assertEquals("gemini-2.5-flash", normalizeSupportedGeminiModel("gemini-2.0-flash"))
+        assertEquals("gemini-2.5-flash", normalizeSupportedGeminiModel("gemini-2.5-flash"))
+        assertEquals("gemini-2.5-flash", normalizeSupportedGeminiModel("gemini-1.5-pro"))
+        assertEquals("gemini-2.5-flash", normalizeSupportedGeminiModel(""))
+        assertEquals("gemini-2.5-flash", normalizeSupportedGeminiModel("gemini-4-argon"))
+        assertEquals("gemini-2.5-pro", normalizeSupportedGeminiModel("gemini-2.5-pro"))
     }
 
     @Test
