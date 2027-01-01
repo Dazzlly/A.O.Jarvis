@@ -461,8 +461,13 @@ SEGURANÇA DE CRIAÇÃO COM IA (vale para qualquer agente/ferramenta de IA):
    nativa só empacotada no APK — nada de .so/.dex/.jar baixado em runtime.
 8. Mudança de regra: agente de IA não altera regra inviolável por conta
    própria; propõe, registra a dúvida na Seção 9 e o Lucas decide.
-9. Versionamento: bump sincronizado nos 7 arquivos a cada release; em branch
-   de desenvolvimento o bump pode acompanhar o fechamento da missão.
+9. Versionamento (DECIDIDO 7): bump sincronizado nos 7 arquivos NÃO é a cada
+   commit; vale quando o Lucas fala para subir a versão nova, depois da soma
+   das modificações pedidas. Número pela ordem/grau das alterações (correção=
+   patch, função=minor, grande=major; beta com b, estável sem b). Acionável
+   pela Action de bump ou pedindo "bump de versão" à Sexta-feira, sempre via
+   scripts/bump-version.py. versionCode sempre cresce, mesma chave: nunca
+   quebrar o fluxo de atualização/entrega. Processo: docs/version-bump.md.
 10. Testes: JVM sempre que a lógica permitir; recurso de aparelho sem teste
     automatizado entra no checklist manual do relatório, sem fingir cobertura.
 
@@ -543,9 +548,21 @@ sai sem o "b" como estável. Implementado em v1.15.0b: androidTest real,
 docs/manual-test-checklist.md, docs/fdroid-beta-flow.md e card
 "Reportar bug" em Configurações (nunca envia sem ele revisar/confirmar).
 
-[PENDENTE 7] Bump de versão nos 7 arquivos a cada atualização: pesado para
-iteração rápida com IA. Opções: manter sempre; bump só ao fechar missão/
-release. Recomendação: ao fechar missão/release.
+[DECIDIDO 7 — Lucas, 2027-01-01] Bump de versão: a regra sincronizada NÃO é
+a cada commit; vale quando ele fala para subir a versão nova, depois da soma
+das modificações pedidas — a regra nasceu para ele baixar e testar sabendo
+que é a versão certa. Ele quer rastrear a versão final, acionável via GitHub
+Actions de forma autônoma se possível (Action pronta em
+docs/ci/version-bump.yml; integração sem permissão de workflows, 403, ele
+copia para .github/workflows/ ou libera a permissão), ou pela Sexta-feira
+quando ele falar "bump de versão", escolhendo o número pela ordem e grau de
+importância das alterações (correção=patch, função=minor, mudança
+grande=major; beta com b, estável sem b). Simplificar sem quebrar o fluxo
+de atualização/entrega: versionCode sempre crescente, mesma chave, F-Droid
+enxergando a versão nova. Script único scripts/bump-version.py sincroniza
+os 7 lugares (Gradle, CHANGELOG, AppReleaseHistory, fastlane pt-BR/en-US,
+docs/index.html, workflow) com validação e dry-run. Processo documentado
+em docs/version-bump.md.
 
 [PENDENTE 8] Ponte PC em HTTP puro na LAN (HMAC protege autenticação, não
 confidencialidade). Opções: manter LAN confiável; TLS com certificado

@@ -145,10 +145,11 @@ gradle :app:assembleDebug
 
 ## Versionamento & Descrição em Todas as Builds e Releases
 
-Cada atualização do A.O.Jarvis mantém sincronizadas as notas do que foi alterado ou adicionado em **todos os canais** (App, GitHub Releases, GitHub Actions Build Summary, F-Droid e GitHub Pages):
+Cada atualização do A.O.Jarvis mantém sincronizadas as notas do que foi alterado ou adicionado em **todos os canais** (App, GitHub Releases, GitHub Actions Build Summary, F-Droid e GitHub Pages).
 
-1. Incremente `versionCode` e `versionName` em `app/build.gradle.kts`.
-2. Registre as alterações em:
+**Bump de versão (decisão do Lucas, 2027-01-01):** não é a cada commit — vale quando ele fala para subir a versão nova, depois da soma das modificações pedidas. Número pelo grau das alterações (correção=patch, função=minor, mudança grande=major; beta com `b`, estável sem `b`). Dispare pela Action **Bump de versão** ou peça "bump de versão" à Sexta-feira; por baixo, `scripts/bump-version.py` sincroniza os 7 lugares de uma vez. Processo completo em [`docs/version-bump.md`](./docs/version-bump.md).
+
+Ao subir a versão, o script registra as alterações em:
    - [`CHANGELOG.md`](./CHANGELOG.md) (seção `## [<versionName>] - Build <versionCode>`);
    - `fastlane/metadata/android/pt-BR/changelogs/<versionCode>.txt` e `en-US/changelogs/<versionCode>.txt`;
    - `app/src/main/java/com/example/core/AppReleaseHistory.kt` (exibido dentro do app em *Sobre o App → O que mudou*).

@@ -14,6 +14,14 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [Não lançado] - Branch Upd-Friday: bump de versão sob comando (ponto 7)
+### Alterado
+- **Bump de versão não é a cada commit** (decisão do Lucas, 2027-01-01, ponto 7 das regras): vale quando ele fala para subir a versão nova, depois da soma das modificações pedidas, para baixar e testar sabendo que é a versão certa. Número pelo grau das alterações (correção=patch, função=minor, mudança grande=major; beta com `b`, estável sem `b`).
+- **`scripts/bump-version.py`**: sincroniza os 7 lugares de uma vez (Gradle, CHANGELOG, histórico no app, fastlane pt-BR/en-US, GitHub Pages, workflow), com validação e `--dry-run`. `versionCode` sempre crescente e mesma chave, sem quebrar atualização/entrega (F-Droid).
+- **Action de bump manual** pronta em `docs/ci/version-bump.yml` (`workflow_dispatch`: versão, tipo beta/estável, título, notas; commita, cria tag e release) — a integração não tem permissão de workflows (403), então ativar copiando para `.github/workflows/`; até lá, pedir "bump de versão" à Sexta-feira. Processo em `docs/version-bump.md`.
+
+---
+
 ## [Não lançado] - Branch Upd-Friday: CI oficial (ponto 5)
 ### Alterado
 - **CI do GitHub como portão oficial de build/testes** (decisão do Lucas, 2027-01-01, ponto 5 das regras): workflow completo pronto em `docs/ci/android-ci.yml` (build debug/release, testes JVM, lint, cache Gradle, JDK 21, SDK 36, assinatura via Secrets quando existirem) para copiar para `.github/workflows/`. Nada fingido: quem não compilar declara honestamente; proibido fingir `BUILD SUCCESSFUL`.

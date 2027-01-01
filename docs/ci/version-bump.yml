@@ -1,0 +1,86 @@
+# Bump de versão manual (DECIDIDO 7 — Lucas, 2027-01-01)
+#
+# A regra NÃO é a cada commit: esta Action roda só quando o Lucas decide subir
+# a versão nova, depois da soma das modificações pedidas. Ela sincroniza os
+# 7 lugares (scripts/bump-version.py), commita, cria a tag v<versão> e a
+# GitHub Release. Beta leva "b" no final (1.16.0b); estável sai sem b depois
+# da confirmação dele. versionCode sempre cresce e a chave não muda, então o
+# fluxo de atualização (F-Droid/GitHub Releases) não quebra.
+#
+# ATENÇÃO: a integração da Sexta-feira não tem permissão de workflows (403).
+# Para ativar: copie este arquivo para .github/workflows/version-bump.yml
+# (ou libere a permissão). Até lá, o bump é feito pedindo "bump de versão"
+# à Sexta-feira, que roda o mesmo script.
+name: Bump de versão
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Nova versão (correção=patch 1.15.1, função=minor 1.16.0, grande=major 2.0.0; beta com b: 1.16.0b)"
+        required: true
+        type: string
+      tipo:
+        description: "beta (com b, para testar) ou estável (sem b, após confirmação)"
+        required: true
+        type: choice
+        options:
+          - beta
+          - estável
+      headline:
+        description: "Título curto da versão (histórico dentro do app)"
+        required: true
+        type: string
+      notes:
+        description: "Notas da versão (changelog, fastlane, release)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Validar versão x tipo
+        run: |
+          VERSION="${{ inputs.version }}"
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+b?$'; then
+            echo "Versão inválida: $VERSION (esperado X.Y.Z ou X.Y.Zb)"; exit 1
+          fi
+          if [ "${{ inputs.tipo }}" = "beta" ] && ! echo "$VERSION" | grep -q 'b$'; then
+            echo "Tipo beta exige b no final (ex.: 1.16.0b)"; exit 1
+          fi
+          if [ "${{ inputs.tipo }}" = "estável" ] && echo "$VERSION" | grep -q 'b$'; then
+            echo "Tipo estável não leva b (ex.: 1.16.0)"; exit 1
+          fi
+
+      - name: Rodar bump sincronizado (7 lugares)
+        run: |
+          python3 scripts/bump-version.py "${{ inputs.version }}" \
+            --headline "${{ inputs.headline }}" \
+            --notes "${{ inputs.notes }}"
+
+      - name: Commit + tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Bump de versão ${{ inputs.version }} (${{ inputs.tipo }})"
+          git tag "v${{ inputs.version }}"
+          git push origin HEAD --tags
+
+      - name: Criar GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PRERELEASE=""
+          if [ "${{ inputs.tipo }}" = "beta" ]; then PRERELEASE="--prerelease"; fi
+          gh release create "v${{ inputs.version }}" \
+            --title "A.O.Jarvis v${{ inputs.version }} (${{ inputs.tipo }})" \
+            --notes "${{ inputs.notes }}" $PRERELEASE
