@@ -157,15 +157,19 @@ android {
     .map { it.toBoolean() }.getOrElse(false)
 
   defaultConfig {
-    applicationId = if (legacyExport) {
-      "com.aistudio.openjarvis.vkmqrx"
-    } else {
-      "com.dazzlly.aojarvis"
+    // Pacote atual PRIMEIRO, em linha própria: o Pipeline Unificado
+    // (release-fdroid.yml) extrai o applicationId esperado com
+    // grep | head -n 1. Se a condicional do legado vier primeiro, o
+    // pipeline espera o pacote antigo e rejeita o APK novo (foi o que
+    // quebrou a geração do repo F-Droid na 1.15.3b, 2027-01-01).
+    applicationId = "com.dazzlly.aojarvis"
+    if (legacyExport) {
+      applicationId = "com.aistudio.openjarvis.vkmqrx"
     }
     minSdk = 24
     targetSdk = 36
-    versionCode = 39
-    versionName = "1.15.3b"
+    versionCode = 40
+    versionName = "1.15.4b"
     if (legacyExport) {
       // Maior que qualquer versionCode já publicado do pacote antigo
       // (último conhecido: 32), para o Android aceitar como atualização.

@@ -6,6 +6,12 @@ Este arquivo alimenta automaticamente as notas de lançamento das **GitHub Relea
 
 ---
 
+## [1.15.4b] - Build 40 (BETA de teste)
+### Alterado
+- Pipeline Unificado volta a gerar o repositório F-Droid: applicationId atual declarado primeiro no build.gradle.kts (a condicional do modo legado fazia o pipeline esperar o pacote antigo e rejeitar o APK novo). Workflow em docs/ci/ com extração robusta e sanitização aceitando os dois pacotes: histórico do antigo preservado e APK legado de exportação publicado quando gerado.
+
+---
+
 ## [1.15.3b] - Build 39 (BETA de teste)
 ### Alterado
 - Migracao opcao 2: build legacyExport gera o pacote antigo com.aistudio.openjarvis.vkmqrx com exportador de backup em destaque para importar no app novo; plano em docs/legacy-export-migration.md.
