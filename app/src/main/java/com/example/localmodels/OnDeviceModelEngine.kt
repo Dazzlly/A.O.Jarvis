@@ -1,7 +1,7 @@
 package com.example.localmodels
 
 import android.content.Context
-import com.google.mediapipe.tasks.core.ProgressListener
+import com.google.mediapipe.tasks.genai.llminference.ProgressListener
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
